@@ -14,6 +14,7 @@ import { markOnboardingDone } from "@/components/ProtectedRoute";
 export default function AuthCallback() {
   const navigate = useNavigate();
   const [status, setStatus] = useState<"loading" | "set_password" | "error">("loading");
+  const [flowType, setFlowType] = useState<"invite" | "recovery">("invite");
   const [errorMsg, setErrorMsg] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -105,6 +106,7 @@ export default function AuthCallback() {
         // Show password screen only for invite/recovery flows.
         // signup just confirms the email — user already set password on the signup form.
         if (type === "invite" || type === "recovery") {
+          setFlowType(type);
           setStatus("set_password");
           return;
         }
@@ -126,8 +128,6 @@ export default function AuthCallback() {
     try {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
-      // Mark the profile as having completed password setup so a second visit
-      // (e.g. re-using the invite link) skips this screen.
       const { data: { session } } = await supabase.auth.getSession();
       if (session?.user) {
         await supabase
@@ -135,8 +135,16 @@ export default function AuthCallback() {
           .update({ password_set: true })
           .eq("id", session.user.id);
       }
-      toast.success("Your account is ready. Taking you in now.");
-      navigate("/app", { replace: true });
+      // Recovery = password reset. Sign out so user starts a clean session at /auth.
+      // Invite = new account. Go straight into the app.
+      if (flowType === "recovery") {
+        toast.success("Password updated — sign in to continue.");
+        await supabase.auth.signOut();
+        navigate("/auth", { replace: true });
+      } else {
+        toast.success("Your account is ready. Taking you in now.");
+        navigate("/app", { replace: true });
+      }
     } catch (err: unknown) {
       toast.error(friendlyAuthError("set_password", err));
     } finally {
@@ -165,8 +173,12 @@ export default function AuthCallback() {
 
         {status === "set_password" && (
           <>
-            <h1 className="font-display text-4xl mb-2">Create your password</h1>
-            <p className="text-muted-foreground mb-8">One last step before you get started.</p>
+            <h1 className="font-display text-4xl mb-2">
+              {flowType === "recovery" ? "Set a new password" : "Create your password"}
+            </h1>
+            <p className="text-muted-foreground mb-8">
+              {flowType === "recovery" ? "Enter your new password below." : "One last step before you get started."}
+            </p>
             <form onSubmit={submit} className="space-y-4">
               <div>
                 <Label htmlFor="password">Password</Label>
@@ -238,7 +250,10 @@ export default function AuthCallback() {
                 disabled={submitting || !passwordStrong}
                 className="w-full h-11 bg-accent text-white hover:bg-accent/90 rounded-lg disabled:opacity-50"
               >
-                {submitting ? "Activating…" : "Activate my account"} <ArrowRight className="ml-2 h-4 w-4" />
+                {submitting
+                  ? (flowType === "recovery" ? "Updating…" : "Activating…")
+                  : (flowType === "recovery" ? "Update password" : "Activate my account")}
+                <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             </form>
           </>
