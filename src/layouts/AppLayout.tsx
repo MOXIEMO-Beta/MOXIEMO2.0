@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
-import { Bell } from "lucide-react";
+import { Bell, X } from "lucide-react";
 import { AppSidebar, APP_NAV_ITEMS } from "@/components/AppSidebar";
 import { MoxieFloatButton } from "@/components/MoxieFloatButton";
 import { useAuth } from "@/hooks/useAuth";
@@ -14,6 +15,7 @@ function initialsFromUser(name?: string | null, email?: string | null): string {
 export default function AppLayout() {
   const { pathname } = useLocation();
   const { user } = useAuth();
+  const [notifOpen, setNotifOpen] = useState(false);
   const current =
     [...APP_NAV_ITEMS].sort((a, b) => b.url.length - a.url.length).find((i) =>
       i.end ? pathname === i.url : pathname.startsWith(i.url),
@@ -45,14 +47,45 @@ export default function AppLayout() {
             </span>
           </div>
           <div className="flex items-center gap-4">
-            <button
-              aria-label="Notifications"
-              className="rounded-full p-1.5 transition-colors hover:bg-[#F2F0EB]"
-              style={{ color: "#6B6860" }}
-              type="button"
-            >
-              <Bell className="h-[18px] w-[18px]" />
-            </button>
+            <div style={{ position: "relative" }}>
+              <button
+                aria-label="Notifications"
+                className="rounded-full p-1.5 transition-colors hover:bg-[#F2F0EB]"
+                style={{ color: "#6B6860" }}
+                type="button"
+                onClick={() => setNotifOpen((v) => !v)}
+              >
+                <Bell className="h-[18px] w-[18px]" />
+              </button>
+              {notifOpen && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: 40,
+                    right: 0,
+                    width: 280,
+                    background: "#fff",
+                    border: "1px solid #ECEAE5",
+                    borderRadius: 12,
+                    boxShadow: "0 8px 32px rgba(0,0,0,0.12)",
+                    zIndex: 100,
+                    overflow: "hidden",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 16px", borderBottom: "1px solid #ECEAE5" }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: "#15171C" }}>Notifications</span>
+                    <button onClick={() => setNotifOpen(false)} style={{ background: "none", border: "none", cursor: "pointer", color: "#6B6860", display: "flex", alignItems: "center" }}>
+                      <X size={16} />
+                    </button>
+                  </div>
+                  <div style={{ padding: "24px 16px", textAlign: "center" }}>
+                    <Bell size={24} style={{ color: "#D8CEBD", margin: "0 auto 10px" }} />
+                    <p style={{ fontSize: 13, color: "#6B6860", margin: 0 }}>No notifications yet.</p>
+                    <p style={{ fontSize: 12, color: "#aaa", margin: "4px 0 0" }}>We will alert you when your strategy is ready or posts need approval.</p>
+                  </div>
+                </div>
+              )}
+            </div>
             <div
               className="flex items-center justify-center rounded-full"
               style={{

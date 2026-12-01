@@ -41,6 +41,11 @@ type Strategy = {
   strength_score?: number | null;
 };
 
+type ProfileGoal = {
+  onboarding_goal: string | null;
+  onboarding_timeframe_days: number | null;
+};
+
 function platformEmoji(platform: string | null) {
   const p = (platform ?? "").toLowerCase();
   if (p.includes("linkedin")) return "💼";
@@ -80,19 +85,22 @@ export default function Analytics() {
   const [posts, setPosts] = useState<Post[]>([]);
   const [analytics, setAnalytics] = useState<Analytic[]>([]);
   const [strategy, setStrategy] = useState<Strategy | null>(null);
+  const [profileGoal, setProfileGoal] = useState<ProfileGoal | null>(null);
   const [loading, setLoading] = useState(true);
 
   const loadData = useCallback(async () => {
     if (!user) return;
     const stratQ = supabase.from("strategies").select("content_pillars,strength_score");
-    const [postsRes, analyticsRes, strategyRes] = await Promise.all([
+    const [postsRes, analyticsRes, strategyRes, profileRes] = await Promise.all([
       (brandId ? supabase.from("social_posts").select("id,platforms,content_by_platform,pillar,status,published_at,topic,platform_post_ids").eq("brand_id", brandId) : supabase.from("social_posts").select("id,platforms,content_by_platform,pillar,status,published_at,topic,platform_post_ids").eq("user_id", user.id)).order("created_at", { ascending: false }).limit(1000),
       (brandId ? supabase.from("social_analytics").select("post_id,platform,impressions,reach,likes,comments,shares,engagement_rate,fetched_at").eq("brand_id", brandId) : supabase.from("social_analytics").select("post_id,platform,impressions,reach,likes,comments,shares,engagement_rate,fetched_at").eq("user_id", user.id)).order("fetched_at", { ascending: false }).limit(1000),
       (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", user.id)).maybeSingle(),
+      supabase.from("profiles").select("onboarding_goal,onboarding_timeframe_days").eq("id", user.id).maybeSingle(),
     ]);
     setPosts((postsRes.data ?? []) as Post[]);
     setAnalytics((analyticsRes.data ?? []) as Analytic[]);
     setStrategy(strategyRes.data as Strategy | null);
+    setProfileGoal((profileRes.data as ProfileGoal | null) ?? null);
   }, [user, brandId]);
 
   useEffect(() => {
@@ -116,6 +124,16 @@ export default function Analytics() {
   const totalImpressions = analytics.reduce((s, a) => s + (a.impressions ?? 0), 0);
   const engValues = analytics.map((a) => a.engagement_rate).filter((v): v is number => v != null);
   const avgEngagement = engValues.length ? engValues.reduce((a, b) => a + b, 0) / engValues.length : 0;
+
+  // Goal metric: show published post count toward the timeframe goal
+  // first_100 → target 100 customers; use post count as a proxy toward 100
+  // launch_offer → no fixed count; show posts published
+  const goalTarget = profileGoal?.onboarding_goal === "first_100" ? 100 : null;
+  const goalValue = goalTarget != null
+    ? `${publishedPosts.length} of ${goalTarget}`
+    : publishedPosts.length > 0
+    ? `${publishedPosts.length} published`
+    : "—";
 
   const analyticsMap = new Map<string, Analytic>();
   for (const a of analytics) { if (a.post_id) analyticsMap.set(a.post_id, a); }
@@ -176,7 +194,7 @@ export default function Analytics() {
           <MetricBox label="Published" value={String(publishedPosts.length)} />
           <MetricBox label="Impressions" value={totalImpressions.toLocaleString()} />
           <MetricBox label="Engagement" value={avgEngagement > 0 ? `${avgEngagement.toFixed(1)}%` : "—"} highlight={avgEngagement > 2} />
-          <MetricBox label="Goal" value="0 of 100" />
+          <MetricBox label="Goal" value={goalValue} />
         </div>
 
         {/* A/B test card */}
