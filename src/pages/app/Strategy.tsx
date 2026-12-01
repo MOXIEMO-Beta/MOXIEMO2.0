@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useBrand } from "@/hooks/useBrand";
 import { usePlan } from "@/hooks/usePlan";
@@ -166,9 +166,10 @@ type SectionMap = Record<string, Record<string, unknown>>;
 export default function Strategy() {
   const { user } = useAuth();
   const { brandId } = useBrand();
-  const { plan } = usePlan();
+  const { plan, refresh: refreshPlan } = usePlan();
   const { discoveryComplete, loading: progressLoading } = useAppProgress();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // Guard: redirect to Discovery if user reaches this page before completing it.
   // progressLoading check prevents a flash redirect before state is known.
@@ -177,6 +178,16 @@ export default function Strategy() {
       navigate("/app/discovery", { replace: true });
     }
   }, [progressLoading, discoveryComplete, navigate]);
+
+  // After Stripe checkout success, refresh plan and clean the URL param.
+  useEffect(() => {
+    if (searchParams.get("upgraded") === "1") {
+      refreshPlan().then(() => {
+        toast.success("Payment confirmed — your full strategy is now unlocked.");
+      });
+      setSearchParams({}, { replace: true });
+    }
+  }, []);
   const [strategy, setStrategy] = useState<Strategy | null>(null);
   // sections fetched separately — RLS returns only what the user is allowed to see
   const [sections, setSections] = useState<SectionMap>({});
