@@ -11,8 +11,10 @@ export function MoxieFloatButton() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  // The first message is a frontend-only greeting — not sent to the API.
+  const GREETING = "Hey! I'm Moxie — your AI marketing strategist. Ask me anything about your strategy, content, or next moves.";
   const [messages, setMessages] = useState<Msg[]>([
-    { role: "assistant", content: "Hey! I'm Moxie — your AI marketing strategist. Ask me anything about your strategy, content, or next moves." },
+    { role: "assistant", content: GREETING },
   ]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -41,7 +43,8 @@ export function MoxieFloatButton() {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ message: text, messages: updatedMsgs, lane: "lane1" }),
+        // Skip the frontend-only greeting (index 0) — only send real conversation turns.
+        body: JSON.stringify({ messages: updatedMsgs.slice(1) }),
       });
 
       if (!res.ok || !res.body) throw new Error("No response body");
