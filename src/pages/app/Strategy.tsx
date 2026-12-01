@@ -251,25 +251,27 @@ export default function Strategy() {
         .maybeSingle();
       const status = sess?.synthesis_status;
 
-      // Stuck detection: if status is in_progress but updated_at is older than
-      // 3 minutes, the edge function was killed by Supabase's 150s hard limit
-      // and never wrote "failed". Treat as timed out immediately.
+      // Stuck = in_progress but updated_at hasn't moved in > 4 minutes.
+      // The edge function hard-kills at 150s and may not write "failed" — this
+      // catches that case. We use 4 min (not 3) so a legitimately slow Claude
+      // response (90–120s) + DB write overhead doesn't false-positive.
       const updatedAt = sess?.updated_at ? new Date(sess.updated_at).getTime() : null;
-      const isStuck = (status === "in_progress") && updatedAt != null && (Date.now() - updatedAt > 180_000);
+      const isStuck = (status === "in_progress") && updatedAt != null && (Date.now() - updatedAt > 240_000);
 
       if (isStuck) {
         if (!cancelled) { setSynthesizing(false); setSynthesisTimedOut(true); }
       } else if (status === "pending" || status === "in_progress") {
         if (!cancelled) setSynthesizing(true);
 
-        // Exponential backoff: 3s → 6s → 12s → 24s → stop after 60s total
-        const DELAYS = [3_000, 6_000, 12_000, 24_000];
-        const MAX_ELAPSED = 60_000;
+        // Poll every 10s for up to 5 minutes.
+        // Claude can take 60–120s to respond; we must not give up before it finishes.
+        // Only bail if: DB says completed/failed, or the session is genuinely stuck
+        // (updated_at hasn't moved in 4+ min — edge function was killed silently).
+        const POLL_INTERVAL = 10_000;
+        const MAX_ELAPSED = 300_000; // 5 minutes absolute ceiling
         const startedAt = Date.now();
-        let attempt = 0;
 
         const schedulePoll = () => {
-          const delay = DELAYS[Math.min(attempt, DELAYS.length - 1)];
           pollRef.current = setTimeout(async () => {
             if (cancelled) return;
             const s2Q = supabase.from("discovery_sessions").select("synthesis_status,updated_at");
@@ -279,17 +281,17 @@ export default function Strategy() {
               .maybeSingle();
             const s2status = s2?.synthesis_status;
             const s2Updated = s2?.updated_at ? new Date(s2.updated_at).getTime() : null;
-            const s2Stuck = (s2status === "in_progress") && s2Updated != null && (Date.now() - s2Updated > 180_000);
+            // Stuck = in_progress and DB row hasn't been touched in 4+ minutes
+            const s2Stuck = (s2status === "in_progress") && s2Updated != null && (Date.now() - s2Updated > 240_000);
 
             if (s2status === "completed" || s2status === "failed" || !s2status) {
               if (!cancelled) { setSynthesizing(false); await fetchStrategy(); }
             } else if (s2Stuck || Date.now() - startedAt >= MAX_ELAPSED) {
               if (!cancelled) { setSynthesizing(false); setSynthesisTimedOut(true); }
             } else {
-              attempt++;
               schedulePoll();
             }
-          }, delay);
+          }, POLL_INTERVAL);
         };
 
         schedulePoll();
@@ -339,8 +341,8 @@ export default function Strategy() {
           <p style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 20, fontWeight: 700, color: C.ink, margin: 0 }}>
             Building your strategy…
           </p>
-          <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, margin: 0, textAlign: "center", maxWidth: 360 }}>
-            This can take up to 2 minutes. The page will update automatically — no need to refresh.
+          <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, margin: 0, textAlign: "center", maxWidth: 400 }}>
+            Claude is writing your full strategy. This takes 1–2 minutes depending on how much you shared. Stay on the page — it will update automatically when done.
           </p>
         </div>
       );
