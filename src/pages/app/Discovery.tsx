@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useBrand } from "@/hooks/useBrand";
@@ -141,6 +141,10 @@ export default function Discovery() {
   const { refresh: refreshProgress } = useAppProgress();
   const userId = user?.id;
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  // When Discovery is mounted at /discovery (funnel), go to preview page after synthesis.
+  // When mounted at /app/discovery (paid returning user), go to full strategy page.
+  const strategyPath = pathname.startsWith("/app/") ? "/app/strategy" : "/strategy/preview";
   const [searchParams, setSearchParams] = useSearchParams();
   const [welcomeName, setWelcomeName] = useState<string>("");
   const [showWelcome, setShowWelcome] = useState(false);
@@ -308,7 +312,7 @@ export default function Discovery() {
         // Lane 3 session now flows into the normal strategy page, send them there.
         if (savedLane === "offer_gtm") {
           if (data.status === "completed") {
-            navigate("/app/strategy");
+            navigate(strategyPath);
             return;
           }
           if ((data.messages as any[])?.length > 0) {

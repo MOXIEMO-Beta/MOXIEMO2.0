@@ -69,6 +69,8 @@ const DataDeletion        = lazy(() => import("./pages/DataDeletion.tsx"));
 const LegalDocument       = lazy(() => import("./pages/LegalDocument"));
 const Shared              = lazy(() => import("./pages/Shared.tsx"));
 const Onboarding          = lazy(() => import("./pages/onboarding/Onboarding.tsx"));
+const DiscoveryFunnel     = lazy(() => import("./pages/app/Discovery.tsx"));
+const StrategyPreview     = lazy(() => import("./pages/StrategyPreview.tsx"));
 
 // ── Lazy: app pages (heaviest — PDF renderer, strategy, social, etc.) ────────
 const Dashboard       = lazy(() => import("./pages/app/Dashboard.tsx"));
@@ -158,6 +160,9 @@ const App = () => (
                 <Route path="/data-deletion" element={<DataDeletion />} />
                 <Route path="/shared/:token" element={<Shared />} />
                 <Route path="/onboarding" element={<ProtectedRoute requireOnboarding={false}><ErrorBoundary><Onboarding /></ErrorBoundary></ProtectedRoute>} />
+                {/* Funnel pages — full-screen, no sidebar */}
+                <Route path="/discovery" element={<ProtectedRoute><ErrorBoundary><DiscoveryFunnel /></ErrorBoundary></ProtectedRoute>} />
+                <Route path="/strategy/preview" element={<ProtectedRoute><ErrorBoundary><StrategyPreview /></ErrorBoundary></ProtectedRoute>} />
                 <Route path="/app" element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
                   <Route index element={<ErrorBoundary><Dashboard /></ErrorBoundary>} />
                   <Route path="discovery" element={<ErrorBoundary><Discovery /></ErrorBoundary>} />

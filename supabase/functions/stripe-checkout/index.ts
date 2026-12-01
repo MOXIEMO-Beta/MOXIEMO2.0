@@ -71,8 +71,8 @@ Deno.serve(async (req) => {
       customer: customerId,
       mode: "subscription",
       line_items: [{ price: priceId, quantity: 1 }],
-      success_url: `${appUrl}/app/strategy?upgraded=1`,
-      cancel_url:  `${appUrl}/app/strategy`,
+      success_url: `${appUrl}/strategy/preview?upgraded=1`,
+      cancel_url:  `${appUrl}/strategy/preview`,
       metadata: { supabase_user_id: user.id, plan },
       subscription_data: {
         metadata: { supabase_user_id: user.id, plan },

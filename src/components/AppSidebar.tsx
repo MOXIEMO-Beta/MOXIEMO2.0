@@ -20,7 +20,6 @@ import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { usePlan } from "@/hooks/usePlan";
-import { useAppProgress } from "@/hooks/useAppProgress";
 import { GENERATION_LIMIT, PLAN_LABEL } from "@/lib/planConfig";
 const LOGO_HEADER = "/moxiemo-logo-header.png";
 import { FeedbackButton } from "./FeedbackButton";
@@ -120,17 +119,9 @@ function PlanCard() {
 
 function SidebarContent({ onClose }: { onClose?: () => void }) {
   const { isAdmin } = useAuth();
-  const { discoveryComplete } = useAppProgress();
 
-  // Hide Strategy until Discovery is complete — prevents spinner/timeout
-  // on a page that cannot produce results without prior Discovery answers.
-  const visibleGroups = GROUPS.map((group) => ({
-    ...group,
-    items: group.items.filter((item) => {
-      if (item.url === "/app/strategy") return discoveryComplete;
-      return true;
-    }),
-  }));
+  // All users reaching AppLayout are paid — show the full nav.
+  const visibleGroups = GROUPS;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>

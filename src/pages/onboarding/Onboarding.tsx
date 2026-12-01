@@ -304,7 +304,7 @@ export default function Onboarding() {
 
       // Set cache BEFORE navigating so ProtectedRoute never redirects back here.
       markOnboardingDone(user.id);
-      window.location.assign("/app/discovery?welcome=true");
+      window.location.assign("/discovery?welcome=true");
     } catch (e: unknown) {
       toast.error(friendlyAuthError("complete_onboarding", e));
       setFinalizing(false);

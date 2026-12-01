@@ -15,29 +15,28 @@ function initialsFromUser(name?: string | null, email?: string | null): string {
   return parts.map((p) => p[0]?.toUpperCase() ?? "").join("") || src[0].toUpperCase();
 }
 
-// Routes that are always accessible regardless of funnel progress.
-// Admin, settings, and the funnel pages themselves must never redirect to themselves.
+// Routes inside AppLayout that are always accessible regardless of payment.
 const ALWAYS_ALLOWED = ["/app/settings", "/app/admin", "/app/discovery", "/app/strategy"];
 
 export default function AppLayout() {
   const { pathname } = useLocation();
-  const { user } = useAuth();
+  const { user, isAdmin, adminLoading } = useAuth();
   const { discoveryComplete, strategyExists, loading: progressLoading } = useAppProgress();
   const { plan, loading: planLoading } = usePlan();
   const [notifOpen, setNotifOpen] = useState(false);
 
-  // Wait until we know where in the funnel the user is.
-  if (progressLoading || planLoading) return <PageLoader />;
+  // Wait until we know the user's admin status, funnel position, and plan.
+  if (progressLoading || planLoading || adminLoading) return <PageLoader />;
 
   const isPaid = plan !== "founding_member";
   const onAllowedRoute = ALWAYS_ALLOWED.some((p) => pathname.startsWith(p));
 
-  if (!onAllowedRoute) {
-    // Funnel gate: redirect forward to the next incomplete step.
-    // Once fully paid + strategy exists → user stays on whatever page they navigated to.
-    if (!discoveryComplete) return <Navigate to="/app/discovery" replace />;
-    if (!strategyExists) return <Navigate to="/app/strategy" replace />;
-    if (!isPaid) return <Navigate to="/app/strategy" replace />;
+  // Admins bypass the funnel gate — they need unrestricted access.
+  if (!isAdmin && !onAllowedRoute) {
+    // Gate: unpaid/incomplete users → send them through the funnel outside the app shell.
+    if (!discoveryComplete) return <Navigate to="/discovery" replace />;
+    if (!strategyExists) return <Navigate to="/strategy/preview" replace />;
+    if (!isPaid) return <Navigate to="/strategy/preview" replace />;
   }
 
   const current =

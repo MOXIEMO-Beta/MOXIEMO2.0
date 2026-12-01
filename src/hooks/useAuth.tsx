@@ -3,8 +3,8 @@ import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 
-type Ctx = { user: User | null; session: Session | null; loading: boolean; isAdmin: boolean };
-const AuthContext = createContext<Ctx>({ user: null, session: null, loading: true, isAdmin: false });
+type Ctx = { user: User | null; session: Session | null; loading: boolean; isAdmin: boolean; adminLoading: boolean };
+const AuthContext = createContext<Ctx>({ user: null, session: null, loading: true, isAdmin: false, adminLoading: true });
 
 async function fetchIsAdmin(userId: string): Promise<boolean> {
   const { data } = await supabase
@@ -43,16 +43,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(() => readStoredSession());
   const [loading, setLoading] = useState(() => readStoredSession() === null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [adminLoading, setAdminLoading] = useState(true);
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    // getSession() verifies/refreshes the token and fires onAuthStateChange.
-    // We don't block on it — loading is already false if we had a stored session.
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
       setLoading(false);
       if (data.session?.user) {
-        fetchIsAdmin(data.session.user.id).then(setIsAdmin);
+        fetchIsAdmin(data.session.user.id).then((v) => { setIsAdmin(v); setAdminLoading(false); });
+      } else {
+        setAdminLoading(false);
       }
     });
 
@@ -62,15 +63,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (evt === "SIGNED_OUT") {
         queryClient.clear();
         setIsAdmin(false);
+        setAdminLoading(false);
       } else if (s?.user) {
-        fetchIsAdmin(s.user.id).then(setIsAdmin);
+        setAdminLoading(true);
+        fetchIsAdmin(s.user.id).then((v) => { setIsAdmin(v); setAdminLoading(false); });
       }
     });
 
     return () => sub.subscription.unsubscribe();
   }, [queryClient]);
 
-  return <AuthContext.Provider value={{ user: session?.user ?? null, session, loading, isAdmin }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user: session?.user ?? null, session, loading, isAdmin, adminLoading }}>{children}</AuthContext.Provider>;
 }
 
 export const useAuth = () => useContext(AuthContext);

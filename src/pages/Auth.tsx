@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
+import { useFunnelProgress } from "@/hooks/useFunnelProgress";
 import { ArrowRight, Eye, EyeOff, Mail, Sparkles } from "lucide-react";
 import { MoxieLogo } from "@/components/MoxieLogo";
 
@@ -16,6 +17,7 @@ const CREAM = "#F7F5F1";
 export default function Auth() {
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
+  const { redirectPath, loading: funnelLoading } = useFunnelProgress();
   const [searchParams] = useSearchParams();
   const initialMode = searchParams.get("mode") === "signin" ? "signin" : "signup";
   const [mode, setMode] = useState<"signin" | "signup">(initialMode);
@@ -44,7 +46,9 @@ export default function Auth() {
   const passwordStrong = Object.values(passwordChecks).every(Boolean);
   const showStrength = mode === "signup" && password.length > 0;
 
-  useEffect(() => { if (!authLoading && user) navigate("/app"); }, [user, authLoading, navigate]);
+  useEffect(() => {
+    if (!authLoading && !funnelLoading && user) navigate(redirectPath, { replace: true });
+  }, [user, authLoading, funnelLoading, redirectPath, navigate]);
 
   async function signInWithGoogle() {
     setGoogleLoading(true);
