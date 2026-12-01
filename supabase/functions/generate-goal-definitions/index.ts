@@ -155,7 +155,7 @@ Deno.serve(async (req) => {
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        model: "claude-sonnet-4-5-20250929",
+        model: "claude-sonnet-4-6",
         max_tokens: 2000,
         system: SYSTEM + laneGuidance,
         messages: [{ role: "user", content: JSON.stringify(payload) }],
@@ -191,7 +191,7 @@ Deno.serve(async (req) => {
         north_star,
         smart_cards,
         secondary_goals,
-        source_model: "claude-sonnet-4-5-20250929",
+        source_model: "claude-sonnet-4-6",
         generated_at: new Date().toISOString(),
       }, { onConflict: "user_id" })
       .select("*")

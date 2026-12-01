@@ -98,7 +98,7 @@ async function callAnthropic(payload: any): Promise<string> {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "claude-sonnet-4-5",
+        model: "claude-sonnet-4-6",
         max_tokens: 4000,
         temperature: 0.4,
         system: SYSTEM_PROMPT,
@@ -235,7 +235,7 @@ serve(async (req) => {
         user_id: userId,
         kit_json: kit,
         strategy_id: strategy.id ?? null,
-        model: "claude-sonnet-4-5",
+        model: "claude-sonnet-4-6",
       })
       .select("id, created_at")
       .single();

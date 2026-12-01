@@ -62,7 +62,7 @@ Return ONLY a valid JSON array with exactly 6 items. No explanation, no preamble
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "claude-sonnet-4-5",
+        model: "claude-sonnet-4-6",
         max_tokens: 1024,
         messages: [{ role: "user", content: prompt }],
       }),

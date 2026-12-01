@@ -1148,7 +1148,7 @@ ${transcript}`,
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            model: "claude-sonnet-4-5",
+            model: "claude-sonnet-4-6",
             // Lane 2 outputs are longer (extra service-business sections);
             // Lane 1 scales dynamically with transcript length (computed above).
             max_tokens: maxTokensForCall,

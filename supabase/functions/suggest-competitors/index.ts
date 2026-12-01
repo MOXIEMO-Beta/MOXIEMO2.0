@@ -101,7 +101,7 @@ async function callClaude(system: string, user: string, maxTokens = 400): Promis
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "claude-sonnet-4-5",
+        model: "claude-sonnet-4-6",
         max_tokens: maxTokens,
         temperature: 0.2,
         system,

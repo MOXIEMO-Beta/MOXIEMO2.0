@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { friendlyAuthError } from "@/lib/authErrors";
@@ -19,39 +19,76 @@ export default function ResetPassword() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Track whether the page was opened from a recovery link
+  const hasRecoverySignal = useRef(false);
 
   useEffect(() => {
-    // Supabase parses the recovery hash and emits PASSWORD_RECOVERY; also sets session.
-    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "PASSWORD_RECOVERY" || session) {
+    // Detect if the URL contains a recovery signal (hash or query param)
+    const hash = window.location.hash;
+    const search = window.location.search;
+    const looksLikeRecovery =
+      hash.includes("type=recovery") ||
+      hash.includes("type%3Drecovery") ||
+      search.includes("type=recovery") ||
+      search.includes("code="); // PKCE flow uses ?code=
+
+    hasRecoverySignal.current = looksLikeRecovery;
+
+    // onAuthStateChange fires PASSWORD_RECOVERY when Supabase processes the link.
+    // This is the authoritative signal — only trust this event, not a plain session.
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
         setValidSession(true);
         setChecking(false);
+      } else if (event === "SIGNED_IN" && hasRecoverySignal.current) {
+        // PKCE flow: Supabase emits SIGNED_IN after exchanging the code,
+        // then immediately emits PASSWORD_RECOVERY. Wait for that event;
+        // don't mark valid yet — this handler fires first.
       }
     });
+
+    // Fallback: if the hash was already consumed by Supabase before our listener
+    // attached, getSession() will return a valid session. Only mark valid if
+    // the page had a recovery signal in the URL.
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) setValidSession(true);
-      setChecking(false);
+      if (data.session && hasRecoverySignal.current) {
+        setValidSession(true);
+        setChecking(false);
+      } else if (!hasRecoverySignal.current) {
+        // No recovery signal at all — show expired immediately.
+        setChecking(false);
+      }
+      // If there IS a recovery signal but no session yet, keep checking=true
+      // and let the PASSWORD_RECOVERY event arrive (Supabase processes async).
     });
-    return () => sub.subscription.unsubscribe();
+
+    // Safety net: if no event arrives within 8s, stop waiting.
+    const timeout = setTimeout(() => setChecking(false), 8000);
+
+    return () => {
+      sub.subscription.unsubscribe();
+      clearTimeout(timeout);
+    };
   }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     if (password.length < 8) {
-      setError("Password must be at least 8 characters with an uppercase letter and a number.");
+      setError("Password must be at least 8 characters.");
       return;
     }
     if (password !== confirm) {
-      setError("Those passwords don't match. Try typing them again.");
+      setError("Those passwords don't match.");
       return;
     }
     setLoading(true);
     try {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
-      toast.success("Password updated. Taking you in now.");
-      setTimeout(() => navigate("/app"), 1500);
+      toast.success("Password updated — sign in to continue.");
+      await supabase.auth.signOut();
+      setTimeout(() => navigate("/auth"), 1500);
     } catch (err: unknown) {
       setError(friendlyAuthError("reset_password", err));
     } finally {
@@ -64,11 +101,13 @@ export default function ResetPassword() {
       <div className="w-full max-w-sm">
         <div className="mb-8"><MoxieLogo /></div>
         {checking ? (
-          <div className="flex items-center text-muted-foreground"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Verifying link…</div>
+          <div className="flex items-center text-muted-foreground">
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Verifying link…
+          </div>
         ) : !validSession ? (
           <div>
             <h1 className="font-display text-3xl mb-3">Link expired</h1>
-            <p className="text-muted-foreground mb-6">This reset link has expired. Request a new one.</p>
+            <p className="text-muted-foreground mb-6">This reset link has expired or was already used. Request a new one.</p>
             <Link to="/auth/forgot-password" className="text-foreground font-medium hover:text-accent">
               Request a new link →
             </Link>
@@ -126,7 +165,9 @@ export default function ResetPassword() {
                 disabled={loading}
                 className="w-full h-11 bg-accent text-accent-foreground hover:bg-accent/90 rounded-lg"
               >
-                {loading ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Updating…</>) : "Update password"}
+                {loading
+                  ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Updating…</>
+                  : "Update password"}
               </Button>
             </form>
           </>

@@ -1,9 +1,12 @@
 import { useState } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { Bell, X } from "lucide-react";
 import { AppSidebar, APP_NAV_ITEMS } from "@/components/AppSidebar";
 import { MoxieFloatButton } from "@/components/MoxieFloatButton";
 import { useAuth } from "@/hooks/useAuth";
+import { useAppProgress } from "@/hooks/useAppProgress";
+import { usePlan } from "@/hooks/usePlan";
+import { PageLoader } from "@/components/ui/PageLoader";
 
 function initialsFromUser(name?: string | null, email?: string | null): string {
   const src = (name && name.trim()) || (email && email.split("@")[0]) || "";
@@ -12,10 +15,31 @@ function initialsFromUser(name?: string | null, email?: string | null): string {
   return parts.map((p) => p[0]?.toUpperCase() ?? "").join("") || src[0].toUpperCase();
 }
 
+// Routes that are always accessible regardless of funnel progress.
+// Admin, settings, and the funnel pages themselves must never redirect to themselves.
+const ALWAYS_ALLOWED = ["/app/settings", "/app/admin", "/app/discovery", "/app/strategy"];
+
 export default function AppLayout() {
   const { pathname } = useLocation();
   const { user } = useAuth();
+  const { discoveryComplete, strategyExists, loading: progressLoading } = useAppProgress();
+  const { plan, loading: planLoading } = usePlan();
   const [notifOpen, setNotifOpen] = useState(false);
+
+  // Wait until we know where in the funnel the user is.
+  if (progressLoading || planLoading) return <PageLoader />;
+
+  const isPaid = plan !== "founding_member";
+  const onAllowedRoute = ALWAYS_ALLOWED.some((p) => pathname.startsWith(p));
+
+  if (!onAllowedRoute) {
+    // Funnel gate: redirect forward to the next incomplete step.
+    // Once fully paid + strategy exists → user stays on whatever page they navigated to.
+    if (!discoveryComplete) return <Navigate to="/app/discovery" replace />;
+    if (!strategyExists) return <Navigate to="/app/strategy" replace />;
+    if (!isPaid) return <Navigate to="/app/strategy" replace />;
+  }
+
   const current =
     [...APP_NAV_ITEMS].sort((a, b) => b.url.length - a.url.length).find((i) =>
       i.end ? pathname === i.url : pathname.startsWith(i.url),

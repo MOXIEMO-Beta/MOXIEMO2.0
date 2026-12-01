@@ -179,60 +179,29 @@ export default function Strategy() {
     }
   }, [progressLoading, discoveryComplete, navigate]);
 
-  // After Stripe checkout success, refresh plan and clean the URL param.
-  useEffect(() => {
-    if (searchParams.get("upgraded") === "1") {
-      refreshPlan().then(() => {
-        toast.success("Payment confirmed — your full strategy is now unlocked.");
-      });
-      setSearchParams({}, { replace: true });
-    }
-  }, []);
   const [strategy, setStrategy] = useState<Strategy | null>(null);
-  // sections fetched separately — RLS returns only what the user is allowed to see
   const [sections, setSections] = useState<SectionMap>({});
   const [loading, setLoading] = useState(true);
   const [activeSection, setActiveSection] = useState<RailSection>("positioning");
   const [exporting, setExporting] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
-  // synthesis polling — when user arrives from Discovery before the edge function finishes
   const [synthesizing, setSynthesizing] = useState(false);
   const [synthesisTimedOut, setSynthesisTimedOut] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // isLocked = true means the user has NOT paid — paid sections won't come back from DB
-  // but we still show the paywall overlay so they know the content exists
   const isLocked = plan === "founding_member";
   const LOCKED_SECTIONS: RailSection[] = ["voice", "pillars", "channel", "plan"];
   const isSectionLocked = (section: RailSection) => isLocked && LOCKED_SECTIONS.includes(section);
 
-  const handleUpgrade = async () => {
-    setUpgrading(true);
-    try {
-      const { data, error } = await supabase.functions.invoke("stripe-checkout", {
-        body: { plan: "foundation" },
-      });
-      if (error || data?.error) { toast.error(data?.error ?? "Could not start checkout"); return; }
-      if (data?.url) window.location.href = data.url;
-    } finally {
-      setUpgrading(false);
-    }
-  };
-
   const fetchStrategy = useCallback(async () => {
     if (!user) return;
-    // Select only the metadata columns needed for rendering — intentionally excludes
-    // enhanced_foundation and other paid-content JSONB blobs. Paid content is served
-    // exclusively via strategy_sections which is RLS-gated at the DB row level.
     const q = supabase.from("strategies").select(
       "id,user_id,updated_at,positioning_statement,target_audience,brand_voice,tone_guidelines,avoid_phrases,primary_channel,strategy_lane"
     );
     const { data, error } = await (brandId ? q.eq("brand_id", brandId) : q.eq("user_id", user.id)).maybeSingle();
     if (!error) setStrategy(data as Strategy | null);
 
-    // Fetch sections separately — RLS suppresses paid sections for non-paying users.
-    // This is the DB-level paid content gate: paid section content never reaches the
-    // browser network response for founding_member plan users.
     if (!error && data?.id) {
       const { data: secRows } = await supabase
         .from("strategy_sections")
@@ -248,6 +217,81 @@ export default function Strategy() {
       }
     }
   }, [user, brandId]);
+
+  // After Stripe checkout success: refresh plan → re-fetch strategy sections → push to Dashboard.
+  useEffect(() => {
+    if (searchParams.get("upgraded") === "1") {
+      setSearchParams({}, { replace: true });
+      refreshPlan().then(() => {
+        toast.success("Payment confirmed — your full strategy is now unlocked.");
+        fetchStrategy();
+        // Send user to Dashboard now that the full funnel is complete.
+        setTimeout(() => navigate("/app", { replace: true }), 1800);
+      });
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const retrySynthesis = async () => {
+    if (retrying || !user) return;
+    setRetrying(true);
+    setSynthesisTimedOut(false);
+    try {
+      // Load the latest completed discovery session to get the transcript
+      const sessQ = supabase.from("discovery_sessions").select("id,messages,synthesis_status");
+      const { data: sess } = await (brandId ? sessQ.eq("brand_id", brandId) : sessQ.eq("user_id", user.id))
+        .eq("status", "completed")
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!sess?.id || !Array.isArray(sess.messages) || sess.messages.length === 0) {
+        toast.error("No completed discovery session found. Go back to Discovery.");
+        return;
+      }
+      // Reset synthesis_status so polling restarts
+      await supabase.from("discovery_sessions")
+        .update({ synthesis_status: "pending", synthesis_last_error: null } as any)
+        .eq("id", sess.id);
+
+      const transcript = (sess.messages as Array<{ role: string; content: string }>)
+        .map((m) => `${m.role === "user" ? "USER" : "MOXIEMO"}: ${m.content}`)
+        .join("\n\n");
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+      const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const authToken = sessionData?.session?.access_token ?? supabaseKey;
+
+      fetch(`${supabaseUrl}/functions/v1/synthesize-strategy`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${authToken}`,
+          "apikey": supabaseKey,
+        },
+        body: JSON.stringify({ transcript, sessionId: sess.id, responseMode: "json" }),
+        keepalive: true,
+      }).catch(() => {});
+
+      setSynthesizing(true);
+      toast.success("Rebuilding your strategy — stay on this page.");
+    } catch (e) {
+      toast.error("Could not start retry. Try refreshing.");
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  const handleUpgrade = async () => {
+    setUpgrading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("stripe-checkout", {
+        body: { plan: "foundation" },
+      });
+      if (error || data?.error) { toast.error(data?.error ?? "Could not start checkout"); return; }
+      if (data?.url) window.location.href = data.url;
+    } finally {
+      setUpgrading(false);
+    }
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -391,28 +435,27 @@ MOXIEMO is writing your full strategy. This takes 1–2 minutes depending on how
             <span style={{ fontSize: 20 }}>⚠️</span>
           </div>
           <p style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 20, fontWeight: 700, color: C.ink, margin: 0 }}>
-            Strategy generation timed out
+            Strategy is taking longer than expected
           </p>
           <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, margin: 0, textAlign: "center", maxWidth: 400 }}>
-            MOXIEMO took too long and the job was stopped. This can happen on very detailed discovery conversations. Try again — it usually works on the second attempt.
+            MOXIEMO hit a timeout. This happens occasionally on detailed conversations. One tap retries it — usually works immediately.
           </p>
           <div style={{ display: "flex", gap: 12, marginTop: 8, flexWrap: "wrap", justifyContent: "center" }}>
             <button
-              onClick={() => window.location.reload()}
-              style={btnPrimary}
+              onClick={retrySynthesis}
+              disabled={retrying}
+              style={{ ...btnPrimary, opacity: retrying ? 0.7 : 1, display: "flex", alignItems: "center", gap: 8 }}
             >
-              Check again
+              {retrying && <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} />}
+              {retrying ? "Restarting…" : "Retry now"}
             </button>
             <button
               onClick={() => navigate("/app/discovery")}
               style={{ ...btnPrimary, background: "transparent", color: C.ink, border: `1.5px solid ${C.border}` }}
             >
-              Go back to Discovery
+              Back to Discovery
             </button>
           </div>
-          <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted, margin: 0, textAlign: "center", maxWidth: 360 }}>
-            On the Discovery page, complete your conversation and click "Build my strategy" to retry.
-          </p>
         </div>
       );
     }

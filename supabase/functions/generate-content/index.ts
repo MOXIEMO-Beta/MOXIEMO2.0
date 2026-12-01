@@ -447,7 +447,7 @@ Deno.serve(async (req) => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "claude-sonnet-4-5",
+          model: "claude-sonnet-4-6",
           max_tokens: maxTokens,
           system,
           messages: [{ role: "user", content: userPrompt }],
