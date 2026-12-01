@@ -251,12 +251,26 @@ export default function Strategy() {
         .maybeSingle();
       const status = sess?.synthesis_status;
 
-      // Stuck = in_progress but updated_at hasn't moved in > 4 minutes.
-      // The edge function hard-kills at 150s and may not write "failed" — this
-      // catches that case. We use 4 min (not 3) so a legitimately slow Claude
-      // response (90–120s) + DB write overhead doesn't false-positive.
+      // Check if a strategy row actually exists (fetchStrategy already ran above).
+      // Re-query here to get the current value — the state setter is async so
+      // `strategy` from outer scope may still be null even after fetchStrategy().
+      const checkQ = supabase.from("strategies").select("id");
+      const { data: existingStrategy } = await (brandId
+        ? checkQ.eq("brand_id", brandId)
+        : checkQ.eq("user_id", user.id)
+      ).maybeSingle();
+
+      // If strategy already exists, or no discovery session exists at all,
+      // there is nothing to poll for — skip the spinner entirely.
+      if (existingStrategy || !sess) return;
+
+      // Stuck = in_progress but the session was last touched more than 3 minutes
+      // ago AND no strategy exists yet. The edge function hard-kills at 150s and
+      // may not write "failed" — this catches that permanently-stuck state.
       const updatedAt = sess?.updated_at ? new Date(sess.updated_at).getTime() : null;
-      const isStuck = (status === "in_progress") && updatedAt != null && (Date.now() - updatedAt > 240_000);
+      const isStuck = (status === "in_progress" || status === "pending")
+        && updatedAt != null
+        && (Date.now() - updatedAt > 180_000);
 
       if (isStuck) {
         if (!cancelled) { setSynthesizing(false); setSynthesisTimedOut(true); }
