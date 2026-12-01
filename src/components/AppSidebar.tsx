@@ -20,6 +20,7 @@ import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { usePlan } from "@/hooks/usePlan";
+import { useAppProgress } from "@/hooks/useAppProgress";
 import { GENERATION_LIMIT, PLAN_LABEL } from "@/lib/planConfig";
 const LOGO_HEADER = "/moxiemo-logo-header.png";
 import { FeedbackButton } from "./FeedbackButton";
@@ -119,6 +120,18 @@ function PlanCard() {
 
 function SidebarContent({ onClose }: { onClose?: () => void }) {
   const { isAdmin } = useAuth();
+  const { discoveryComplete } = useAppProgress();
+
+  // Hide Strategy until Discovery is complete — prevents spinner/timeout
+  // on a page that cannot produce results without prior Discovery answers.
+  const visibleGroups = GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => {
+      if (item.url === "/app/strategy") return discoveryComplete;
+      return true;
+    }),
+  }));
+
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       {/* Logo */}
@@ -133,7 +146,7 @@ function SidebarContent({ onClose }: { onClose?: () => void }) {
 
       {/* Nav */}
       <nav style={{ flex: 1, overflowY: "auto", padding: "8px 10px 12px" }}>
-        {GROUPS.map((group) => (
+        {visibleGroups.map((group) => (
           <div key={group.label} style={{ marginTop: 14 }}>
             <div style={{ fontSize: 9.5, textTransform: "uppercase", letterSpacing: "0.1em", color: "rgba(0,0,0,0.38)", fontWeight: 700, padding: "0 10px 6px" }}>
               {group.label}

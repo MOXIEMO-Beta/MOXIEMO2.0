@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "./hooks/useAuth.tsx";
 import { BrandProvider } from "./hooks/useBrand.tsx";
 import { PlanProvider } from "./hooks/usePlan.tsx";
+import { AppProgressProvider } from "./hooks/useAppProgress.tsx";
 import { UpgradeDialog } from "./components/UpgradeDialog.tsx";
 import { ProtectedRoute } from "./components/ProtectedRoute.tsx";
 import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
@@ -98,6 +99,7 @@ const App = () => (
     <BrowserRouter>
       <AuthProvider>
         <BrandProvider>
+        <AppProgressProvider>
         <PlanProvider>
           <TooltipProvider>
             <Toaster />
@@ -178,6 +180,7 @@ const App = () => (
             </Suspense>
           </TooltipProvider>
         </PlanProvider>
+        </AppProgressProvider>
         </BrandProvider>
       </AuthProvider>
     </BrowserRouter>

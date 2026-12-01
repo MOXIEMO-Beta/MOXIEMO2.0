@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useBrand } from "@/hooks/useBrand";
+import { useAppProgress } from "@/hooks/useAppProgress";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { MoxieLogo } from "@/components/MoxieLogo";
@@ -39,6 +40,8 @@ const SECTIONS = [
 ];
 const TOTAL_QUESTIONS = 16;
 const REQUIRED_QUESTIONS = 13;
+const LANE2_REQUIRED = 12;
+const LANE3_REQUIRED = 5;
 
 const LANE2_SECTIONS = [
   "Business Foundation",
@@ -135,6 +138,7 @@ function extractOptionalAnswers(history: Msg[]): { revenueRange?: string; bigges
 export default function Discovery() {
   const { user } = useAuth();
   const { brandId } = useBrand();
+  const { refresh: refreshProgress } = useAppProgress();
   const userId = user?.id;
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -585,6 +589,32 @@ export default function Discovery() {
       }
       await persist(newHistory, sid, isComplete);
       if (isComplete) {
+        // Hard gate: MOXIEMO must not trigger synthesis before minimum questions answered.
+        // Lane 2 uses latestAssistantQ (Q-tag in assistant messages) as the authoritative
+        // question counter — same logic as the progress bar. Lane 1 uses user message count.
+        // Lane 3 (offer_gtm) uses user message count.
+        const currentLane = laneRef.current;
+        let latestQ = 0;
+        for (let i = newHistory.length - 1; i >= 0; i--) {
+          if (newHistory[i].role !== "assistant") continue;
+          const qm = Q_TAG_RE.exec(newHistory[i].content);
+          if (qm) { latestQ = parseInt(qm[1], 10) || 0; break; }
+        }
+        const userAnswerCount = newHistory.filter((m) => m.role === "user").length;
+        const answeredCount = currentLane === "lane2" ? latestQ : userAnswerCount;
+        const minRequired = currentLane === "offer_gtm"
+          ? LANE3_REQUIRED
+          : currentLane === "lane2"
+          ? LANE2_REQUIRED
+          : REQUIRED_QUESTIONS;
+
+        if (answeredCount < minRequired) {
+          // MOXIEMO fired <STRATEGY_COMPLETE> too early — ignore it, keep conversation going.
+          setCompleted(false);
+          await supabase.from("discovery_sessions").update({ status: "in_progress", completed_at: null } as any).eq("id", sid);
+          return;
+        }
+
         // Lane 3 (offer_gtm) now flows through the same synthesis path as
         // Lane 1 / Lane 2. The strategy synthesizer branches internally.
         // Brief confirmation beat before the black interstitial so the jump
@@ -745,12 +775,13 @@ export default function Discovery() {
         }).catch(() => { /* silent: strategy page will retry via polling */ });
       }
 
+      // Refresh nav progress so Strategy appears in sidebar immediately.
+      refreshProgress();
       // Briefly show the interstitial then route to Strategy where polling continues.
       setStrategyReady(true);
     } catch (e: any) {
       console.error("synthesize dispatch error:", e);
-      // Even if dispatch failed, send the user to Strategy page, it will
-      // detect the pending state and trigger synth on its own.
+      refreshProgress();
       setStrategyReady(true);
     } finally {
       setSynthesizing(false);

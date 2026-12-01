@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useBrand } from "@/hooks/useBrand";
 import { usePlan } from "@/hooks/usePlan";
+import { useAppProgress } from "@/hooks/useAppProgress";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Pencil, Download, Check, X, Lock, Loader2 } from "lucide-react";
@@ -166,7 +167,16 @@ export default function Strategy() {
   const { user } = useAuth();
   const { brandId } = useBrand();
   const { plan } = usePlan();
+  const { discoveryComplete, loading: progressLoading } = useAppProgress();
   const navigate = useNavigate();
+
+  // Guard: redirect to Discovery if user reaches this page before completing it.
+  // progressLoading check prevents a flash redirect before state is known.
+  useEffect(() => {
+    if (!progressLoading && !discoveryComplete) {
+      navigate("/app/discovery", { replace: true });
+    }
+  }, [progressLoading, discoveryComplete, navigate]);
   const [strategy, setStrategy] = useState<Strategy | null>(null);
   // sections fetched separately — RLS returns only what the user is allowed to see
   const [sections, setSections] = useState<SectionMap>({});
@@ -244,12 +254,14 @@ export default function Strategy() {
 
       // Check if synthesis is still in-flight on the latest discovery session.
       // This happens when the user arrives from Discovery before the edge function finishes.
-      const sessQ = supabase.from("discovery_sessions").select("synthesis_status,updated_at");
+      const sessQ = supabase.from("discovery_sessions").select("synthesis_status,updated_at,messages");
       const { data: sess } = await (brandId ? sessQ.eq("brand_id", brandId) : sessQ.eq("user_id", user.id))
         .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
       const status = sess?.synthesis_status;
+      // Session has no user messages = Discovery was never completed, nothing to poll.
+      const sessionHasMessages = Array.isArray(sess?.messages) && (sess.messages as unknown[]).some((m: any) => m?.role === "user");
 
       // Check if a strategy row actually exists (fetchStrategy already ran above).
       // Re-query here to get the current value — the state setter is async so
@@ -260,9 +272,9 @@ export default function Strategy() {
         : checkQ.eq("user_id", user.id)
       ).maybeSingle();
 
-      // If strategy already exists, or no discovery session exists at all,
-      // there is nothing to poll for — skip the spinner entirely.
-      if (existingStrategy || !sess) return;
+      // If strategy already exists, no session, or session has no user messages
+      // (Discovery never started) — skip the spinner entirely.
+      if (existingStrategy || !sess || !sessionHasMessages) return;
 
       // Stuck = in_progress but the session was last touched more than 3 minutes
       // ago AND no strategy exists yet. The edge function hard-kills at 150s and
@@ -371,7 +383,7 @@ MOXIEMO is writing your full strategy. This takes 1–2 minutes depending on how
             Strategy generation timed out
           </p>
           <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, margin: 0, textAlign: "center", maxWidth: 400 }}>
-            The AI took too long and the job was stopped. This can happen on very long discovery conversations. Try again — it usually works on the second attempt.
+            MOXIEMO took too long and the job was stopped. This can happen on very detailed discovery conversations. Try again — it usually works on the second attempt.
           </p>
           <div style={{ display: "flex", gap: 12, marginTop: 8, flexWrap: "wrap", justifyContent: "center" }}>
             <button
@@ -388,7 +400,7 @@ MOXIEMO is writing your full strategy. This takes 1–2 minutes depending on how
             </button>
           </div>
           <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted, margin: 0, textAlign: "center", maxWidth: 360 }}>
-            On the Discovery page, scroll to the bottom and click "Build my strategy" again to retry.
+            On the Discovery page, complete your conversation and click "Build my strategy" to retry.
           </p>
         </div>
       );

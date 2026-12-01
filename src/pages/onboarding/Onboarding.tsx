@@ -296,7 +296,11 @@ export default function Onboarding() {
           { onConflict: "id" }
         );
 
-      if (error) console.warn("[onboarding] finalize upsert failed", error);
+      if (error) {
+        toast.error("Could not save your onboarding data. Please try again.");
+        setFinalizing(false);
+        return;
+      }
 
       // Set cache BEFORE navigating so ProtectedRoute never redirects back here.
       markOnboardingDone(user.id);
