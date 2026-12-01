@@ -23,52 +23,49 @@ export default function ResetPassword() {
   const hasRecoverySignal = useRef(false);
 
   useEffect(() => {
-    // Detect if the URL contains a recovery signal (hash or query param)
-    const hash = window.location.hash;
-    const search = window.location.search;
-    const looksLikeRecovery =
-      hash.includes("type=recovery") ||
-      hash.includes("type%3Drecovery") ||
-      search.includes("type=recovery") ||
-      search.includes("code="); // PKCE flow uses ?code=
+    (async () => {
+      try {
+        const searchParams = new URLSearchParams(window.location.search);
+        const tokenHash = searchParams.get("token_hash");
+        const type = searchParams.get("type");
 
-    hasRecoverySignal.current = looksLikeRecovery;
+        if (tokenHash && type === "recovery") {
+          // Exchange the token hash for a session directly on this page.
+          const { error } = await supabase.auth.verifyOtp({
+            token_hash: tokenHash,
+            type: "recovery",
+          });
+          if (error) {
+            // Token expired or already used.
+            setChecking(false);
+            return;
+          }
+          // OTP exchanged — session is now active, show the form.
+          setValidSession(true);
+          setChecking(false);
+          return;
+        }
 
-    // onAuthStateChange fires PASSWORD_RECOVERY when Supabase processes the link.
-    // This is the authoritative signal — only trust this event, not a plain session.
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY") {
-        setValidSession(true);
+        // No token in URL — check if there's already a PASSWORD_RECOVERY session
+        // (e.g. user navigated back to this page after exchange).
+        const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+          if (event === "PASSWORD_RECOVERY") {
+            setValidSession(true);
+            setChecking(false);
+          }
+        });
+
+        // Safety net: show expired after 5s if no event fires.
+        const timeout = setTimeout(() => setChecking(false), 5000);
+
+        return () => {
+          sub.subscription.unsubscribe();
+          clearTimeout(timeout);
+        };
+      } catch {
         setChecking(false);
-      } else if (event === "SIGNED_IN" && hasRecoverySignal.current) {
-        // PKCE flow: Supabase emits SIGNED_IN after exchanging the code,
-        // then immediately emits PASSWORD_RECOVERY. Wait for that event;
-        // don't mark valid yet — this handler fires first.
       }
-    });
-
-    // Fallback: if the hash was already consumed by Supabase before our listener
-    // attached, getSession() will return a valid session. Only mark valid if
-    // the page had a recovery signal in the URL.
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session && hasRecoverySignal.current) {
-        setValidSession(true);
-        setChecking(false);
-      } else if (!hasRecoverySignal.current) {
-        // No recovery signal at all — show expired immediately.
-        setChecking(false);
-      }
-      // If there IS a recovery signal but no session yet, keep checking=true
-      // and let the PASSWORD_RECOVERY event arrive (Supabase processes async).
-    });
-
-    // Safety net: if no event arrives within 8s, stop waiting.
-    const timeout = setTimeout(() => setChecking(false), 8000);
-
-    return () => {
-      sub.subscription.unsubscribe();
-      clearTimeout(timeout);
-    };
+    })();
   }, []);
 
   async function submit(e: React.FormEvent) {

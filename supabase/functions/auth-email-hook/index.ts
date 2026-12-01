@@ -124,8 +124,13 @@ Deno.serve(async (req) => {
 
   const toEmail = user.email || emailData.email || (body.email as string) || "";
   const emailType = emailData.email_action_type || (body.type as string) || "signup";
-  const confirmationUrl = emailData.confirmation_url || emailData.token_hash
-    ? `${APP_URL}/auth/callback?token_hash=${emailData.token_hash}&type=${emailType}`
+  const tokenHash = emailData.token_hash || "";
+
+  // Recovery emails go to the dedicated reset-password page, not the shared callback.
+  // All other types go through /auth/callback which handles invite, signup, oauth.
+  const callbackPath = emailType === "recovery" ? "/auth/reset-password" : "/auth/callback";
+  const confirmationUrl = tokenHash
+    ? `${APP_URL}${callbackPath}?token_hash=${tokenHash}&type=${emailType}`
     : (emailData.redirect_to as string) || `${APP_URL}/auth`;
   const token = emailData.token || emailData.otp || "";
 
