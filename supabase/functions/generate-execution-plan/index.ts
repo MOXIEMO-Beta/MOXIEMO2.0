@@ -222,8 +222,7 @@ Today's date: ${today}${launchContext}`;
         tools: [{
           name: "save_execution_plan",
           description: "Save the synthesized execution plan: quarterly themes, content calendar, channel strategy, success metrics, action plan.",
-            description: "Save the synthesized execution plan: quarterly themes, content calendar, channel strategy, success metrics, action plan.",
-            parameters: {
+          input_schema: {
               type: "object",
               properties: {
                 quarterlyThemes: {
@@ -524,10 +523,10 @@ Today's date: ${today}${launchContext}`;
                 actionPlan: {
                   type: "object",
                   properties: {
-                    week1: { $ref: "#/$defs/week" },
-                    week2: { $ref: "#/$defs/week" },
-                    week3: { $ref: "#/$defs/week" },
-                    week4: { $ref: "#/$defs/week" },
+                    week1: { type: "object", properties: { title: { type: "string" }, tasks: { type: "array", items: { type: "object", properties: { id: { type: "string" }, task: { type: "string" }, estimatedTime: { type: "string" }, linkedContent: { type: "string" } }, required: ["id", "task", "estimatedTime"] } } }, required: ["title", "tasks"] },
+                    week2: { type: "object", properties: { title: { type: "string" }, tasks: { type: "array", items: { type: "object", properties: { id: { type: "string" }, task: { type: "string" }, estimatedTime: { type: "string" }, linkedContent: { type: "string" } }, required: ["id", "task", "estimatedTime"] } } }, required: ["title", "tasks"] },
+                    week3: { type: "object", properties: { title: { type: "string" }, tasks: { type: "array", items: { type: "object", properties: { id: { type: "string" }, task: { type: "string" }, estimatedTime: { type: "string" }, linkedContent: { type: "string" } }, required: ["id", "task", "estimatedTime"] } } }, required: ["title", "tasks"] },
+                    week4: { type: "object", properties: { title: { type: "string" }, tasks: { type: "array", items: { type: "object", properties: { id: { type: "string" }, task: { type: "string" }, estimatedTime: { type: "string" }, linkedContent: { type: "string" } }, required: ["id", "task", "estimatedTime"] } } }, required: ["title", "tasks"] },
                     ongoingRoutine: {
                       type: "object",
                       properties: {
@@ -544,80 +543,6 @@ Today's date: ${today}${launchContext}`;
                 },
               },
               required: ["quarterlyThemes", "contentCalendar", "channelStrategy", "successMetrics", "actionPlan"],
-              $defs: {
-                channel: {
-                  type: "object",
-                  properties: {
-                    platform: { type: "string" },
-                    rationale: { type: "array", items: { type: "string" } },
-                    contentStrategy: {
-                      type: "object",
-                      properties: {
-                        frequency: { type: "string" },
-                        types: { type: "array", items: { type: "string" } },
-                        tone: { type: "string" },
-                      },
-                    },
-                    postingSchedule: {
-                      type: "array",
-                      items: {
-                        type: "object",
-                        properties: {
-                          day: { type: "string" },
-                          time: { type: "string" },
-                          type: { type: "string" },
-                          example: { type: "string" },
-                        },
-                        required: ["day", "type"],
-                      },
-                    },
-                    successMetrics: {
-                      type: "object",
-                      properties: {
-                        engagementRate: { type: "string" },
-                        profileViews: { type: "string" },
-                        connectionRequests: { type: "string" },
-                        discoveryCallInquiries: { type: "string" },
-                      },
-                    },
-                    timeAllocation: {
-                      type: "object",
-                      properties: {
-                        total: { type: "string" },
-                        breakdown: {
-                          type: "object",
-                          properties: {
-                            contentCreation: { type: "string" },
-                            engagement: { type: "string" },
-                            dmConversations: { type: "string" },
-                          },
-                        },
-                      },
-                    },
-                  },
-                  required: ["platform", "rationale"],
-                },
-                week: {
-                  type: "object",
-                  properties: {
-                    title: { type: "string", description: "REQUIRED. 2-6 word thematic phrase (e.g. 'Foundation & Strategy Lock-in'). No 'Week N' prefix, no date range, no '(Est. …)' annotation." },
-                    tasks: {
-                      type: "array",
-                      items: {
-                        type: "object",
-                        properties: {
-                          id: { type: "string" },
-                          task: { type: "string" },
-                          estimatedTime: { type: "string" },
-                          linkedContent: { type: "string" },
-                        },
-                        required: ["id", "task", "estimatedTime"],
-                      },
-                    },
-                  },
-                  required: ["title", "tasks"],
-                },
-              },
             },
           },
         }],
@@ -705,44 +630,21 @@ Today's date: ${today}${launchContext}`;
           tools: [{
             name: "save_action_plan",
             description: "Save only the action plan (4 weeks + ongoing routine).",
-              parameters: {
-                type: "object",
-                properties: {
-                  actionPlan: {
-                    type: "object",
-                    properties: {
-                      week1: { $ref: "#/$defs/week" },
-                      week2: { $ref: "#/$defs/week" },
-                      week3: { $ref: "#/$defs/week" },
-                      week4: { $ref: "#/$defs/week" },
-                    },
-                    required: ["week1", "week2", "week3", "week4"],
+            input_schema: {
+              type: "object",
+              properties: {
+                actionPlan: {
+                  type: "object",
+                  properties: {
+                    week1: { type: "object", properties: { title: { type: "string" }, tasks: { type: "array", items: { type: "object", properties: { id: { type: "string" }, task: { type: "string" }, estimatedTime: { type: "string" }, linkedContent: { type: "string" } }, required: ["id", "task", "estimatedTime"] } } }, required: ["title", "tasks"] },
+                    week2: { type: "object", properties: { title: { type: "string" }, tasks: { type: "array", items: { type: "object", properties: { id: { type: "string" }, task: { type: "string" }, estimatedTime: { type: "string" }, linkedContent: { type: "string" } }, required: ["id", "task", "estimatedTime"] } } }, required: ["title", "tasks"] },
+                    week3: { type: "object", properties: { title: { type: "string" }, tasks: { type: "array", items: { type: "object", properties: { id: { type: "string" }, task: { type: "string" }, estimatedTime: { type: "string" }, linkedContent: { type: "string" } }, required: ["id", "task", "estimatedTime"] } } }, required: ["title", "tasks"] },
+                    week4: { type: "object", properties: { title: { type: "string" }, tasks: { type: "array", items: { type: "object", properties: { id: { type: "string" }, task: { type: "string" }, estimatedTime: { type: "string" }, linkedContent: { type: "string" } }, required: ["id", "task", "estimatedTime"] } } }, required: ["title", "tasks"] },
                   },
-                },
-                required: ["actionPlan"],
-                $defs: {
-                  week: {
-                    type: "object",
-                    properties: {
-                      title: { type: "string", description: "REQUIRED. 2-6 word thematic phrase. No 'Week N' prefix." },
-                      tasks: {
-                        type: "array",
-                        items: {
-                          type: "object",
-                          properties: {
-                            id: { type: "string" },
-                            task: { type: "string", description: "REQUIRED. The full task sentence, non-empty." },
-                            estimatedTime: { type: "string" },
-                            linkedContent: { type: "string" },
-                          },
-                          required: ["id", "task", "estimatedTime"],
-                        },
-                      },
-                    },
-                    required: ["title", "tasks"],
-                  },
+                  required: ["week1", "week2", "week3", "week4"],
                 },
               },
+              required: ["actionPlan"],
             },
           }],
           tool_choice: { type: "tool", name: "save_action_plan" },
@@ -850,7 +752,7 @@ Today's date: ${today}${launchContext}`;
           tools: [{
             name: "save_success_metrics",
             description: "Save the successMetrics object only. Every subsection listed as missing MUST be populated with values grounded in the founder's foundation.",
-              parameters: {
+            input_schema: {
                 type: "object",
                 properties: {
                   successMetrics: {
