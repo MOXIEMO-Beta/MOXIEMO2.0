@@ -85,7 +85,7 @@ export default function ResetPassword() {
       if (error) throw error;
       toast.success("Password updated — sign in to continue.");
       await supabase.auth.signOut();
-      setTimeout(() => navigate("/auth"), 1500);
+      setTimeout(() => navigate("/auth?mode=signin"), 1500);
     } catch (err: unknown) {
       setError(friendlyAuthError("reset_password", err));
     } finally {
