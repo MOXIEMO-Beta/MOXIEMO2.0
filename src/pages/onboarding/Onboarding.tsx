@@ -113,7 +113,7 @@ export default function Onboarding() {
       // Restore gate answers and coaching state from gate_answers table
       if (hasGoal && d.onboarding_gate_answers) {
         const saved = d.onboarding_gate_answers as Record<string, string>;
-        if (saved.q1_answer || saved.q2_answer || saved.q3_answer) {
+        if (saved.q1_answer && saved.q2_answer && saved.q3_answer) {
           setGateAnswers({
             q1: (saved.q1_answer as GateAnswer) ?? null,
             q2: (saved.q2_answer as GateAnswer) ?? null,
@@ -166,11 +166,12 @@ export default function Onboarding() {
       }
       if (error || !data?.text) throw error ?? new Error("No text returned");
       setFirstMoveText(data.text as string);
-      setGenerationCount((c) => c + 1);
       const profileWriteErr = (await (supabase.from("profiles") as ReturnType<typeof supabase.from>)
         .update({ onboarding_first_move: data.text } as Record<string, unknown>)
         .eq("id", user.id)).error;
       if (profileWriteErr) console.error("[generateFirstMove] profile cache write failed", profileWriteErr);
+      // Increment only after DB write so count stays in sync on timeout/retry
+      setGenerationCount((c) => c + 1);
     } catch {
       clearTimeout(timeout);
       toast.error(friendlyAuthError("generate_first_move"));
@@ -342,6 +343,7 @@ export default function Onboarding() {
           {step === 1 && <StepGoal goal={goal} setGoal={setGoal} />}
           {step === 2 && (
             <StepTimeframe
+              goal={goal}
               timeframeDays={timeframeDays}
               setTimeframeDays={setTimeframeDays}
               customDate={customDate}
@@ -467,9 +469,14 @@ function StepGoal({
 
 /* ─── Step 2: Timeframe picker ────────────────────────────────────────────── */
 
-const PRESET_DAYS = [90, 120, 180, 365] as const;
+// Per PDF spec: First 100 → 90/120/180/365 days; Launch offer → 30/60/90 days
+const PRESET_DAYS_BY_GOAL: Record<GoalKey, readonly number[]> = {
+  first_100:    [90, 120, 180, 365],
+  launch_offer: [30, 60, 90],
+};
 
 function StepTimeframe({
+  goal,
   timeframeDays,
   setTimeframeDays,
   customDate,
@@ -478,6 +485,7 @@ function StepTimeframe({
   setPickingDate,
   computeDaysFromDate,
 }: {
+  goal: GoalKey | null;
   timeframeDays: number | null;
   setTimeframeDays: (d: number) => void;
   customDate: string;
@@ -488,6 +496,7 @@ function StepTimeframe({
 }) {
   const today = new Date().toISOString().split("T")[0];
   const tomorrow = new Date(Date.now() + 86_400_000).toISOString().split("T")[0];
+  const presets = goal ? PRESET_DAYS_BY_GOAL[goal] : PRESET_DAYS_BY_GOAL.first_100;
 
   function handleCustomDate(value: string) {
     setCustomDate(value);
@@ -503,7 +512,7 @@ function StepTimeframe({
       <h1 className="text-3xl font-semibold tracking-tight">When do you want to hit that goal?</h1>
       <p className="text-muted-foreground mt-2">Pick a window that feels achievable but not comfortable.</p>
       <div className="flex flex-wrap gap-3 mt-8">
-        {PRESET_DAYS.map((d) => (
+        {presets.map((d) => (
           <button
             key={d}
             type="button"
