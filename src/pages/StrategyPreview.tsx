@@ -29,7 +29,7 @@ type Phase = "generating" | "glimpse" | "paying";
 export default function StrategyPreview() {
   const { user } = useAuth();
   const { brandId } = useBrand();
-  const { plan, refresh: refreshPlan } = usePlan();
+  const { plan, loading: planLoading, refresh: refreshPlan } = usePlan();
   const { advance } = useFunnelProgress();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -56,12 +56,13 @@ export default function StrategyPreview() {
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // If user arrives here already paid (not from Stripe redirect) — go to dashboard.
+  // If user arrives here already paid (not from Stripe redirect) — go to dashboard immediately.
   useEffect(() => {
+    if (planLoading) return;
     if (searchParams.get("upgraded") === "1") return; // handled above
     if (!isPaid) return;
     advance("paid").then(() => navigate("/app", { replace: true }));
-  }, [isPaid]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isPaid, planLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchStrategy = useCallback(async () => {
     if (!user) return null;
@@ -208,6 +209,10 @@ export default function StrategyPreview() {
       setUpgrading(false);
     }
   };
+
+  // Block render until plan is known — prevents the generating screen flashing
+  // for a paid user who is about to be redirected to /app.
+  if (planLoading) return <div style={{ minHeight: "100dvh", background: C.paper }} />;
 
   // ── Generating phase ───────────────────────────────────────────────────────
   if (phase === "generating") {
