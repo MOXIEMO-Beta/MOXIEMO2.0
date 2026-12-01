@@ -186,8 +186,8 @@ export default function Goals() {
       const stratQ = supabase.from("strategies").select("success_definition, business_goal, strength_score, content_pillars, created_at");
       const [stratRes, entriesRes, postsRes] = await Promise.all([
         (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", user.id)).maybeSingle(),
-        supabase.from("goal_entries").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(200),
-        supabase.from("social_posts").select("id, status, pillar, created_at").eq("user_id", user.id).gte("created_at", weekStart.toISOString()),
+        (brandId ? supabase.from("goal_entries").select("*").eq("brand_id", brandId) : supabase.from("goal_entries").select("*").eq("user_id", user.id)).order("created_at", { ascending: false }).limit(200),
+        (brandId ? supabase.from("social_posts").select("id, status, pillar, created_at").eq("brand_id", brandId) : supabase.from("social_posts").select("id, status, pillar, created_at").eq("user_id", user.id)).gte("created_at", weekStart.toISOString()),
       ]);
       if (cancelled) return;
       const strat = (stratRes.data ?? null) as Strategy | null;
@@ -343,6 +343,7 @@ export default function Goals() {
         .filter((r) => r.value !== null)
         .map((r) => ({
           user_id: user.id,
+          ...(brandId ? { brand_id: brandId } : {}),
           goal_definition_id: r.goalDefinitionId,
           metric_key: r.key,
           value: r.value,

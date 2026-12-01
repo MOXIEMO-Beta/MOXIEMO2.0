@@ -91,8 +91,15 @@ export default function Social() {
     if (!user) return;
     const postsQ = supabase.from("social_posts").select("*");
     const connsQ = supabase.from("social_connections").select("id,platform,profile_name,connection_type,expires_at");
+    // Fetch posts in a ±90-day window around today — avoids pulling unbounded rows at scale
+    const windowStart = new Date(); windowStart.setDate(windowStart.getDate() - 90);
+    const windowEnd = new Date(); windowEnd.setDate(windowEnd.getDate() + 90);
     const [postsRes, connsRes] = await Promise.all([
-      (brandId ? postsQ.eq("brand_id", brandId) : postsQ.eq("user_id", user.id)).order("scheduled_at", { ascending: true, nullsFirst: false }),
+      (brandId ? postsQ.eq("brand_id", brandId) : postsQ.eq("user_id", user.id))
+        .gte("scheduled_at", windowStart.toISOString())
+        .lte("scheduled_at", windowEnd.toISOString())
+        .order("scheduled_at", { ascending: true, nullsFirst: false })
+        .limit(500),
       (brandId ? connsQ.eq("brand_id", brandId) : connsQ.eq("user_id", user.id)),
     ]);
     setPosts((postsRes.data ?? []) as Post[]);

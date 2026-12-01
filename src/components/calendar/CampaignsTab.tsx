@@ -206,7 +206,7 @@ const META_CMO = "Paid Meta campaigns perform best when you test 2-3 creative va
 const GOOGLE_CMO = "Search campaigns work best with tightly grouped ad sets per keyword theme. Start with 3 headlines and 2 descriptions per ad group and let Google optimize.";
 
 export default function CampaignsTab({ ctx }: { ctx: any }) {
-  const { allCampaigns, campaigns: activeCampaigns, strategy, refresh, user, campaignSeed, setCampaignSeed, setTab, openCampaign } = ctx;
+  const { allCampaigns, campaigns: activeCampaigns, strategy, refresh, user, brandId, campaignSeed, setCampaignSeed, setTab, openCampaign } = ctx;
   const sourceCampaigns = allCampaigns ?? activeCampaigns ?? [];
   const [openNew, setOpenNew] = useState(false);
   const [openDetail, setOpenDetail] = useState<any>(null);
@@ -895,6 +895,7 @@ function NewCampaignFlow({ open, onClose, seed, strategy, user, onCreated }: any
       });
       const { data: created, error } = await supabase.from("campaigns").insert({
         user_id: user.id,
+        ...(brandId ? { brand_id: brandId } : {}),
         name, theme, goals,
         campaign_type: type,
         start_date: startDate || null,
@@ -917,6 +918,7 @@ function NewCampaignFlow({ open, onClose, seed, strategy, user, onCreated }: any
       if (created?.id && execItems.length > 0) {
         const rows = execItems.map((it) => ({
           user_id: user.id,
+          ...(brandId ? { brand_id: brandId } : {}),
           campaign_id: created.id,
           ...it,
         }));

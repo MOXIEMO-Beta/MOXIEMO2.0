@@ -14,7 +14,7 @@ export function MoxieFloatButton() {
         style={{
           position: "fixed",
           bottom: 24,
-          left: 24,
+          right: 24,
           zIndex: 60,
           width: 52,
           height: 52,
@@ -44,7 +44,7 @@ export function MoxieFloatButton() {
           style={{
             position: "fixed",
             bottom: 88,
-            left: 24,
+            right: 24,
             zIndex: 60,
             width: 320,
             maxHeight: "60vh",

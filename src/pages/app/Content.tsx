@@ -376,7 +376,7 @@ export default function Content() {
       const itemsQ = supabase.from("content_items").select("*");
       const [stratRes, itemsRes, profileRes] = await Promise.all([
         (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", user.id)).maybeSingle(),
-        (brandId ? itemsQ.eq("brand_id", brandId) : itemsQ.eq("user_id", user.id)).order("created_at", { ascending: false }),
+        (brandId ? itemsQ.eq("brand_id", brandId) : itemsQ.eq("user_id", user.id)).order("created_at", { ascending: false }).limit(500),
         supabase
           .from("profiles")
           .select("full_name, business_name, email")
@@ -546,6 +546,7 @@ export default function Content() {
         .from("content_items")
         .insert({
           user_id: user.id,
+          ...(brandId ? { brand_id: brandId } : {}),
           platform: lockedMeta.platform,
           content_type: lockedMeta.contentType,
           topic,
@@ -1610,6 +1611,7 @@ function EditPanel({
       const { data: pub } = supabase.storage.from("social-assets").getPublicUrl(path);
       await supabase.from("assets").insert({
         user_id: user.id,
+        ...(brandId ? { brand_id: brandId } : {}),
         url: pub.publicUrl,
         filename: file.name,
         file_type: file.type,
@@ -2069,6 +2071,7 @@ function RepurposeTab({
       .from("content_items")
       .insert({
         user_id: userId,
+        ...(brandId ? { brand_id: brandId } : {}),
         platform,
         content_type: piece.type,
         topic: `Repurposed from ${file?.name ?? "transcript"}`,

@@ -232,6 +232,7 @@ export function AppSidebar() {
   useEffect(() => {
     document.documentElement.style.setProperty("--sidebar-offset", isDesktop ? "220px" : "0px");
     document.documentElement.style.setProperty("--hamburger-offset", isDesktop ? "0px" : "44px");
+    document.documentElement.style.setProperty("--sidebar-side", isDesktop ? "left" : "unset");
   }, [isDesktop]);
 
   // Lock body scroll when mobile menu open
@@ -242,19 +243,19 @@ export function AppSidebar() {
 
   return (
     <>
-      {/* Desktop sidebar — fixed right, only when wide enough */}
+      {/* Desktop sidebar — fixed LEFT */}
       {isDesktop && (
-        <aside style={{ position: "fixed", top: 0, right: 0, bottom: 0, width: 220, background: SIDEBAR_BG, boxShadow: "-2px 0 8px rgba(0,0,0,0.06)", display: "flex", flexDirection: "column", zIndex: 40 }}>
+        <aside style={{ position: "fixed", top: 0, left: 0, bottom: 0, width: 220, background: SIDEBAR_BG, boxShadow: "2px 0 8px rgba(0,0,0,0.06)", display: "flex", flexDirection: "column", zIndex: 40 }}>
           <SidebarContent />
         </aside>
       )}
 
-      {/* Mobile hamburger — only when sidebar is hidden */}
+      {/* Mobile hamburger — top left */}
       {!isDesktop && (
         <button
           onClick={() => setMobileOpen(true)}
           aria-label="Open menu"
-          style={{ position: "fixed", top: 10, right: 12, zIndex: 50, background: SIDEBAR_BG, border: "1px solid rgba(0,0,0,0.1)", borderRadius: 8, padding: "6px 8px", cursor: "pointer", display: "flex", alignItems: "center" }}
+          style={{ position: "fixed", top: 10, left: 12, zIndex: 50, background: SIDEBAR_BG, border: "1px solid rgba(0,0,0,0.1)", borderRadius: 8, padding: "6px 8px", cursor: "pointer", display: "flex", alignItems: "center" }}
         >
           <Menu size={20} color={INK} />
         </button>
@@ -268,14 +269,14 @@ export function AppSidebar() {
         />
       )}
 
-      {/* Mobile slide-in sidebar — from the right */}
+      {/* Mobile slide-in sidebar — from the LEFT */}
       {!isDesktop && (
         <aside
           style={{
-            position: "fixed", top: 0, right: 0, bottom: 0, width: 260,
-            background: SIDEBAR_BG, boxShadow: "-4px 0 20px rgba(0,0,0,0.15)",
+            position: "fixed", top: 0, left: 0, bottom: 0, width: 260,
+            background: SIDEBAR_BG, boxShadow: "4px 0 20px rgba(0,0,0,0.15)",
             display: "flex", flexDirection: "column", zIndex: 50,
-            transform: mobileOpen ? "translateX(0)" : "translateX(100%)",
+            transform: mobileOpen ? "translateX(0)" : "translateX(-100%)",
             transition: "transform 250ms ease",
           }}
         >

@@ -29,7 +29,7 @@ export default function AppLayout() {
   return (
     <div className="moxie-app-shell min-h-dvh w-full" style={{ background: "#F7F5F1" }}>
       <AppSidebar />
-      <div className="flex flex-col min-h-dvh" style={{ marginRight: "var(--sidebar-offset, 0px)" }}>
+      <div className="flex flex-col min-h-dvh" style={{ marginLeft: "var(--sidebar-offset, 0px)" }}>
         <header
           className="flex items-center justify-between px-4 lg:px-6 sticky top-0 z-30"
           style={{
@@ -38,13 +38,13 @@ export default function AppLayout() {
             borderBottom: "1px solid #ECEAE5",
           }}
         >
-          <div className="flex items-center gap-2.5" style={{ color: "#0E0F10" }}>
+          <div className="flex items-center gap-2.5" style={{ color: "#0E0F10", paddingLeft: "var(--hamburger-offset, 0px)" }}>
             <Icon className="h-4 w-4" />
             <span style={{ fontSize: 20, fontWeight: 700, letterSpacing: "-0.3px", color: "#0E0F10" }}>
               {current.title}
             </span>
           </div>
-          <div className="flex items-center gap-4" style={{ paddingRight: "var(--hamburger-offset, 0px)" }}>
+          <div className="flex items-center gap-4">
             <button
               aria-label="Notifications"
               className="rounded-full p-1.5 transition-colors hover:bg-[#F2F0EB]"

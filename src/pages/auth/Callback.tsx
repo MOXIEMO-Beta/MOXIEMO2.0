@@ -32,12 +32,28 @@ export default function AuthCallback() {
   useEffect(() => {
     (async () => {
       try {
-        // Parse type from URL hash (Supabase appends e.g. #access_token=...&type=invite)
-        const hash = window.location.hash.startsWith("#")
-          ? window.location.hash.slice(1)
-          : window.location.hash;
-        const params = new URLSearchParams(hash);
-        const type = params.get("type");
+        // Support both:
+        // 1. Query params: ?token_hash=...&type=signup  (our custom hook format)
+        // 2. Hash params:  #access_token=...&type=invite (Supabase default OAuth/magic link)
+        const searchParams = new URLSearchParams(window.location.search);
+        const hashParams = new URLSearchParams(
+          window.location.hash.startsWith("#")
+            ? window.location.hash.slice(1)
+            : window.location.hash
+        );
+
+        const tokenHash = searchParams.get("token_hash");
+        const type = (searchParams.get("type") || hashParams.get("type")) as "signup" | "invite" | "recovery" | "email_change" | "magiclink" | null;
+
+        // If we have a token_hash (our custom hook), exchange it for a session
+        if (tokenHash && type) {
+          const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
+          if (error) {
+            setErrorMsg("This confirmation link has expired or already been used. Please sign in or request a new link.");
+            setStatus("error");
+            return;
+          }
+        }
 
         // Wait for Supabase to process the hash/PKCE exchange and establish the session
         await new Promise((r) => setTimeout(r, 500));
@@ -78,7 +94,7 @@ export default function AuthCallback() {
         // Pre-warm the ProtectedRoute cache so the spinner is instant on the next page.
         if (onboardingDone) markOnboardingDone(session.user.id);
 
-        // Google OAuth users never need a password — skip straight to the app.
+        // Google OAuth users never need a password screen — go straight to app.
         const provider = session.user.app_metadata?.provider;
         const isOAuthUser = provider === "google";
         if (isOAuthUser) {
@@ -86,13 +102,14 @@ export default function AuthCallback() {
           return;
         }
 
-        // Show password screen only for invite/recovery/signup flows, not for returning users.
-        if (type === "invite" || type === "recovery" || type === "signup" || (!passwordSet && type)) {
+        // Show password screen only for invite/recovery flows.
+        // signup just confirms the email — user already set password on the signup form.
+        if (type === "invite" || type === "recovery") {
           setStatus("set_password");
           return;
         }
 
-        // ProtectedRoute will check onboarding_completed and redirect to /onboarding if needed.
+        // ProtectedRoute checks onboarding_completed and redirects to /onboarding if needed.
         navigate("/app", { replace: true });
       } catch (e: unknown) {
         setErrorMsg(friendlyAuthError("set_password", e));

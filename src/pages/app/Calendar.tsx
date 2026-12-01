@@ -69,7 +69,7 @@ export default function CalendarPage() {
       (brandId ? connQ.eq("brand_id", brandId) : connQ.eq("user_id", user.id)).limit(20),
       (brandId ? subQ.eq("brand_id", brandId) : subQ.eq("user_id", user.id)).limit(1),
       (brandId ? ideasQ.eq("brand_id", brandId) : ideasQ.eq("user_id", user.id)).eq("dismissed", false).order("generated_at", { ascending: false }).limit(50),
-      supabase.from("campaign_execution_items").select("*").eq("user_id", user.id).order("date", { ascending: true }).limit(200),
+      (brandId ? supabase.from("campaign_execution_items").select("*").eq("brand_id", brandId) : supabase.from("campaign_execution_items").select("*").eq("user_id", user.id)).order("date", { ascending: true }).limit(200),
     ]);
     const get = (i: number) => r[i].status === "fulfilled" ? (r[i] as any).value?.data : null;
     setStrategy(get(0));
@@ -127,11 +127,11 @@ export default function CalendarPage() {
     allCampaigns: campaigns,
     executionItems: activeExecutionItems,
     socialConnections, subscribers, ideas, loading, refresh,
-    user, navigate,
+    user, brandId, navigate,
     setTab, setScheduleAnchor, setCampaignSeed,
     scheduleAnchor, campaignSeed,
     openCampaign,
-  }), [strategy, socialPosts, contentItems, emailSends, campaigns, activeCampaigns, activeExecutionItems, socialConnections, subscribers, ideas, loading, refresh, user, navigate, scheduleAnchor, campaignSeed, openCampaign]);
+  }), [strategy, socialPosts, contentItems, emailSends, campaigns, activeCampaigns, activeExecutionItems, socialConnections, subscribers, ideas, loading, refresh, user, brandId, navigate, scheduleAnchor, campaignSeed, openCampaign]);
 
   return (
     <div className="px-6 lg:px-10 py-8 max-w-7xl mx-auto">

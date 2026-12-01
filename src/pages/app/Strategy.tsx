@@ -176,6 +176,7 @@ export default function Strategy() {
   const [upgrading, setUpgrading] = useState(false);
   // synthesis polling — when user arrives from Discovery before the edge function finishes
   const [synthesizing, setSynthesizing] = useState(false);
+  const [synthesisTimedOut, setSynthesisTimedOut] = useState(false);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // isLocked = true means the user has NOT paid — paid sections won't come back from DB
@@ -243,10 +244,8 @@ export default function Strategy() {
 
       // Check if synthesis is still in-flight on the latest discovery session.
       // This happens when the user arrives from Discovery before the edge function finishes.
-      const { data: sess } = await supabase
-        .from("discovery_sessions")
-        .select("synthesis_status")
-        .eq("user_id", user.id)
+      const sessQ = supabase.from("discovery_sessions").select("synthesis_status");
+      const { data: sess } = await (brandId ? sessQ.eq("brand_id", brandId) : sessQ.eq("user_id", user.id))
         .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -265,10 +264,8 @@ export default function Strategy() {
           const delay = DELAYS[Math.min(attempt, DELAYS.length - 1)];
           pollRef.current = setTimeout(async () => {
             if (cancelled) return;
-            const { data: s2 } = await supabase
-              .from("discovery_sessions")
-              .select("synthesis_status")
-              .eq("user_id", user.id)
+            const s2Q = supabase.from("discovery_sessions").select("synthesis_status");
+            const { data: s2 } = await (brandId ? s2Q.eq("brand_id", brandId) : s2Q.eq("user_id", user.id))
               .order("updated_at", { ascending: false })
               .limit(1)
               .maybeSingle();
@@ -282,8 +279,8 @@ export default function Strategy() {
               attempt++;
               schedulePoll();
             } else {
-              // 90s elapsed — stop polling, let member refresh manually
-              if (!cancelled) setSynthesizing(false);
+              // 90s elapsed — show explicit retry UI instead of silently stopping
+              if (!cancelled) { setSynthesizing(false); setSynthesisTimedOut(true); }
             }
           }, delay);
         };
@@ -330,7 +327,7 @@ export default function Strategy() {
   if (!strategy) {
     if (synthesizing) {
       return (
-        <div style={{ background: C.paper, minHeight: "100vh", padding: "40px 48px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16 }}>
+        <div style={{ background: C.paper, minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16, padding: "40px 48px" }}>
           <Loader2 size={32} style={{ color: C.coral, animation: "spin 1s linear infinite" }} />
           <p style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 20, fontWeight: 700, color: C.ink, margin: 0 }}>
             Building your strategy…
@@ -338,6 +335,32 @@ export default function Strategy() {
           <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, margin: 0 }}>
             This takes about 30–60 seconds. The page will update automatically.
           </p>
+        </div>
+      );
+    }
+    if (synthesisTimedOut) {
+      return (
+        <div style={{ background: C.paper, minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16, padding: "40px 48px" }}>
+          <p style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 20, fontWeight: 700, color: C.ink, margin: 0 }}>
+            Still working on it…
+          </p>
+          <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, margin: 0, textAlign: "center", maxWidth: 360 }}>
+            Strategy generation is taking longer than usual. It's still running in the background — check back in a minute or refresh now.
+          </p>
+          <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+            <button
+              onClick={() => { setSynthesisTimedOut(false); setSynthesizing(true); window.location.reload(); }}
+              style={btnPrimary}
+            >
+              Refresh now
+            </button>
+            <button
+              onClick={() => navigate("/app/discovery")}
+              style={{ ...btnPrimary, background: "transparent", color: C.ink, border: `1px solid ${C.border ?? "#ECEAE5"}` }}
+            >
+              Back to Discovery
+            </button>
+          </div>
         </div>
       );
     }

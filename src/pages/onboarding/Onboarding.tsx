@@ -159,7 +159,7 @@ export default function Onboarding() {
         body: { goal_key: goal, business_type: businessType },
       });
       clearTimeout(timeout);
-      if (data?.error === "generation_limit_reached") {
+      if (data?.limit_reached === true) {
         toast.error("You have reached the generation limit for your first move.");
         setGenerationCount(3);
         return;

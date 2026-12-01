@@ -24,7 +24,7 @@ function isThisWeek(iso: string | null | undefined) {
 }
 
 export default function IdeasTab({ ctx }: { ctx: any }) {
-  const { strategy, socialPosts, emailSends, ideas, refresh, user, navigate } = ctx;
+  const { strategy, socialPosts, emailSends, ideas, refresh, user, brandId, navigate } = ctx;
   const [loadingGen, setLoadingGen] = useState(false);
   const { checkGenerationLimit, handleGenerationResponse } = usePlan();
 
@@ -48,6 +48,7 @@ export default function IdeasTab({ ctx }: { ctx: any }) {
       if (newIdeas.length > 0) {
         await supabase.from("calendar_ideas").insert(newIdeas.map((it: any) => ({
           user_id: user.id,
+          ...(brandId ? { brand_id: brandId } : {}),
           idea_text: it.title,
           idea_type: it.type ?? "opportunity",
           channel: it.channel ?? null,

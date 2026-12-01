@@ -216,7 +216,7 @@ export default function BrandHub() {
     const [stratRes, profRes, connRes] = await Promise.all([
       (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", user.id)).maybeSingle(),
       supabase.from("profiles").select("full_name,business_name,business_type,location,website_url").eq("id", user.id).maybeSingle(),
-      supabase.from("social_connections").select("platform,profile_name,connection_type,expires_at").eq("user_id", user.id),
+      (brandId ? supabase.from("social_connections").select("platform,profile_name,connection_type,expires_at").eq("brand_id", brandId) : supabase.from("social_connections").select("platform,profile_name,connection_type,expires_at").eq("user_id", user.id)),
     ]);
     setStrategy(stratRes.data as Strategy | null);
     setProfile(profRes.data as Profile | null);

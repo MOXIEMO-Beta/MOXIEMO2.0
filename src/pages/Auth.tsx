@@ -2,13 +2,16 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { friendlyAuthError } from "@/lib/authErrors";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { MoxieLogo } from "@/components/MoxieLogo";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
-import { ArrowRight, Mail, Eye, EyeOff } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Mail, Sparkles } from "lucide-react";
+import { MoxieLogo } from "@/components/MoxieLogo";
+
+const CORAL = "#E85A46";
+const INK = "#0E0F10";
+const CREAM = "#F7F5F1";
 
 export default function Auth() {
   const navigate = useNavigate();
@@ -16,12 +19,14 @@ export default function Auth() {
   const [searchParams] = useSearchParams();
   const initialMode = searchParams.get("mode") === "signin" ? "signin" : "signup";
   const [mode, setMode] = useState<"signin" | "signup">(initialMode);
+
   useEffect(() => {
     const m = searchParams.get("mode");
     setMode(m === "signin" ? "signin" : "signup");
     setShowPassword(false);
     setPassword("");
   }, [searchParams]);
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -32,9 +37,9 @@ export default function Auth() {
   const [showPassword, setShowPassword] = useState(false);
 
   const passwordChecks = {
-    length:  password.length >= 8,
-    upper:   /[A-Z]/.test(password),
-    number:  /[0-9]/.test(password),
+    length: password.length >= 8,
+    upper: /[A-Z]/.test(password),
+    number: /[0-9]/.test(password),
   };
   const passwordStrong = Object.values(passwordChecks).every(Boolean);
   const showStrength = mode === "signup" && password.length > 0;
@@ -71,11 +76,10 @@ export default function Auth() {
         if (error) throw error;
         setSignupEmail(email);
         setSignupSuccess(true);
-        toast.success("Account created! Check your email and click the confirmation link to get started.");
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        toast.success("Welcome back! Taking you to your dashboard.");
+        toast.success("Welcome back!");
       }
     } catch (err: unknown) {
       toast.error(friendlyAuthError(mode === "signup" ? "sign_up" : "sign_in", err));
@@ -85,200 +89,353 @@ export default function Auth() {
   }
 
   return (
-    <div className="min-h-dvh grid lg:grid-cols-2 bg-background">
-      <div className="hidden lg:flex flex-col p-12 bg-foreground text-background relative overflow-hidden">
-        <div className="absolute -right-32 -top-32 h-96 w-96 rounded-full bg-accent/20 blur-3xl" />
-        <div className="absolute -left-20 bottom-0 h-72 w-72 rounded-full bg-accent/10 blur-3xl" />
+    <div style={{ minHeight: "100dvh", display: "flex", background: CREAM }}>
 
-        {/* Logo — top */}
-        <Link to="/" className="relative z-10 shrink-0">
-          <MoxieLogo variant="light" />
-        </Link>
-
-        {/* Content — vertically centered in remaining space */}
-        <div className="relative z-10 max-w-md flex-1 flex flex-col justify-center">
-          {mode === "signup" ? (
-            <>
-              <span className="inline-block mb-6 px-3 py-1 rounded-full text-[11px] font-semibold uppercase tracking-widest bg-accent text-white w-fit">
-                Founding Member Access
-              </span>
-              <h2 className="font-display text-5xl leading-tight mb-6">
-                Your AI Chief<br />Marketing Officer.
-              </h2>
-              <p className="italic text-base leading-relaxed text-white/70">
-                "You don't need more content ideas.<br />
-                You need a system that makes<br />
-                marketing inevitable."
-                <br />
-                <span className="not-italic">— MOXIEMO</span>
-              </p>
-              <ul className="mt-10 space-y-2 text-[13px] text-white/70">
-                <li><span className="text-accent">✓</span> Free for founding members — forever</li>
-                <li><span className="text-accent">✓</span> Personal 1:1 onboarding call</li>
-                <li><span className="text-accent">✓</span> Locked-in rate before prices increase</li>
-              </ul>
-            </>
-          ) : (
-            <>
-              <h2 className="font-display text-5xl leading-tight mb-6">Welcome back.</h2>
-              <p className="text-lg leading-relaxed text-white/80">
-                Sign in to continue building<br />your marketing engine.
-              </p>
-              <p className="italic mt-6 text-[15px] leading-relaxed text-white/60">
-                "Consistency compounds.<br />
-                Every time you log in,<br />
-                you're building something real."
-                <br />
-                <span className="not-italic">— MOXIEMO</span>
-              </p>
-            </>
-          )}
+      {/* ── LEFT — Form ─────────────────────────────────────────────────────── */}
+      <div style={{
+        width: "100%", maxWidth: 480, display: "flex", flexDirection: "column",
+        justifyContent: "center", padding: "48px 40px", background: "#fff",
+        boxShadow: "2px 0 24px rgba(0,0,0,0.04)",
+      }}>
+        {/* Logo */}
+        <div style={{ marginBottom: 36 }}>
+          <MoxieLogo size="md" />
         </div>
-      </div>
 
-      <div className="flex items-center justify-center p-6 lg:p-12">
-        <div className="w-full max-w-sm">
-          <div className="lg:hidden mb-8"><MoxieLogo /></div>
-          {signupSuccess ? (
-            <div>
-              <div className="h-12 w-12 rounded-full bg-accent/15 flex items-center justify-center mb-6">
-                <Mail className="h-6 w-6 text-accent" />
-              </div>
-              <h1 className="font-display text-4xl mb-3">Check your email</h1>
-              <p className="text-muted-foreground mb-6">
-                Thanks for signing up! We sent a confirmation link to{" "}
-                <span className="text-foreground font-medium">{signupEmail}</span>. Click the link in that email to verify your account and start building your strategy.
-              </p>
-              <div className="rounded-lg border bg-muted/40 p-4 text-sm text-muted-foreground mb-6">
-                Didn't get it? Check your spam folder, or wait a minute and look again. The link expires in 24 hours.
-              </div>
-              <button
-                onClick={() => { setSignupSuccess(false); setMode("signin"); setPassword(""); }}
-                className="text-sm text-foreground font-medium hover:text-accent"
-              >
-                Back to sign in
-              </button>
+        {signupSuccess ? (
+          <div>
+            <div style={{
+              width: 48, height: 48, borderRadius: "50%", background: `${CORAL}18`,
+              display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 20,
+            }}>
+              <Mail size={22} color={CORAL} />
             </div>
-          ) : (
+            <h1 style={{ fontSize: 28, fontWeight: 700, color: INK, marginBottom: 10 }}>Check your email</h1>
+            <p style={{ fontSize: 14, color: "#6B6860", lineHeight: 1.6, marginBottom: 16 }}>
+              We sent a confirmation link to{" "}
+              <span style={{ color: INK, fontWeight: 600 }}>{signupEmail}</span>.
+              Click the link to verify your account and get started.
+            </p>
+            <div style={{ background: CREAM, borderRadius: 8, padding: "12px 16px", fontSize: 13, color: "#6B6860", marginBottom: 20 }}>
+              Didn't get it? Check spam, or wait a minute and look again. The link expires in 24 hours.
+            </div>
+            <button
+              onClick={() => { setSignupSuccess(false); setMode("signin"); setPassword(""); }}
+              style={{ fontSize: 13, color: CORAL, background: "none", border: "none", cursor: "pointer", fontWeight: 600 }}
+            >
+              ← Back to sign in
+            </button>
+          </div>
+        ) : (
           <>
-          <h1 className="font-display text-4xl mb-2">{mode === "signup" ? "Get started" : "Welcome back"}</h1>
-          <p className="text-muted-foreground mb-8">{mode === "signup" ? "Join as a founding member. Free forever." : "Sign in to continue building."}</p>
+            <h1 style={{ fontSize: 30, fontWeight: 700, color: INK, marginBottom: 4 }}>
+              {mode === "signup" ? "Get started free" : "Welcome back."}
+            </h1>
+            <p style={{ fontSize: 14, color: "#6B6860", marginBottom: 28 }}>
+              {mode === "signup" ? "Join as a founding member." : "Sign in to see this week's moves."}
+            </p>
 
-          <form onSubmit={submit} className="space-y-4">
-            {mode === "signup" && (
-              <div>
-                <Label htmlFor="name">Full name</Label>
-                <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Sarah Thompson" required className="mt-1.5 h-11" />
-              </div>
-            )}
-            <div>
-              <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required className="mt-1.5 h-11" />
-            </div>
-            <div>
-              <Label htmlFor="password">Password</Label>
-              <div className="relative mt-1.5">
-                <Input id="password" type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} className="h-11 pr-10" />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-              {showStrength && (
-                <div className="mt-2 space-y-1">
-                  <div className="flex gap-1">
-                    {[passwordChecks.length, passwordChecks.upper, passwordChecks.number].map((ok, i) => (
-                      <div
-                        key={i}
-                        className={`h-1 flex-1 rounded-full transition-colors ${ok ? "bg-accent" : "bg-border"}`}
-                      />
-                    ))}
-                  </div>
-                  <ul className="text-xs space-y-0.5 text-muted-foreground">
-                    <li className={passwordChecks.length ? "text-accent" : ""}>
-                      {passwordChecks.length ? "✓" : "·"} At least 8 characters
-                    </li>
-                    <li className={passwordChecks.upper ? "text-accent" : ""}>
-                      {passwordChecks.upper ? "✓" : "·"} One uppercase letter
-                    </li>
-                    <li className={passwordChecks.number ? "text-accent" : ""}>
-                      {passwordChecks.number ? "✓" : "·"} One number
-                    </li>
-                  </ul>
+            <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              {mode === "signup" && (
+                <div>
+                  <Label htmlFor="name" style={{ fontSize: 13, color: INK, fontWeight: 500 }}>Full name</Label>
+                  <Input
+                    id="name" value={name} onChange={(e) => setName(e.target.value)}
+                    placeholder="Sarah Thompson" required
+                    style={{ marginTop: 6, height: 44, borderRadius: 8, fontSize: 14 }}
+                  />
                 </div>
               )}
+              <div>
+                <Label htmlFor="email" style={{ fontSize: 13, color: INK, fontWeight: 500 }}>Email</Label>
+                <Input
+                  id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@yourbusiness.com" required
+                  style={{ marginTop: 6, height: 44, borderRadius: 8, fontSize: 14 }}
+                />
+              </div>
+              <div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <Label htmlFor="password" style={{ fontSize: 13, color: INK, fontWeight: 500 }}>Password</Label>
+                  {mode === "signin" && (
+                    <Link to="/auth/forgot-password" style={{ fontSize: 12, color: "#6B6860", textDecoration: "none" }}>
+                      Forgot password?
+                    </Link>
+                  )}
+                </div>
+                <div style={{ position: "relative", marginTop: 6 }}>
+                  <Input
+                    id="password" type={showPassword ? "text" : "password"} value={password}
+                    onChange={(e) => setPassword(e.target.value)} required minLength={8}
+                    style={{ height: 44, borderRadius: 8, fontSize: 14, paddingRight: 44 }}
+                  />
+                  <button
+                    type="button" onClick={() => setShowPassword((v) => !v)}
+                    style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "#9A9890" }}
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+                {showStrength && (
+                  <div style={{ marginTop: 8 }}>
+                    <div style={{ display: "flex", gap: 4, marginBottom: 6 }}>
+                      {[passwordChecks.length, passwordChecks.upper, passwordChecks.number].map((ok, i) => (
+                        <div key={i} style={{ height: 3, flex: 1, borderRadius: 99, background: ok ? CORAL : "#E5E3DE", transition: "background 150ms" }} />
+                      ))}
+                    </div>
+                    <ul style={{ listStyle: "none", padding: 0, margin: 0, fontSize: 12, color: "#9A9890" }}>
+                      {[
+                        [passwordChecks.length, "At least 8 characters"],
+                        [passwordChecks.upper, "One uppercase letter"],
+                        [passwordChecks.number, "One number"],
+                      ].map(([ok, label]) => (
+                        <li key={label as string} style={{ color: ok ? CORAL : "#9A9890" }}>{ok ? "✓" : "·"} {label as string}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="submit" disabled={loading}
+                style={{
+                  height: 44, borderRadius: 8, background: CORAL, color: "#fff", border: "none",
+                  fontSize: 14, fontWeight: 600, cursor: loading ? "not-allowed" : "pointer",
+                  display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+                  opacity: loading ? 0.75 : 1, transition: "opacity 150ms",
+                }}
+              >
+                {loading ? "Working…" : mode === "signup" ? "Create my account" : "Sign in"}
+                {!loading && <ArrowRight size={16} />}
+              </button>
+            </form>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "20px 0" }}>
+              <div style={{ flex: 1, height: 1, background: "#ECEAE5" }} />
+              <span style={{ fontSize: 11, color: "#9A9890", textTransform: "uppercase", letterSpacing: "0.08em" }}>or</span>
+              <div style={{ flex: 1, height: 1, background: "#ECEAE5" }} />
             </div>
-            {mode === "signin" && (
-              <div className="flex justify-end">
-                <Link to="/auth/forgot-password" className="text-sm text-muted-foreground hover:text-accent">
-                  Forgot password?
+
+            <button
+              type="button" onClick={signInWithGoogle} disabled={googleLoading}
+              style={{
+                height: 44, borderRadius: 8, background: "#fff", border: "1.5px solid #ECEAE5",
+                fontSize: 14, fontWeight: 500, color: INK, cursor: "pointer",
+                display: "flex", alignItems: "center", justifyContent: "center", gap: 10,
+              }}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.99.66-2.25 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+              </svg>
+              {googleLoading ? "Connecting…" : "Continue with Google"}
+            </button>
+
+            <p style={{ marginTop: 20, fontSize: 13, color: "#6B6860", textAlign: "center" }}>
+              {mode === "signup" ? (
+                <>Already have an account?{" "}
+                  <button onClick={() => { setMode("signin"); setShowPassword(false); setPassword(""); }}
+                    style={{ background: "none", border: "none", cursor: "pointer", color: INK, fontWeight: 700, fontSize: 13 }}>
+                    Sign in
+                  </button>
+                </>
+              ) : (
+                <>Don't have an account yet?{" "}
+                  <button onClick={() => { setMode("signup"); setShowPassword(false); setPassword(""); }}
+                    style={{ background: "none", border: "none", cursor: "pointer", color: CORAL, fontWeight: 700, fontSize: 13 }}>
+                    Create account
+                  </button>
+                </>
+              )}
+            </p>
+
+            {mode === "signup" && (
+              <p style={{ marginTop: 12, fontSize: 11, color: "#9A9890", textAlign: "center", lineHeight: 1.5 }}>
+                By signing up you agree to our{" "}
+                <Link to="/terms" style={{ color: "#6B6860" }}>Terms</Link> and{" "}
+                <Link to="/privacy" style={{ color: "#6B6860" }}>Privacy Policy</Link>.
+              </p>
+            )}
+
+            {/* Not ready box */}
+            <div style={{ marginTop: 20, border: "1.5px solid #ECEAE5", borderRadius: 12, padding: "16px 20px", display: "flex", gap: 14, alignItems: "flex-start" }}>
+              <div style={{ width: 36, height: 36, borderRadius: "50%", background: CREAM, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                <Sparkles size={16} color={CORAL} />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: INK, marginBottom: 4 }}>Not ready for an account?</div>
+                <div style={{ fontSize: 12, color: "#6B6860", lineHeight: 1.5, marginBottom: 12 }}>
+                  Start with your free growth assessment. Share your website and I will show you where your next growth opportunity might be hiding.
+                </div>
+                <Link
+                  to="/brand-audit"
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600, color: INK, textDecoration: "none", border: "1.5px solid #ECEAE5", borderRadius: 8, padding: "8px 16px" }}
+                >
+                  Get my free growth assessment <ArrowRight size={13} />
                 </Link>
               </div>
-            )}
-            <Button
-              type="submit"
-              disabled={loading}
-              className={
-                mode === "signup"
-                  ? "w-full h-11 bg-accent text-white hover:bg-accent/90 rounded-lg"
-                  : "w-full h-11 bg-foreground text-background hover:bg-foreground/90 rounded-lg"
-              }
-            >
-              {loading ? "Working…" : mode === "signup" ? "Create my account" : "Sign in"} <ArrowRight className="ml-2 h-4 w-4" />
-            </Button>
-          </form>
-
-          <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center"><div className="w-full border-t" /></div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-background px-2 text-muted-foreground">or</span>
             </div>
+
+            <p style={{ marginTop: 12, fontSize: 12, color: "#9A9890", textAlign: "center" }}>
+              Want in at launch?{" "}
+              <Link to="/beta20-founding" style={{ color: INK, fontWeight: 700, textDecoration: "none" }}>See the founding offer</Link>
+            </p>
+
+            <p style={{ marginTop: 16, fontSize: 11, color: "#9A9890", textAlign: "center" }}>
+              © {new Date().getFullYear()} KLMG US Ltd, LLC ·{" "}
+              <Link to="/terms" style={{ color: "#9A9890" }}>Terms</Link> ·{" "}
+              <Link to="/privacy" style={{ color: "#9A9890" }}>Privacy</Link> ·{" "}
+              <a href="mailto:hello@buildwithmoxiemo.com" style={{ color: "#9A9890", textDecoration: "none" }}>hello@buildwithmoxiemo.com</a>
+            </p>
+          </>
+        )}
+      </div>
+
+      {/* ── RIGHT — Dark panel with app preview ─────────────────────────────── */}
+      <div style={{
+        flex: 1, background: "#1A1B2E", display: "flex", flexDirection: "column",
+        justifyContent: "flex-start", padding: "48px 48px 0px", position: "relative", overflow: "hidden",
+      }} className="hidden lg:flex">
+
+        {/* Background glow */}
+        <div style={{ position: "absolute", top: -120, right: -80, width: 400, height: 400, borderRadius: "50%", background: `${CORAL}18`, filter: "blur(80px)", pointerEvents: "none" }} />
+        <div style={{ position: "absolute", bottom: -100, left: -60, width: 300, height: 300, borderRadius: "50%", background: `${CORAL}10`, filter: "blur(80px)", pointerEvents: "none" }} />
+
+        {/* Eyebrow */}
+        <div style={{ marginBottom: 12 }}>
+          <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.15em", color: CORAL }}>Inside MOXIEMO</span>
+        </div>
+
+        {/* Headline */}
+        <h2 style={{ fontSize: 32, fontWeight: 800, color: "#fff", lineHeight: 1.2, marginBottom: 6, letterSpacing: "-0.5px" }}>
+          MOXIEMO figures out what moves your brand forward.
+        </h2>
+        <p style={{ fontSize: 18, fontWeight: 700, color: CORAL, fontStyle: "italic", marginBottom: 14 }}>
+          MOXIE makes sure it happens.
+        </p>
+
+        {/* Stage pills */}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+          {["Discover", "Diagnose", "Define", "Prioritize", "Execute", "Measure and adapt"].map((pill) => (
+            <span key={pill} style={{
+              fontSize: 11, fontWeight: 500, color: "rgba(255,255,255,0.55)",
+              border: "1px solid rgba(255,255,255,0.18)", borderRadius: 20, padding: "3px 11px",
+            }}>{pill}</span>
+          ))}
+        </div>
+
+        {/* Caption */}
+        <p style={{ fontSize: 12, color: "rgba(255,255,255,0.35)", marginBottom: 16 }}>
+          Sample screens for an example fractional CFO practice. Yours are built from your own business.
+        </p>
+
+        {/* 2-column card grid — matches 1.0 layout */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 0.75fr", gap: 10 }}>
+
+          {/* LEFT column */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, alignSelf: "start" }}>
+
+            {/* Card — THIS WEEK · START HERE */}
+            <div style={{ background: "#fff", borderRadius: 12, padding: "14px 16px" }}>
+              <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#9A9890", marginBottom: 8, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span>THIS WEEK · START HERE</span>
+                <div style={{ width: 28, height: 28, borderRadius: "50%", background: CORAL, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <Sparkles size={13} color="#fff" />
+                </div>
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: INK, lineHeight: 1.3, marginBottom: 5 }}>
+                Ask your five best clients for one referral each
+              </div>
+              <div style={{ fontSize: 12, color: "#6B6860", marginBottom: 10 }}>
+                Why this: referrals brought in 3 of your last 4 clients.
+              </div>
+              <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 11, fontWeight: 600, background: `${CORAL}18`, color: CORAL, borderRadius: 20, padding: "3px 10px" }}>High impact</span>
+                <span style={{ fontSize: 11, fontWeight: 600, background: "#F0EDE8", color: "#6B6860", borderRadius: 20, padding: "3px 10px" }}>Under an hour</span>
+                <span style={{ fontSize: 11, fontWeight: 600, background: "#F0EDE8", color: "#6B6860", borderRadius: 20, padding: "3px 10px" }}>Due Thu</span>
+              </div>
+            </div>
+
+            {/* Card — FREE GROWTH ASSESSMENT */}
+            <div style={{ background: "#fff", borderRadius: 12, padding: "14px 16px" }}>
+              <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#9A9890", marginBottom: 10 }}>
+                FREE GROWTH ASSESSMENT
+              </div>
+              <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "#9A9890", marginBottom: 4 }}>
+                WHAT MOXIE FOUND
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: INK, lineHeight: 1.4, marginBottom: 10 }}>
+                Your home page lists services. It never says what changes for the client.
+              </div>
+              <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "#9A9890", marginBottom: 4 }}>
+                WHY IT MATTERS
+              </div>
+              <div style={{ fontSize: 12, color: "#6B6860", marginBottom: 10 }}>
+                Visitors decide in seconds whether this is for them.
+              </div>
+              <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "#9A9890", marginBottom: 4 }}>
+                WHAT GOOD LOOKS LIKE
+              </div>
+              <div style={{ fontSize: 12, color: "#6B6860", marginBottom: 10 }}>
+                Lead with the life after: "Know your numbers before your board asks."
+              </div>
+              <div style={{ display: "flex", gap: 5 }}>
+                <span style={{ fontSize: 11, fontWeight: 600, background: `${CORAL}18`, color: CORAL, borderRadius: 20, padding: "3px 10px" }}>High impact</span>
+                <span style={{ fontSize: 11, fontWeight: 600, background: "#F0EDE8", color: "#6B6860", borderRadius: 20, padding: "3px 10px" }}>Quick</span>
+              </div>
+            </div>
+
           </div>
 
-          <Button
-            type="button"
-            onClick={signInWithGoogle}
-            disabled={googleLoading}
-            variant="outline"
-            className="w-full h-11 rounded-lg"
-          >
-            <svg className="mr-2 h-4 w-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.99.66-2.25 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
-            {googleLoading ? "Connecting…" : "Continue with Google"}
-          </Button>
+          {/* RIGHT column */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, alignSelf: "start" }}>
 
-          <p className="mt-6 text-sm text-muted-foreground text-center">
-            {mode === "signup" ? (
-              <>
-                Already have an account?{" "}
-                <button onClick={() => { setMode("signin"); setShowPassword(false); setPassword(""); }} className="text-foreground font-bold hover:text-accent">
-                  Sign in
-                </button>
-              </>
-            ) : (
-              <>
-                New to MOXIEMO?{" "}
-                <button
-                  onClick={() => { setMode("signup"); setShowPassword(false); setPassword(""); }}
-                  className="font-bold text-accent hover:text-accent/80"
-                >
-                  Get started free →
-                </button>
-              </>
-            )}
-          </p>
+            {/* Card — Moxie chat */}
+            <div style={{ background: "#EEE9FF", borderRadius: 12, padding: "14px 16px" }}>
+              <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
+                <div style={{ width: 28, height: 28, borderRadius: "50%", background: CORAL, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                  <Sparkles size={12} color="#fff" />
+                </div>
+                <div style={{ fontSize: 12, color: "#2D2560", lineHeight: 1.5 }}>
+                  Hi, I am MOXIE. MOXIEMO finds what moves your brand forward. I make sure it happens. How can I help?
+                </div>
+              </div>
+              <div style={{ background: "#fff", borderRadius: 8, padding: "8px 12px", fontSize: 12, color: "#9A9890" }}>
+                Ask MOXIE…
+              </div>
+            </div>
 
-          <p className="mt-6 text-xs text-muted-foreground text-center leading-relaxed">
-            By signing up you agree to our{" "}
-            <Link to="/terms" className="underline hover:text-foreground">Terms of Service</Link>{" "}
-            and{" "}
-            <Link to="/privacy" className="underline hover:text-foreground">Privacy Policy</Link>.
-          </p>
-          </>
-          )}
+            {/* Card — YOUR MONTH ON ONE PAGE */}
+            <div style={{ background: "#fff", borderRadius: 12, padding: "14px 16px" }}>
+              <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#9A9890", marginBottom: 8 }}>
+                YOUR MONTH ON ONE PAGE
+              </div>
+              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 2 }}>
+                <span style={{ fontSize: 24, fontWeight: 800, color: INK }}>$12,000</span>
+                <span style={{ fontSize: 11, color: "#9A9890" }}>November goal</span>
+              </div>
+              {/* Progress bar — green + orange like 1.0 */}
+              <div style={{ height: 4, background: "#F0EDE8", borderRadius: 99, marginBottom: 4, display: "flex", overflow: "hidden" }}>
+                <div style={{ width: "45%", background: "#4CAF50", borderRadius: "99px 0 0 99px" }} />
+                <div style={{ width: "17%", background: "#FF9800" }} />
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "#9A9890", marginBottom: 10 }}>
+                <span>$7,400 on track</span>
+                <span>$4,600 still to find</span>
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                {[["Webinar replay email", "est. $2,400"], ["Referral ask", "est. $1,800"], ["LinkedIn offer post", "est. $600"]].map(([label, val]) => (
+                  <div key={label} style={{ display: "flex", justifyContent: "space-between", fontSize: 11 }}>
+                    <span style={{ color: "#6B6860" }}>{label}</span>
+                    <span style={{ color: INK, fontWeight: 600 }}>{val}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+          </div>
         </div>
       </div>
     </div>

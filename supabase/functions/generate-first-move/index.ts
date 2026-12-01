@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { requireAuth } from "../_shared/auth-guard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { precheckGeneration, commitGeneration, limitErrorResponse, unauthorizedResponse } from "../_shared/usage.ts";
+import { requireAuth } from "../_shared/auth-guard.ts";
+import { commitGeneration, limitErrorResponse, unauthorizedResponse } from "../_shared/usage.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -25,54 +25,38 @@ const BUSINESS_LABELS: Record<string, string> = {
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
-
-  const authUser = await requireAuth(req);
-  if (!authUser) return unauthorizedResponse();
   }
 
+  // ── Auth ─────────────────────────────────────────────────────────────────
+  const authUser = await requireAuth(req);
+  if (!authUser) return unauthorizedResponse(corsHeaders);
+
   try {
-    const authHeader = req.headers.get("Authorization") ?? "";
-    const jwt = authHeader.replace(/^Bearer\s+/i, "");
-
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-
-    const callerClient = createClient(supabaseUrl, anonKey, {
-      global: { headers: { Authorization: `Bearer ${jwt}` } },
-    });
-    const { data: { user }, error: authError } = await callerClient.auth.getUser();
-    if (authError || !user) {
-      return unauthorizedResponse(corsHeaders);
-    }
-
-    // ── Server-side cap: max 3 lifetime first-move generations per user ──────
-    // Count rows in first_moves for this user. Using service role so RLS
-    // doesn't interfere with the count query.
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
+
+    // ── Lifetime cap: max 3 first-move generations per user ──────────────
     const { count: existingCount } = await adminClient
       .from("first_moves")
       .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id);
+      .eq("user_id", authUser.id);
+
     if ((existingCount ?? 0) >= 3) {
-      return new Response(
-        JSON.stringify({ error: "generation_limit_reached", limit: 3, used: existingCount }),
-        { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
+      return limitErrorResponse(corsHeaders, {
+        allowed: false,
+        error: "limit_reached",
+        used: existingCount ?? 3,
+        limit: 3,
+      });
     }
 
-    // ── Monthly plan limit check (shared usage gate) ─────────────────────────
-    const precheck = await precheckGeneration(req);
-    if (!precheck.allowed) {
-      return limitErrorResponse(corsHeaders, precheck);
-    }
-
+    // ── Parse request ─────────────────────────────────────────────────────
     const { goal_key, business_type, strategy_summary } = await req.json() as {
       goal_key: string;
       business_type: string;
       strategy_summary?: string;
     };
-    const user_id = user.id;
 
     if (!goal_key || !business_type) {
       return new Response(
@@ -81,24 +65,22 @@ serve(async (req) => {
       );
     }
 
+    // ── Claude API ───────────────────────────────────────────────────────
     const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY");
     if (!anthropicKey) {
       return new Response(
-        JSON.stringify({ error: "Anthropic API key not configured" }),
+        JSON.stringify({ error: "AI service not configured" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
 
     const goalLabel = GOAL_LABELS[goal_key] ?? goal_key;
     const businessLabel = BUSINESS_LABELS[business_type] ?? business_type;
-
     const userContent = [
       `Goal: ${goalLabel}`,
       `Business type: ${businessLabel}`,
       strategy_summary ? `Strategy context: ${strategy_summary}` : null,
-    ]
-      .filter(Boolean)
-      .join("\n");
+    ].filter(Boolean).join("\n");
 
     const anthropicResponse = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
@@ -108,7 +90,7 @@ serve(async (req) => {
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model: "claude-sonnet-4-5",
+        model: "claude-haiku-4-5-20251001",
         max_tokens: 500,
         system: SYSTEM_PROMPT,
         messages: [{ role: "user", content: userContent }],
@@ -141,26 +123,23 @@ serve(async (req) => {
       );
     }
 
-    // Commit usage against the user's monthly plan limit.
-    await commitGeneration(req, { platform: "first_move" });
-
-    const { error: insertError } = await adminClient.from("first_moves").insert({
-      user_id,
+    // ── Persist + commit usage ────────────────────────────────────────────
+    await adminClient.from("first_moves").insert({
+      user_id: authUser.id,
       goal_key,
       business_type,
       text,
     });
 
-    if (insertError) {
-      console.error("Insert error:", insertError);
-    }
+    await commitGeneration(req, { platform: "first_move", preview: text });
 
     return new Response(
       JSON.stringify({ text }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
+
   } catch (err) {
-    console.error("Unexpected error:", err);
+    console.error("generate-first-move unexpected error:", err);
     return new Response(
       JSON.stringify({ error: "Internal server error" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },

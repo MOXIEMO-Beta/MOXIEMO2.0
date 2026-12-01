@@ -45,7 +45,7 @@ function businessGoalFrom(strategy: any): string {
 }
 
 export default function StartCampaignTab({ ctx }: { ctx: any }) {
-  const { strategy, openCampaign } = ctx;
+  const { strategy, openCampaign, brandId } = ctx;
   const [prompt, setPrompt] = useState("");
   const [allRecs, setAllRecs] = useState<Recommendation[]>([]);
   const [recsLoading, setRecsLoading] = useState(false);
@@ -83,6 +83,7 @@ export default function StartCampaignTab({ ctx }: { ctx: any }) {
         await supabase.from("campaign_recommendations").upsert(
           {
             user_id: session.user.id,
+            ...(brandId ? { brand_id: brandId } : {}),
             recommendations: withIds as any,
             generated_at: new Date().toISOString(),
           },
@@ -505,6 +506,7 @@ export function CampaignWizardModal({
       .from("campaigns")
       .insert({
         user_id: user.id,
+        ...(brandId ? { brand_id: brandId } : {}),
         name: finalName,
         campaign_type: goalLabel,
         color,

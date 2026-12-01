@@ -2,6 +2,7 @@ import { useMemo, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useBrand } from "@/hooks/useBrand";
 import { usePlan } from "@/hooks/usePlan";
 import { aiErrorMessage } from "@/lib/aiErrors";
 import { toast } from "sonner";
@@ -136,6 +137,7 @@ function downloadCsv(rows: ResolvedCalendarItem[]) {
 export default function ContentCalendarTab({ strategy }: { strategy: any }) {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { brandId } = useBrand();
   const { checkGenerationLimit, handleGenerationResponse } = usePlan();
   const ef = (strategy?.enhanced_foundation || {}) as any;
   const calRaw: CalItem[] = Array.isArray(ef.contentCalendar) ? ef.contentCalendar : [];
@@ -562,6 +564,7 @@ function GenerateModal({
     if (!user || !body) return;
     const { error } = await supabase.from("content_items").insert({
       user_id: user.id,
+      ...(brandId ? { brand_id: brandId } : {}),
       platform: platformLabel,
       content_type: item.contentType || "My take / Opinion",
       topic: title,

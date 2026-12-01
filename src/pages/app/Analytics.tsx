@@ -86,8 +86,8 @@ export default function Analytics() {
     if (!user) return;
     const stratQ = supabase.from("strategies").select("content_pillars,strength_score");
     const [postsRes, analyticsRes, strategyRes] = await Promise.all([
-      supabase.from("social_posts").select("id,platforms,content_by_platform,pillar,status,published_at,topic,platform_post_ids").eq("user_id", user.id).order("created_at", { ascending: false }),
-      supabase.from("social_analytics").select("post_id,platform,impressions,reach,likes,comments,shares,engagement_rate,fetched_at").eq("user_id", user.id).order("fetched_at", { ascending: false }),
+      (brandId ? supabase.from("social_posts").select("id,platforms,content_by_platform,pillar,status,published_at,topic,platform_post_ids").eq("brand_id", brandId) : supabase.from("social_posts").select("id,platforms,content_by_platform,pillar,status,published_at,topic,platform_post_ids").eq("user_id", user.id)).order("created_at", { ascending: false }).limit(1000),
+      (brandId ? supabase.from("social_analytics").select("post_id,platform,impressions,reach,likes,comments,shares,engagement_rate,fetched_at").eq("brand_id", brandId) : supabase.from("social_analytics").select("post_id,platform,impressions,reach,likes,comments,shares,engagement_rate,fetched_at").eq("user_id", user.id)).order("fetched_at", { ascending: false }).limit(1000),
       (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", user.id)).maybeSingle(),
     ]);
     setPosts((postsRes.data ?? []) as Post[]);
