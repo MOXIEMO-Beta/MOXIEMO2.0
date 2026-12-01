@@ -11,14 +11,14 @@ RULES:
 - Match the existing voice when present.
 - For positioning statements: use a "I help [who] go from [before] to [after] by [how]" structure when natural.
 - Keep length appropriate to the field (statements ≤ 30 words; pillars ≤ 1 sentence).
-- Return ONLY the new value via the function call — no preamble.`;
+- Return ONLY valid JSON: {"refined_value":"...","rationale":"..."} — no preamble, no markdown fences.`;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const { section, currentValue, userInput, context } = await req.json();
-    const apiKey = Deno.env.get("LOVABLE_API_KEY");
-    if (!apiKey) throw new Error("LOVABLE_API_KEY missing");
+    const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+    if (!apiKey) throw new Error("ANTHROPIC_API_KEY missing");
 
     const prompt = `SECTION: ${section}
 CURRENT VALUE:
@@ -30,44 +30,31 @@ ${userInput}
 STRATEGY CONTEXT (for tone & alignment):
 ${JSON.stringify(context || {}, null, 2)}`;
 
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      headers: {
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages: [
-          { role: "system", content: SYSTEM },
-          { role: "user", content: prompt },
-        ],
-        tools: [{
-          type: "function",
-          function: {
-            name: "save_refinement",
-            description: "Return the refined value and a 1-sentence rationale.",
-            parameters: {
-              type: "object",
-              properties: {
-                refined_value: { type: "string", description: "The new, sharper value for this section." },
-                rationale: { type: "string", description: "One sentence: why this is stronger." },
-              },
-              required: ["refined_value", "rationale"],
-            },
-          },
-        }],
-        tool_choice: { type: "function", function: { name: "save_refinement" } },
+        model: "claude-haiku-4-5-20251001",
+        max_tokens: 512,
+        system: SYSTEM,
+        messages: [{ role: "user", content: prompt }],
       }),
     });
 
     if (!res.ok) {
       if (res.status === 429) return new Response(JSON.stringify({ error: "Rate limit reached." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-      if (res.status === 402) return new Response(JSON.stringify({ error: "AI credits exhausted." }), { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } });
       const t = await res.text();
       console.error("refine-section AI error", res.status, t);
-      return new Response(JSON.stringify({ error: "AI gateway error" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ error: "AI error" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
     const data = await res.json();
-    const args = data.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
-    const parsed = args ? JSON.parse(args) : {};
+    const text: string = data?.content?.[0]?.text ?? "{}";
+    const match = text.match(/\{[\s\S]*\}/);
+    const parsed = match ? JSON.parse(match[0]) : {};
     return new Response(JSON.stringify(parsed), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (e) {
     console.error(e);

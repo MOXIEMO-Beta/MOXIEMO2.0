@@ -179,6 +179,7 @@ export default function Discovery() {
   const lastSynthHistoryRef = useRef<Msg[] | null>(null);
   const [cooldown, setCooldown] = useState(false);
   const autoRetryRef = useRef<number | null>(null);
+  const autoRetryCountRef = useRef<number>(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
 
@@ -625,6 +626,7 @@ export default function Discovery() {
         await synthesize(newHistory);
       }
       lastHistoryRef.current = null;
+      autoRetryCountRef.current = 0; // reset on success
     } catch (e: any) {
       // Silently ignore aborted fetches — user navigated away or sent a new message
       if (e?.name === "AbortError") return;
@@ -642,8 +644,9 @@ export default function Discovery() {
         ? raw
         : "MOXIEMO is thinking, just a moment...";
       setInlineError(message);
-      // Auto-retry after 3s for the "thinking" message, no user tap required.
-      if (message.includes("thinking") && lastHistoryRef.current && sid) {
+      // Auto-retry with 15s delay, max 2 attempts — then ask user to tap Send.
+      if (message.includes("thinking") && lastHistoryRef.current && sid && autoRetryCountRef.current < 2) {
+        autoRetryCountRef.current += 1;
         if (autoRetryRef.current) window.clearTimeout(autoRetryRef.current);
         autoRetryRef.current = window.setTimeout(() => {
           autoRetryRef.current = null;
@@ -651,7 +654,11 @@ export default function Discovery() {
             setInlineError(null);
             streamReply(lastHistoryRef.current, sid);
           }
-        }, 3000);
+        }, 15000);
+      } else if (autoRetryCountRef.current >= 2) {
+        // Reset counter and show a persistent message asking user to retry manually.
+        autoRetryCountRef.current = 0;
+        setInlineError("MOXIEMO is taking longer than usual. Tap Send to try again.");
       }
     } finally {
       setLoading(false);

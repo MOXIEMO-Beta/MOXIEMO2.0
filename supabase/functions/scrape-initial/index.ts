@@ -8,26 +8,29 @@ const corsHeaders = {
 
 async function quickExtract(text: string): Promise<{ brand_name: string; what_you_do: string; who_you_serve: string }> {
   const empty = { brand_name: "", what_you_do: "", who_you_serve: "" };
-  const apiKey = Deno.env.get("LOVABLE_API_KEY");
+  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
   if (!apiKey || !text.trim()) return empty;
   try {
-    const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      headers: {
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          { role: "system", content: "Extract three short factual fields from a website homepage text. Return strict JSON: {\"brand_name\":\"\",\"what_you_do\":\"\",\"who_you_serve\":\"\"}. Use empty string if not clear. No invention." },
-          { role: "user", content: `HOMEPAGE TEXT:\n"""${text.slice(0, 6000)}"""` },
-        ],
-        response_format: { type: "json_object" },
+        model: "claude-haiku-4-5-20251001",
+        max_tokens: 256,
+        system: "Extract three short factual fields from a website homepage text. Return strict JSON: {\"brand_name\":\"\",\"what_you_do\":\"\",\"who_you_serve\":\"\"}. Use empty string if not clear. No invention. Return ONLY the JSON object.",
+        messages: [{ role: "user", content: `HOMEPAGE TEXT:\n"""${text.slice(0, 6000)}"""` }],
       }),
       signal: AbortSignal.timeout(20000),
     });
     if (!r.ok) return empty;
     const data = await r.json();
-    const content = data?.choices?.[0]?.message?.content ?? "{}";
-    const parsed = JSON.parse(content);
+    const raw = data?.content?.[0]?.text ?? "{}";
+    const match = raw.match(/\{[\s\S]*\}/);
+    const parsed = match ? JSON.parse(match[0]) : {};
     return {
       brand_name: String(parsed.brand_name ?? "").trim(),
       what_you_do: String(parsed.what_you_do ?? "").trim(),

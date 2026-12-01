@@ -7,10 +7,8 @@ const corsHeaders = {
 };
 
 function appRedirect(path: string): string {
-  // Prefer an explicit app URL if provided; fall back to the Lovable-published URL.
-  const explicit = Deno.env.get("APP_URL");
-  if (explicit) return `${explicit.replace(/\/$/, "")}${path}`;
-  return `https://moxie-grow-platform.lovable.app${path}`;
+  const appUrl = Deno.env.get("APP_URL") ?? "https://app.buildwithmoxiemo.com";
+  return `${appUrl.replace(/\/$/, "")}${path}`;
 }
 
 Deno.serve(async (req) => {

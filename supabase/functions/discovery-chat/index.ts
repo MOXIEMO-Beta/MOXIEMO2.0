@@ -188,7 +188,7 @@ serve(async (req) => {
     const maxAttempts = 3;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        const r = await callAnthropic(30000);
+        const r = await callAnthropic(90000);
         if (r.ok) {
           response = r;
           break;

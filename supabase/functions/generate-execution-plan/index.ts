@@ -155,8 +155,8 @@ Deno.serve(async (req) => {
     const { strategy } = body || {};
     requestId = typeof body?.requestId === "string" && body.requestId.trim() ? body.requestId.trim() : requestId;
     strategyId = typeof strategy?.id === "string" && strategy.id.trim() ? strategy.id.trim() : strategyId;
-    const apiKey = Deno.env.get("LOVABLE_API_KEY");
-    if (!apiKey) throw new Error("LOVABLE_API_KEY missing");
+    const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+    if (!apiKey) throw new Error("ANTHROPIC_API_KEY missing");
 
     const ef = strategy?.enhanced_foundation || {};
     const archetypeName = ef.brandArchetype?.name || "—";
@@ -206,20 +206,22 @@ Business goal: ${strategy?.business_goal || "—"}
 Today's date: ${today}${launchContext}`;
 
     const tFirst = Date.now();
-    console.log("execution-plan: gateway first-pass dispatch", { requestId, strategyId, isLaunch });
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    console.log("execution-plan: first-pass dispatch", { requestId, strategyId, isLaunch });
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      headers: {
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({
-        model: "google/gemini-2.5-pro",
-        messages: [
-          { role: "system", content: isLaunch ? SYSTEM_LAUNCH : SYSTEM },
-          { role: "user", content: userBrief },
-        ],
+        model: "claude-sonnet-4-6",
+        max_tokens: 8192,
+        system: isLaunch ? SYSTEM_LAUNCH : SYSTEM,
+        messages: [{ role: "user", content: userBrief }],
         tools: [{
-          type: "function",
-          function: {
-            name: "save_execution_plan",
+          name: "save_execution_plan",
+          description: "Save the synthesized execution plan: quarterly themes, content calendar, channel strategy, success metrics, action plan.",
             description: "Save the synthesized execution plan: quarterly themes, content calendar, channel strategy, success metrics, action plan.",
             parameters: {
               type: "object",
@@ -619,7 +621,7 @@ Today's date: ${today}${launchContext}`;
             },
           },
         }],
-        tool_choice: { type: "function", function: { name: "save_execution_plan" } },
+        tool_choice: { type: "tool", name: "save_execution_plan" },
       }),
     });
 
@@ -627,12 +629,12 @@ Today's date: ${today}${launchContext}`;
       const t = await res.text();
       console.error("execution-plan error", { requestId, strategyId, status: res.status, body: t });
       if (res.status === 429) return new Response(JSON.stringify({ error: "Rate limit reached, try again in a moment." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-      if (res.status === 402) return new Response(JSON.stringify({ error: "AI credits exhausted." }), { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } });
       return new Response(JSON.stringify({ error: "AI error" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
     const data = await res.json();
-    const args = data.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
-    let parsed = args ? JSON.parse(args) : {};
+    const toolBlock = data?.content?.find((b: any) => b.type === "tool_use");
+    const args = toolBlock?.input;
+    let parsed = args ? (typeof args === "string" ? JSON.parse(args) : args) : {};
     const firstPassMs = Date.now() - tFirst;
     console.log(`execution-plan: first-pass ${firstPassMs}ms (isLaunch=${isLaunch})`);
 
@@ -684,21 +686,25 @@ Today's date: ${today}${launchContext}`;
       });
       // Targeted retry: regenerate only the action plan section.
       const tApRetry = Date.now();
-      const retryRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      const retryRes = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        headers: {
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({
-          model: "google/gemini-2.5-pro",
+          model: "claude-sonnet-4-6",
+          max_tokens: 4096,
+          system: isLaunch ? SYSTEM_LAUNCH : SYSTEM,
           messages: [
-            { role: "system", content: isLaunch ? SYSTEM_LAUNCH : SYSTEM },
             { role: "user", content: userBrief },
+            { role: "assistant", content: "I'll regenerate only the action plan." },
             { role: "user", content: `RETRY: your previous actionPlan response was incomplete for week(s) ${bad.join(", ")} (missing title or empty/missing tasks). Regenerate ONLY the actionPlan. Every week MUST have a short 2-6 word thematic title AND a "tasks" array of 4-6 items where EACH task has non-empty "id", "task" (the full task sentence, specific to THIS founder's strategy), and "estimatedTime". Do NOT return weeks as strings and do NOT return empty task objects.` },
           ],
           tools: [{
-            type: "function",
-            function: {
-              name: "save_action_plan",
-              description: "Save only the action plan (4 weeks + ongoing routine).",
+            name: "save_action_plan",
+            description: "Save only the action plan (4 weeks + ongoing routine).",
               parameters: {
                 type: "object",
                 properties: {
@@ -739,13 +745,14 @@ Today's date: ${today}${launchContext}`;
               },
             },
           }],
-          tool_choice: { type: "function", function: { name: "save_action_plan" } },
+          tool_choice: { type: "tool", name: "save_action_plan" },
         }),
       });
       if (retryRes.ok) {
         const rd = await retryRes.json();
-        const rArgs = rd.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
-        const rParsed = rArgs ? JSON.parse(rArgs) : {};
+        const retryToolBlock = rd?.content?.find((b: any) => b.type === "tool_use");
+        const rArgs = retryToolBlock?.input;
+        const rParsed = rArgs ? (typeof rArgs === "string" ? JSON.parse(rArgs) : rArgs) : {};
         // Coerce retry payload too — same model, same failure mode possible.
         try { rParsed.actionPlan = coerceActionPlan(rParsed?.actionPlan); } catch { /* ignore */ }
         if (rParsed?.actionPlan) {
@@ -824,21 +831,25 @@ Today's date: ${today}${launchContext}`;
     if (smMiss.length > 0) {
       console.error("execution-plan: missing successMetrics subsections", { requestId, strategyId, missing: smMiss });
       const tSmRetry = Date.now();
-      const smRetry = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      const smRetry = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        headers: {
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({
-          model: "google/gemini-2.5-pro",
+          model: "claude-sonnet-4-6",
+          max_tokens: 4096,
+          system: isLaunch ? SYSTEM_LAUNCH : SYSTEM,
           messages: [
-            { role: "system", content: isLaunch ? SYSTEM_LAUNCH : SYSTEM },
             { role: "user", content: userBrief },
+            { role: "assistant", content: "I'll regenerate only the success metrics." },
             { role: "user", content: `RETRY: your previous successMetrics response was missing or empty for: ${smMiss.join(", ")}. Regenerate ONLY the successMetrics object with ALL of these subsections populated: primary (name, target, leadSources with 3-5 items, qualification.highFit/.mediumFit/.lowFit each with percentage AND definition), contentPerformance.linkedin AND contentPerformance.email (all target fields), businessGoals.revenueGrowth AND businessGoals.scalingPlan, brandHealth.voiceConsistencyScore + archetypeAlignment + notes. Ground every value in THIS founder's foundation. Do NOT return empty objects.` },
           ],
           tools: [{
-            type: "function",
-            function: {
-              name: "save_success_metrics",
-              description: "Save the successMetrics object only. Every subsection listed as missing MUST be populated with values grounded in the founder's foundation.",
+            name: "save_success_metrics",
+            description: "Save the successMetrics object only. Every subsection listed as missing MUST be populated with values grounded in the founder's foundation.",
               parameters: {
                 type: "object",
                 properties: {
@@ -940,13 +951,14 @@ Today's date: ${today}${launchContext}`;
               },
             },
           }],
-          tool_choice: { type: "function", function: { name: "save_success_metrics" } },
+          tool_choice: { type: "tool", name: "save_success_metrics" },
         }),
       });
       if (smRetry.ok) {
         const rd = await smRetry.json();
-        const rArgs = rd.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
-        const rParsed = rArgs ? JSON.parse(rArgs) : {};
+        const smToolBlock = rd?.content?.find((b: any) => b.type === "tool_use");
+        const rArgs = smToolBlock?.input;
+        const rParsed = rArgs ? (typeof rArgs === "string" ? JSON.parse(rArgs) : rArgs) : {};
         const nextSm = rParsed?.successMetrics;
         if (nextSm && typeof nextSm === "object") {
           const prev = parsed.successMetrics || {};

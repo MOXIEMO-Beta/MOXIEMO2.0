@@ -101,7 +101,7 @@ async function firecrawlRenderedHtml(url: string, timeoutMs = 20000): Promise<st
 // HTML to decide whether body content is trustworthy. When false, the audit
 // must refuse body-dependent negative claims.
 const SPA_MARKERS: Array<{ re: RegExp; label: string }> = [
-  { re: /lovable\.dev|lovableproject|lovable-uploads/i, label: "Lovable" },
+  { re: /lovable\.dev|lovableproject|lovable-uploads/i, label: "LovableCSR" },
   { re: /gpt-engineer/i, label: "gpt-engineer" },
   { re: /(static\.parastorage\.com|wix-warmup|wixstatic|_wixCIDX|wix\.com\/run)/i, label: "Wix" },
   { re: /(squarespace\.com|static1\.squarespace|sqs-cdn)/i, label: "Squarespace" },

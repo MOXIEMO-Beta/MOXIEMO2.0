@@ -181,8 +181,8 @@ serve(async (req) => {
       });
     }
 
-    const apiKey = Deno.env.get("LOVABLE_API_KEY");
-    if (!apiKey) throw new Error("LOVABLE_API_KEY missing");
+    const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+    if (!apiKey) throw new Error("ANTHROPIC_API_KEY missing");
 
     const questionsBlock = QUESTIONS.map((q, i) =>
       `${i + 1}. [${q.id}] ${q.label} — ${q.hint}`
@@ -192,19 +192,18 @@ serve(async (req) => {
 
     const userPrompt = `SOURCE MATERIAL:\n"""\n${sourceText}\n"""\n\nQUESTIONS:\n${questionsBlock}\n\nReturn STRICT JSON of shape:\n{ "answers": { "<question_id>": "<answer or empty string>", ... } }\nOnly include the ids listed above.`;
 
-    const answersPromise = fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const answersPromise = fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        response_format: { type: "json_object" },
+        model: "claude-haiku-4-5-20251001",
+        max_tokens: 2048,
+        system: systemPrompt,
+        messages: [{ role: "user", content: userPrompt }],
       }),
     });
 
@@ -214,7 +213,7 @@ serve(async (req) => {
 
     if (!resp.ok) {
       const errText = await resp.text().catch(() => "");
-      console.error("AI gateway error:", resp.status, errText);
+      console.error("Anthropic prefill error:", resp.status, errText);
       return new Response(JSON.stringify({ error: "AI request failed", detail: errText.slice(0, 300) }), {
         status: 502,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -222,7 +221,7 @@ serve(async (req) => {
     }
 
     const data = await resp.json();
-    const content = data?.choices?.[0]?.message?.content ?? "{}";
+    const content = data?.content?.[0]?.text ?? "{}";
     let parsed: any = {};
     try {
       parsed = JSON.parse(content);
