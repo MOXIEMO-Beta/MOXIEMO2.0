@@ -244,19 +244,27 @@ export default function Strategy() {
 
       // Check if synthesis is still in-flight on the latest discovery session.
       // This happens when the user arrives from Discovery before the edge function finishes.
-      const sessQ = supabase.from("discovery_sessions").select("synthesis_status");
+      const sessQ = supabase.from("discovery_sessions").select("synthesis_status,updated_at");
       const { data: sess } = await (brandId ? sessQ.eq("brand_id", brandId) : sessQ.eq("user_id", user.id))
         .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
       const status = sess?.synthesis_status;
 
-      if (status === "pending" || status === "in_progress") {
+      // Stuck detection: if status is in_progress but updated_at is older than
+      // 3 minutes, the edge function was killed by Supabase's 150s hard limit
+      // and never wrote "failed". Treat as timed out immediately.
+      const updatedAt = sess?.updated_at ? new Date(sess.updated_at).getTime() : null;
+      const isStuck = (status === "in_progress") && updatedAt != null && (Date.now() - updatedAt > 180_000);
+
+      if (isStuck) {
+        if (!cancelled) { setSynthesizing(false); setSynthesisTimedOut(true); }
+      } else if (status === "pending" || status === "in_progress") {
         if (!cancelled) setSynthesizing(true);
 
-        // Exponential backoff: 3s → 6s → 12s → 24s → 24s … stop after 90s total
+        // Exponential backoff: 3s → 6s → 12s → 24s → stop after 60s total
         const DELAYS = [3_000, 6_000, 12_000, 24_000];
-        const MAX_ELAPSED = 90_000;
+        const MAX_ELAPSED = 60_000;
         const startedAt = Date.now();
         let attempt = 0;
 
@@ -264,23 +272,22 @@ export default function Strategy() {
           const delay = DELAYS[Math.min(attempt, DELAYS.length - 1)];
           pollRef.current = setTimeout(async () => {
             if (cancelled) return;
-            const s2Q = supabase.from("discovery_sessions").select("synthesis_status");
+            const s2Q = supabase.from("discovery_sessions").select("synthesis_status,updated_at");
             const { data: s2 } = await (brandId ? s2Q.eq("brand_id", brandId) : s2Q.eq("user_id", user.id))
               .order("updated_at", { ascending: false })
               .limit(1)
               .maybeSingle();
             const s2status = s2?.synthesis_status;
+            const s2Updated = s2?.updated_at ? new Date(s2.updated_at).getTime() : null;
+            const s2Stuck = (s2status === "in_progress") && s2Updated != null && (Date.now() - s2Updated > 180_000);
+
             if (s2status === "completed" || s2status === "failed" || !s2status) {
-              if (!cancelled) {
-                setSynthesizing(false);
-                await fetchStrategy();
-              }
-            } else if (Date.now() - startedAt < MAX_ELAPSED) {
+              if (!cancelled) { setSynthesizing(false); await fetchStrategy(); }
+            } else if (s2Stuck || Date.now() - startedAt >= MAX_ELAPSED) {
+              if (!cancelled) { setSynthesizing(false); setSynthesisTimedOut(true); }
+            } else {
               attempt++;
               schedulePoll();
-            } else {
-              // 90s elapsed — show explicit retry UI instead of silently stopping
-              if (!cancelled) { setSynthesizing(false); setSynthesisTimedOut(true); }
             }
           }, delay);
         };
@@ -332,8 +339,8 @@ export default function Strategy() {
           <p style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 20, fontWeight: 700, color: C.ink, margin: 0 }}>
             Building your strategy…
           </p>
-          <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, margin: 0 }}>
-            This takes about 30–60 seconds. The page will update automatically.
+          <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, margin: 0, textAlign: "center", maxWidth: 360 }}>
+            This can take up to 2 minutes. The page will update automatically — no need to refresh.
           </p>
         </div>
       );
@@ -341,26 +348,32 @@ export default function Strategy() {
     if (synthesisTimedOut) {
       return (
         <div style={{ background: C.paper, minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16, padding: "40px 48px" }}>
+          <div style={{ width: 48, height: 48, borderRadius: "50%", background: "#FEF2F0", border: `1.5px solid ${C.coral}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <span style={{ fontSize: 20 }}>⚠️</span>
+          </div>
           <p style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 20, fontWeight: 700, color: C.ink, margin: 0 }}>
-            Still working on it…
+            Strategy generation timed out
           </p>
-          <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, margin: 0, textAlign: "center", maxWidth: 360 }}>
-            Strategy generation is taking longer than usual. It's still running in the background — check back in a minute or refresh now.
+          <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, margin: 0, textAlign: "center", maxWidth: 400 }}>
+            The AI took too long and the job was stopped. This can happen on very long discovery conversations. Try again — it usually works on the second attempt.
           </p>
-          <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+          <div style={{ display: "flex", gap: 12, marginTop: 8, flexWrap: "wrap", justifyContent: "center" }}>
             <button
-              onClick={() => { setSynthesisTimedOut(false); setSynthesizing(true); window.location.reload(); }}
+              onClick={() => window.location.reload()}
               style={btnPrimary}
             >
-              Refresh now
+              Check again
             </button>
             <button
               onClick={() => navigate("/app/discovery")}
-              style={{ ...btnPrimary, background: "transparent", color: C.ink, border: `1px solid ${C.border ?? "#ECEAE5"}` }}
+              style={{ ...btnPrimary, background: "transparent", color: C.ink, border: `1.5px solid ${C.border}` }}
             >
-              Back to Discovery
+              Go back to Discovery
             </button>
           </div>
+          <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted, margin: 0, textAlign: "center", maxWidth: 360 }}>
+            On the Discovery page, scroll to the bottom and click "Build my strategy" again to retry.
+          </p>
         </div>
       );
     }
