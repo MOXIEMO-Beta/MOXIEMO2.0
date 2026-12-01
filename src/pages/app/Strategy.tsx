@@ -342,7 +342,7 @@ export default function Strategy() {
             Building your strategy…
           </p>
           <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, margin: 0, textAlign: "center", maxWidth: 400 }}>
-            Claude is writing your full strategy. This takes 1–2 minutes depending on how much you shared. Stay on the page — it will update automatically when done.
+MOXIEMO is writing your full strategy. This takes 1–2 minutes depending on how much you shared. Stay on the page — it will update automatically when done.
           </p>
         </div>
       );
