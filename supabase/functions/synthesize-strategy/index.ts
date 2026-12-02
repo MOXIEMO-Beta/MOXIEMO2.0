@@ -696,14 +696,15 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Wall-clock budget: Supabase Edge Functions hard-kill at 150s.
-    // SSE path keeps the connection open while Anthropic generates — total
-    // connection time must stay under 150s. 130s gives a 20s safety margin.
-    // Budget: setup + DB reads ≤15s, single synthesis attempt ≤100s, DB writes ≤15s.
-    // No retry: at 130s budget there is no headroom for a second attempt.
-    // If synthesis fails, we write synthesis_status=failed and the client retries.
+    // Wall-clock budget for SSE path:
+    // The 150s Supabase limit applies to functions that send NO response bytes.
+    // SSE streams bytes immediately (heartbeat every 10s), so the connection
+    // stays alive as long as data flows — well past 150s.
+    // Safe ceiling: 400s (Supabase isolate max lifetime).
+    // Budget: setup + DB reads ≤20s, synthesis ≤340s, DB writes ≤40s.
+    // For responseMode:json (202 fire-and-forget), waitUntil gives ~150s extra.
     const wallStart = Date.now();
-    const WALL_BUDGET_MS = 130_000;
+    const WALL_BUDGET_MS = 380_000;
     const remainingMs = () => Math.max(5_000, WALL_BUDGET_MS - (Date.now() - wallStart));
 
     // No separate compression call — it costs 15-20s we cannot spare inside the 150s budget.
@@ -1144,8 +1145,9 @@ Deno.serve(async (req) => {
       onProgress: (bytes: number) => void;
     }): Promise<{ ok: true; toolJson: string } | { ok: false; status: number; detail: string }> {
       const controller = new AbortController();
-      // Leave 15s buffer for DB writes. Total budget is 130s, so cap at 110s.
-      const abortMs = Math.min(remainingMs() - 15_000, 110_000);
+      // Leave 40s buffer for DB writes + possible retry. Each attempt gets up to 160s.
+      // SSE path keeps connection alive via heartbeat — 160s is safe.
+      const abortMs = Math.min(remainingMs() - 40_000, 160_000);
       const timer = setTimeout(() => controller.abort(), abortMs);
       const startedAt = Date.now();
       try {
@@ -1253,17 +1255,57 @@ Deno.serve(async (req) => {
     }
 
     async function synthesizeWithRetry(onProgress: (bytes: number) => void) {
-      const attempt = await callAnthropicOnce({ onProgress });
+      // Attempt 1
+      let attempt = await callAnthropicOnce({ onProgress });
+
+      // Hard timeout on attempt 1 — no budget for a retry
       if (!attempt.ok && attempt.status === 408) {
         return { ok: false, status: 408, code: "SYNTHESIS_TIMEOUT", message: "SYNTHESIS_TIMEOUT" } as const;
       }
 
-      const validation = attempt.ok
+      let validation = attempt.ok
         ? validateStrategy(attempt.toolJson)
         : ({ ok: false, reason: `upstream ${attempt.status}: ${attempt.detail.slice(0, 200)}` } as const);
 
+      // Attempt 2 — only for recoverable failures (bad JSON, truncated output, transient 5xx).
+      // Skip retry on timeout (no time left), 429 (rate limit — retrying immediately makes it worse),
+      // 402 (billing — retrying won't help).
+      const shouldRetry =
+        !validation.ok &&
+        attempt.ok === false &&
+        attempt.status !== 408 &&
+        attempt.status !== 429 &&
+        attempt.status !== 402 &&
+        remainingMs() > 50_000; // need at least 50s left for a retry + DB writes
+
+      if (!shouldRetry && !validation.ok) {
+        // Attempt 1 failed with no-retry condition
+        console.error("synthesize-strategy: attempt 1 failed (no retry) —", (validation as any).reason);
+        if (attempt.ok === false && (attempt.status === 429 || attempt.status === 402)) {
+          notifyAdminCritical(req, { functionName: "synthesize-strategy", status: attempt.status, detail: attempt.detail });
+        }
+        return {
+          ok: false,
+          status: attempt.ok ? 500 : attempt.status || 500,
+          code: "SYNTHESIS_FAILED",
+          message: "Strategy generation failed. Please retry.",
+        } as const;
+      }
+
+      if (shouldRetry) {
+        console.warn("synthesize-strategy: attempt 1 failed — retrying once. Reason:", (validation as any).reason);
+        onProgress(0);
+        attempt = await callAnthropicOnce({ onProgress });
+        if (!attempt.ok && attempt.status === 408) {
+          return { ok: false, status: 408, code: "SYNTHESIS_TIMEOUT", message: "SYNTHESIS_TIMEOUT" } as const;
+        }
+        validation = attempt.ok
+          ? validateStrategy(attempt.toolJson)
+          : ({ ok: false, reason: `upstream ${attempt.status}: ${attempt.detail.slice(0, 200)}` } as const);
+      }
+
       if (!validation.ok) {
-        console.error("synthesize-strategy: attempt failed —", (validation as any).reason);
+        console.error("synthesize-strategy: both attempts failed —", (validation as any).reason);
         if (attempt.ok === false) {
           notifyAdminCritical(req, { functionName: "synthesize-strategy", status: attempt.status || 0, detail: attempt.detail });
         }

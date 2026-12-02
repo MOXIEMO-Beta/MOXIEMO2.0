@@ -361,25 +361,24 @@ export default function Strategy() {
       // (Discovery never started) — skip the spinner entirely.
       if (existingStrategy || !sess || !sessionHasMessages) return;
 
-      // Stuck = in_progress but the session was last touched more than 3 minutes
-      // ago AND no strategy exists yet. The edge function hard-kills at 150s and
-      // may not write "failed" — this catches that permanently-stuck state.
+      // Stuck = in_progress but the session was last touched more than 8 minutes ago.
+      // SSE with heartbeat keeps edge function alive well past 150s — Claude can take
+      // 2-5 minutes on large transcripts. Only declare stuck after 8 minutes of silence.
       const updatedAt = sess?.updated_at ? new Date(sess.updated_at).getTime() : null;
       const isStuck = (status === "in_progress" || status === "pending")
         && updatedAt != null
-        && (Date.now() - updatedAt > 180_000);
+        && (Date.now() - updatedAt > 480_000);
 
       if (isStuck) {
         if (!cancelled) { setSynthesizing(false); setSynthesisTimedOut(true); }
       } else if (status === "pending" || status === "in_progress") {
         if (!cancelled) setSynthesizing(true);
 
-        // Poll every 10s for up to 5 minutes.
-        // Claude can take 60–120s to respond; we must not give up before it finishes.
-        // Only bail if: DB says completed/failed, or the session is genuinely stuck
-        // (updated_at hasn't moved in 4+ min — edge function was killed silently).
+        // Poll every 10s for up to 10 minutes.
+        // SSE with heartbeat: Claude can take 2-5 min on long transcripts.
+        // Only bail if: DB says completed/failed, or session stuck (8+ min no update).
         const POLL_INTERVAL = 10_000;
-        const MAX_ELAPSED = 300_000; // 5 minutes absolute ceiling
+        const MAX_ELAPSED = 600_000; // 10 minutes absolute ceiling
         const startedAt = Date.now();
 
         const schedulePoll = () => {
@@ -393,7 +392,7 @@ export default function Strategy() {
             const s2status = s2?.synthesis_status;
             const s2Updated = s2?.updated_at ? new Date(s2.updated_at).getTime() : null;
             // Stuck = in_progress and DB row hasn't been touched in 4+ minutes
-            const s2Stuck = (s2status === "in_progress") && s2Updated != null && (Date.now() - s2Updated > 240_000);
+            const s2Stuck = (s2status === "in_progress") && s2Updated != null && (Date.now() - s2Updated > 480_000);
 
             if (s2status === "completed" || s2status === "failed" || !s2status) {
               if (!cancelled) { setSynthesizing(false); await fetchStrategy(); }
