@@ -612,14 +612,15 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Wall-clock start for total 145s budget (Supabase hard-limit is 150s, 5s buffer for infra).
-    // Claude API takes 8–30s per call depending on output length. Budget breakdown:
+    // Wall-clock budget: 380s (EdgeRuntime.waitUntil keeps the isolate alive up to 400s,
+    // so we have ~380s usable after returning 202 to the client immediately).
+    // Budget breakdown:
     //   compression (if needed): ≤20s
-    //   main synthesis attempt 1: ≤100s
-    //   retry if attempt 1 fails: ≤100s (shares remaining wall time via remainingMs())
+    //   main synthesis attempt 1: ≤160s
+    //   retry if attempt 1 fails: ≤160s
     //   DB writes after synthesis: ≥5s reserved
     const wallStart = Date.now();
-    const WALL_BUDGET_MS = 145_000;
+    const WALL_BUDGET_MS = 380_000;
     const remainingMs = () => Math.max(5_000, WALL_BUDGET_MS - (Date.now() - wallStart));
 
     // Optional compression pass: if the transcript is large, summarise it to a
@@ -1135,8 +1136,9 @@ ${transcript}`,
       onProgress: (bytes: number) => void;
     }): Promise<{ ok: true; toolJson: string } | { ok: false; status: number; detail: string }> {
       const controller = new AbortController();
-      // Leave 5s buffer for DB writes after the call completes.
-      const abortMs = Math.min(remainingMs() - 5_000, 100_000);
+      // Leave 10s buffer for DB writes after the call completes.
+      // With waitUntil() we have up to 380s total, so give each attempt up to 180s.
+      const abortMs = Math.min(remainingMs() - 10_000, 180_000);
       const timer = setTimeout(() => controller.abort(), abortMs);
       const startedAt = Date.now();
       try {
@@ -1285,27 +1287,44 @@ ${transcript}`,
     }
 
     if (wantsJsonResponse) {
-      const result = await synthesizeWithRetry(() => {});
-      if (!result.ok) {
-        await patchSession({
-          synthesis_status: "failed",
-          synthesis_last_error: (result.code === "SYNTHESIS_TIMEOUT" ? "SYNTHESIS_TIMEOUT" : result.message).slice(0, 500),
-        });
-        const status = result.code === "SYNTHESIS_TIMEOUT" ? 408 : result.status;
-        const error = result.code === "SYNTHESIS_TIMEOUT" ? "SYNTHESIS_TIMEOUT" : result.message;
-        return new Response(JSON.stringify({ error }), {
-          status,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+      // Return 202 immediately so the HTTP connection closes before Supabase's
+      // 150s hard kill. The actual synthesis runs in the background via
+      // EdgeRuntime.waitUntil() which keeps the isolate alive up to 400s.
+      // The client polls discovery_sessions.synthesis_status to know when done.
+      const work = (async () => {
+        try {
+          const result = await synthesizeWithRetry(() => {});
+          if (!result.ok) {
+            await patchSession({
+              synthesis_status: "failed",
+              synthesis_last_error: (result.code === "SYNTHESIS_TIMEOUT" ? "SYNTHESIS_TIMEOUT" : result.message).slice(0, 500),
+            });
+            return;
+          }
+          await saveStrategyForUser(result.strategy, { revenueRange, biggestChallenge });
+          await patchSession({
+            synthesis_status: "completed",
+            synthesis_completed_at: new Date().toISOString(),
+            synthesis_last_error: null,
+          });
+        } catch (e) {
+          console.error("[synthesize-strategy] background work error", e);
+          await patchSession({
+            synthesis_status: "failed",
+            synthesis_last_error: String(e).slice(0, 500),
+          }).catch(() => {});
+        }
+      })();
+
+      // Keep the isolate alive until synthesis finishes (Supabase supports up to 400s).
+      try {
+        (globalThis as any).EdgeRuntime?.waitUntil(work);
+      } catch {
+        // EdgeRuntime not available in local dev — work promise runs anyway.
       }
-      await saveStrategyForUser(result.strategy, { revenueRange, biggestChallenge });
-      await patchSession({
-        synthesis_status: "completed",
-        synthesis_completed_at: new Date().toISOString(),
-        synthesis_last_error: null,
-      });
-      return new Response(JSON.stringify({ strategy: result.strategy }), {
-        status: 200,
+
+      return new Response(JSON.stringify({ queued: true }), {
+        status: 202,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
