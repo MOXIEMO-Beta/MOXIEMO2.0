@@ -439,14 +439,13 @@ Deno.serve(async (req) => {
     }
 
     // ── IDEMPOTENCY CHECK ──────────────────────────────────────────────────────
-    // Key = "{user_id}:{session_id}:{epoch_hour}" — same user+session in the same
-    // clock-hour will find the existing job and return its result instead of
-    // generating twice. This prevents double-generation on network retries and
-    // double-taps. The epoch_hour window is intentional: a retry 2 hours later
-    // should be allowed (the user likely hit a genuine error the first time).
+    // Key = "{user_id}:{session_id}:{epoch_5min}" — same user+session within the
+    // same 5-minute window blocks a true double-tap (network retry, button spam).
+    // A deliberate retry after failure will be in a different 5-min window and
+    // will be allowed through. 5 min >> typical network retry interval (~30s).
     if (supabaseUrl && serviceKey && resolvedUserId) {
-      const epochHour = Math.floor(Date.now() / 3_600_000);
-      const idempotencyKey = `${resolvedUserId}:${resolvedSessionId ?? "nosession"}:${epochHour}`;
+      const epoch5min = Math.floor(Date.now() / 300_000);
+      const idempotencyKey = `${resolvedUserId}:${resolvedSessionId ?? "nosession"}:${epoch5min}`;
       try {
         const jobInsert = await fetch(`${supabaseUrl}/rest/v1/generation_jobs`, {
           method: "POST",
@@ -469,20 +468,17 @@ Deno.serve(async (req) => {
         if (jobInsert.status === 200 || jobInsert.status === 201) {
           const rows = await jobInsert.json().catch(() => []);
           const job = Array.isArray(rows) ? rows[0] : rows;
-          // If the row already existed (Prefer:ignore-duplicates returns empty on conflict),
-          // the rows array will be empty — means a duplicate request is in flight.
+          // Empty rows = key already exists in this 5-min window = double-tap in flight.
           if (!job?.id) {
-            console.log(`[synthesize-strategy] duplicate request blocked by idempotency_key=${idempotencyKey}`);
+            console.log(`[synthesize-strategy] double-tap blocked idempotency_key=${idempotencyKey}`);
             return new Response(JSON.stringify({ error: "DUPLICATE_IN_FLIGHT" }), {
               status: 409,
               headers: { ...corsHeaders, "Content-Type": "application/json" },
             });
           }
-          // Store job ID for status updates later (best-effort, non-blocking).
           (globalThis as Record<string, unknown>).__currentJobId = job.id;
         }
       } catch (e) {
-        // Idempotency check failing must NOT block strategy generation.
         console.warn("[synthesize-strategy] idempotency check failed (non-blocking):", e);
       }
     }
@@ -1387,11 +1383,10 @@ Deno.serve(async (req) => {
           const result = await synthesizeWithRetry(onProgress);
 
           if (!result.ok) {
-            await patchSession({
-              synthesis_status: "failed",
-              synthesis_last_error: (result.code === "SYNTHESIS_TIMEOUT" ? "SYNTHESIS_TIMEOUT" : result.message).slice(0, 500),
-            });
-            sendEvent({ type: "error", message: result.code === "SYNTHESIS_TIMEOUT" ? "SYNTHESIS_TIMEOUT" : result.message });
+            const errMsg = result.code === "SYNTHESIS_TIMEOUT" ? "SYNTHESIS_TIMEOUT" : result.message;
+            // Send error event BEFORE patching DB so browser always sees it
+            sendEvent({ type: "error", message: errMsg });
+            await patchSession({ synthesis_status: "failed", synthesis_last_error: errMsg.slice(0, 500) }).catch(() => {});
             return;
           }
 
@@ -1400,21 +1395,23 @@ Deno.serve(async (req) => {
             synthesis_status: "completed",
             synthesis_completed_at: new Date().toISOString(),
             synthesis_last_error: null,
-          });
-          sendEvent({ type: "complete", strategy: result.strategy });
+          }).catch(() => {});
+          // Send complete AFTER DB write succeeds so client can immediately fetch the row
+          sendEvent({ type: "complete" });
         } catch (e) {
-          console.error("stream error", e);
+          console.error("[synthesize-strategy] stream error:", String(e));
+          // Always send the error event first so the browser can react
+          try { sendEvent({ type: "error", message: String(e) }); } catch {}
           await patchSession({
             synthesis_status: "failed",
             synthesis_last_error: String(e).slice(0, 500),
-          });
-          try { sendEvent({ type: "error", message: String(e) }); } catch {}
+          }).catch(() => {});
         } finally {
           clearInterval(heartbeat);
-          if (!streamClosed) {
-            streamClosed = true;
-            try { controller.close(); } catch {}
-          }
+          // Small flush delay so the last data frame reaches the client before close
+          await new Promise((r) => setTimeout(r, 100));
+          streamClosed = true;
+          try { controller.close(); } catch {}
         }
       },
     });

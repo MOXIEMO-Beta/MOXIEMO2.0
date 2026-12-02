@@ -763,7 +763,24 @@ export default function Discovery() {
       }
       reader.cancel().catch(() => {});
 
-      if (!completed) throw new Error("Stream ended without completion");
+      if (!completed) {
+        // Stream closed without a complete event — edge function may have written
+        // the strategy to DB before the SSE close raced ahead. Poll DB once before
+        // giving up. This handles the rare flush race and hard Supabase isolate kill.
+        await new Promise((r) => setTimeout(r, 1500));
+        const { data: stratCheck } = await supabase
+          .from("discovery_sessions")
+          .select("synthesis_status")
+          .eq("id", sessionId!)
+          .maybeSingle();
+        if ((stratCheck as any)?.synthesis_status === "completed") {
+          // Strategy saved — treat as success
+          refreshProgress();
+          setStrategyReady(true);
+          return;
+        }
+        throw new Error("Stream ended without completion");
+      }
 
       refreshProgress();
       setStrategyReady(true);

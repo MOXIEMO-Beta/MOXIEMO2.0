@@ -361,6 +361,16 @@ export default function Strategy() {
       // (Discovery never started) — skip the spinner entirely.
       if (existingStrategy || !sess || !sessionHasMessages) return;
 
+      // Auto-restart on failed status — user shouldn't have to click Retry manually.
+      // Kick off a fresh synthesis stream immediately, show spinner while it runs.
+      if (status === "failed" || status === null || status === undefined) {
+        if (!cancelled) {
+          setSynthesizing(true);
+          retrySynthesis();
+        }
+        return;
+      }
+
       // Stuck = in_progress but the session was last touched more than 8 minutes ago.
       // SSE with heartbeat keeps edge function alive well past 150s — Claude can take
       // 2-5 minutes on large transcripts. Only declare stuck after 8 minutes of silence.
@@ -370,7 +380,7 @@ export default function Strategy() {
         && (Date.now() - updatedAt > 480_000);
 
       if (isStuck) {
-        if (!cancelled) { setSynthesizing(false); setSynthesisTimedOut(true); }
+        if (!cancelled) retrySynthesis();
       } else if (status === "pending" || status === "in_progress") {
         if (!cancelled) setSynthesizing(true);
 
