@@ -199,6 +199,7 @@ export default function StrategyPreview() {
   }, [user, brandId, fetchStrategy, fireSynthesis]);
 
   const [upgradingPlan, setUpgradingPlan] = useState<string | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<string>("growth");
 
   const handleUpgrade = async (plan: string) => {
     setUpgradingPlan(plan);
@@ -371,17 +372,21 @@ export default function StrategyPreview() {
               ] as const).map((p) => {
                 const isLoading = upgradingPlan === p.plan;
                 const isAnyLoading = upgradingPlan !== null;
+                const isSelected = selectedPlan === p.plan;
                 return (
                   <div
                     key={p.plan}
+                    onClick={() => setSelectedPlan(p.plan)}
                     style={{
-                      background: p.popular ? C.navy : C.white,
-                      border: p.popular ? `2px solid ${C.coral}` : `1.5px solid ${C.border}`,
+                      background: isSelected ? C.navy : C.white,
+                      border: isSelected ? `2px solid ${C.coral}` : `1.5px solid ${C.border}`,
                       borderRadius: 20,
                       padding: "28px 24px",
                       display: "flex",
                       flexDirection: "column" as const,
                       position: "relative" as const,
+                      cursor: "pointer",
+                      transition: "border-color 150ms, background 150ms",
                     }}
                   >
                     {p.popular && (
@@ -399,33 +404,33 @@ export default function StrategyPreview() {
                       <span style={{
                         fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700,
                         letterSpacing: "0.08em", textTransform: "uppercase" as const,
-                        color: p.popular ? C.coral : C.muted,
+                        color: C.coral,
                       }}>
                         {p.label}
                       </span>
                     </div>
                     <div style={{ display: "flex", alignItems: "baseline", gap: 2, marginBottom: 4 }}>
-                      <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 36, fontWeight: 800, color: p.popular ? "#fff" : C.ink, lineHeight: 1 }}>
+                      <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 36, fontWeight: 800, color: isSelected ? "#fff" : C.ink, lineHeight: 1 }}>
                         {p.price}
                       </span>
-                      <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: p.popular ? "rgba(255,255,255,0.6)" : C.muted }}>
+                      <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: isSelected ? "rgba(255,255,255,0.6)" : C.muted }}>
                         {p.period}
                       </span>
                     </div>
-                    <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: p.popular ? "rgba(255,255,255,0.6)" : C.muted, margin: "0 0 20px", lineHeight: 1.4 }}>
+                    <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: isSelected ? "rgba(255,255,255,0.6)" : C.muted, margin: "0 0 20px", lineHeight: 1.4 }}>
                       {p.tagline}
                     </p>
                     <ul style={{ listStyle: "none", padding: 0, margin: "0 0 24px", display: "flex", flexDirection: "column" as const, gap: 10, flexGrow: 1 }}>
                       {p.features.map((f) => (
                         <li key={f.text} style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
                           <Check size={14} style={{ color: C.coral, flexShrink: 0, marginTop: 2 }} />
-                          <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: p.popular ? "rgba(255,255,255,0.85)" : C.ink, lineHeight: 1.4 }}>
+                          <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: isSelected ? "rgba(255,255,255,0.85)" : C.ink, lineHeight: 1.4 }}>
                             {f.text}
                             {f.soon && (
                               <span style={{
                                 marginLeft: 6, fontSize: 10, fontWeight: 700,
-                                background: p.popular ? "rgba(255,255,255,0.15)" : "#F0EDE8",
-                                color: p.popular ? "rgba(255,255,255,0.7)" : C.muted,
+                                background: isSelected ? "rgba(255,255,255,0.15)" : "#F0EDE8",
+                                color: isSelected ? "rgba(255,255,255,0.7)" : C.muted,
                                 borderRadius: 4, padding: "1px 5px",
                                 verticalAlign: "middle",
                                 fontFamily: "'DM Sans Variable',sans-serif",
@@ -439,10 +444,10 @@ export default function StrategyPreview() {
                       ))}
                     </ul>
                     <button
-                      onClick={() => handleUpgrade(p.plan)}
+                      onClick={(e) => { e.stopPropagation(); handleUpgrade(p.plan); }}
                       disabled={isAnyLoading}
                       style={{
-                        background: p.popular ? C.coral : C.navy,
+                        background: isSelected ? C.coral : C.navy,
                         color: "#fff",
                         border: "none",
                         borderRadius: 10,
@@ -457,7 +462,7 @@ export default function StrategyPreview() {
                         justifyContent: "center",
                         gap: 8,
                         opacity: isAnyLoading ? 0.7 : 1,
-                        transition: "opacity 150ms",
+                        transition: "opacity 150ms, background 150ms",
                       }}
                     >
                       {isLoading
