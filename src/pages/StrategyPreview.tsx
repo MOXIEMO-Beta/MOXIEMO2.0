@@ -6,7 +6,7 @@ import { useBrand } from "@/hooks/useBrand";
 import { usePlan } from "@/hooks/usePlan";
 import { useFunnelProgress } from "@/hooks/useFunnelProgress";
 import { toast } from "sonner";
-import { Lock, Loader2, ArrowRight } from "lucide-react";
+import { Lock, Loader2, ArrowRight } from "lucide-react"; // Loader2 used in upgrade button
 import { StrategyEngineInterstitial } from "@/components/StrategyEngineInterstitial";
 
 const C = {
@@ -36,8 +36,6 @@ export default function StrategyPreview() {
 
   const [phase, setPhase] = useState<Phase>("generating");
   const [strategy, setStrategy] = useState<Strategy | null>(null);
-  const [synthesisTimedOut, setSynthesisTimedOut] = useState(false);
-  const [retrying, setRetrying] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
   const [strategyReady, setStrategyReady] = useState(false);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -74,21 +72,18 @@ export default function StrategyPreview() {
     return data;
   }, [user, brandId]);
 
-  const retrySynthesis = async () => {
-    if (retrying || !user) return;
-    setRetrying(true);
-    setSynthesisTimedOut(false);
+  // Fire synthesis edge function — silent, keepalive. Called on first load and
+  // on auto-retry when the edge function times out without writing a strategy row.
+  const fireSynthesis = useCallback(async (): Promise<boolean> => {
+    if (!user) return false;
     try {
-      const sessQ = supabase.from("discovery_sessions").select("id,messages,synthesis_status");
+      const sessQ = supabase.from("discovery_sessions").select("id,messages");
       const { data: sess } = await (brandId ? sessQ.eq("brand_id", brandId) : sessQ.eq("user_id", user.id))
         .eq("status", "completed")
         .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
-      if (!sess?.id || !Array.isArray(sess.messages) || sess.messages.length === 0) {
-        toast.error("No completed discovery session found. Go back to Discovery.");
-        return;
-      }
+      if (!sess?.id || !Array.isArray(sess.messages) || sess.messages.length === 0) return false;
       await supabase.from("discovery_sessions")
         .update({ synthesis_status: "pending", synthesis_last_error: null } as any)
         .eq("id", sess.id);
@@ -109,25 +104,34 @@ export default function StrategyPreview() {
         body: JSON.stringify({ transcript, sessionId: sess.id, responseMode: "json" }),
         keepalive: true,
       }).catch(() => {});
-      toast.success("Rebuilding your strategy — stay on this page.");
+      return true;
     } catch {
-      toast.error("Could not start retry. Try refreshing.");
-    } finally {
-      setRetrying(false);
+      return false;
     }
-  };
+  }, [user, brandId]);
 
-  // Poll for synthesis completion.
+  // Poll until the strategy row exists. Never gives up.
+  // When edge function times out (408 / status frozen) — auto-fires synthesis
+  // again silently and keeps waiting. The animation stays running throughout.
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
+    // Track when synthesis was last fired so we don't double-fire within 160s.
+    let lastFiredAt = 0;
 
     const stopPoll = () => {
       if (pollRef.current) { clearTimeout(pollRef.current); pollRef.current = null; }
     };
 
+    const POLL_INTERVAL = 8_000;
+    // Edge function hard-kills at 150s. If updated_at hasn't moved in 160s and
+    // no strategy row exists yet, the function died — fire it again silently.
+    const STUCK_MS = 160_000;
+    // Don't re-fire within 155s of the last fire (give each attempt its full run).
+    const MIN_REFIRE_MS = 155_000;
+
     (async () => {
-      // Check if strategy already exists (came back from browser).
+      // Fast path: strategy already exists (returning user / page refresh).
       const existing = await fetchStrategy();
       if (cancelled) return;
       if (existing) {
@@ -136,66 +140,63 @@ export default function StrategyPreview() {
         return;
       }
 
-      // Poll discovery session synthesis_status.
+      // Fire synthesis immediately if the session hasn't started yet.
       const sessQ = supabase.from("discovery_sessions").select("synthesis_status,updated_at");
-      const { data: sess } = await (brandId ? sessQ.eq("brand_id", brandId) : sessQ.eq("user_id", user.id))
+      const { data: initSess } = await (brandId ? sessQ.eq("brand_id", brandId) : sessQ.eq("user_id", user.id))
         .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
-
-      const status = sess?.synthesis_status;
-      const updatedAt = sess?.updated_at ? new Date(sess.updated_at).getTime() : null;
-      const isStuck = (status === "in_progress" || status === "pending")
-        && updatedAt != null
-        && (Date.now() - updatedAt > 180_000);
-
       if (cancelled) return;
 
-      if (isStuck) {
-        setSynthesisTimedOut(true);
-        return;
+      const initStatus = initSess?.synthesis_status;
+      if (!initStatus || initStatus === "pending") {
+        // Not in-flight yet — fire now.
+        await fireSynthesis();
+        lastFiredAt = Date.now();
       }
 
-      const POLL_INTERVAL = 10_000;
-      const MAX_ELAPSED = 300_000;
-      const startedAt = Date.now();
+      const poll = async () => {
+        if (cancelled) return;
 
-      const schedulePoll = () => {
-        pollRef.current = setTimeout(async () => {
-          if (cancelled) return;
-          const s2Q = supabase.from("discovery_sessions").select("synthesis_status,updated_at");
-          const { data: s2 } = await (brandId ? s2Q.eq("brand_id", brandId) : s2Q.eq("user_id", user.id))
-            .order("updated_at", { ascending: false })
-            .limit(1)
-            .maybeSingle();
-          const s2status = s2?.synthesis_status;
-          const s2Updated = s2?.updated_at ? new Date(s2.updated_at).getTime() : null;
-          const s2Stuck = s2status === "in_progress" && s2Updated != null && (Date.now() - s2Updated > 240_000);
+        // Check strategy row first — if it appeared we're done.
+        const strat = await fetchStrategy();
+        if (cancelled) return;
+        if (strat) {
+          setStrategyReady(true);
+          setTimeout(() => { if (!cancelled) setPhase("glimpse"); }, 400);
+          return;
+        }
 
-          if (s2status === "completed" || s2status === "failed" || !s2status) {
-            if (!cancelled) {
-              const strat = await fetchStrategy();
-              if (strat) {
-                setStrategyReady(true);
-                setTimeout(() => { if (!cancelled) setPhase("glimpse"); }, 400);
-              }
-            }
-          } else if (s2Stuck || Date.now() - startedAt >= MAX_ELAPSED) {
-            if (!cancelled) setSynthesisTimedOut(true);
-          } else {
-            schedulePoll();
-          }
-        }, POLL_INTERVAL);
+        // Check session status.
+        const sQ = supabase.from("discovery_sessions").select("synthesis_status,updated_at");
+        const { data: s } = await (brandId ? sQ.eq("brand_id", brandId) : sQ.eq("user_id", user.id))
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (cancelled) return;
+
+        const sUpdated = s?.updated_at ? new Date(s.updated_at).getTime() : null;
+        const frozenTooLong = sUpdated != null && (Date.now() - sUpdated > STUCK_MS);
+        const canRefire = Date.now() - lastFiredAt > MIN_REFIRE_MS;
+
+        if (frozenTooLong && canRefire) {
+          // Edge function timed out — refire silently, keep the animation running.
+          await fireSynthesis();
+          lastFiredAt = Date.now();
+        }
+
+        // Always schedule the next poll — never give up.
+        pollRef.current = setTimeout(poll, POLL_INTERVAL);
       };
 
-      schedulePoll();
+      pollRef.current = setTimeout(poll, POLL_INTERVAL);
     })();
 
     return () => {
       cancelled = true;
       stopPoll();
     };
-  }, [user, brandId, fetchStrategy]);
+  }, [user, brandId, fetchStrategy, fireSynthesis]);
 
   const handleUpgrade = async () => {
     setUpgrading(true);
@@ -216,36 +217,6 @@ export default function StrategyPreview() {
 
   // ── Generating phase ───────────────────────────────────────────────────────
   if (phase === "generating") {
-    if (synthesisTimedOut) {
-      return (
-        <div style={{ minHeight: "100dvh", background: C.paper, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 24px", gap: 20 }}>
-          <div style={{ width: 56, height: 56, borderRadius: "50%", background: "#FEF2F0", border: `1.5px solid ${C.coral}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24 }}>⚠️</div>
-          <p style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 22, fontWeight: 700, color: C.ink, margin: 0, textAlign: "center" }}>
-            Strategy is taking longer than expected
-          </p>
-          <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, margin: 0, textAlign: "center", maxWidth: 420 }}>
-            MOXIEMO hit a timeout. This happens occasionally on detailed conversations. One tap retries — usually works immediately.
-          </p>
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", justifyContent: "center" }}>
-            <button
-              onClick={retrySynthesis}
-              disabled={retrying}
-              style={{ background: C.coral, color: "#fff", border: "none", borderRadius: 10, padding: "12px 28px", fontFamily: "'DM Sans Variable',sans-serif", fontWeight: 700, fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", gap: 8, opacity: retrying ? 0.7 : 1 }}
-            >
-              {retrying && <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} />}
-              {retrying ? "Restarting…" : "Retry now"}
-            </button>
-            <button
-              onClick={() => navigate("/discovery")}
-              style={{ background: "transparent", color: C.ink, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "12px 28px", fontFamily: "'DM Sans Variable',sans-serif", fontWeight: 600, fontSize: 14, cursor: "pointer" }}
-            >
-              Back to Discovery
-            </button>
-          </div>
-        </div>
-      );
-    }
-
     return (
       <StrategyEngineInterstitial
         active={true}
