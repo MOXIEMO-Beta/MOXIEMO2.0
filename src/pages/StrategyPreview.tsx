@@ -43,7 +43,7 @@ export default function StrategyPreview() {
   const isPaid = plan !== "founding_member";
 
   // Handle Stripe success redirect: ?upgraded=1
-  // Stripe webhook is async — poll until plan upgrades (up to 20s), then redirect.
+  // Stripe webhook is async — poll until plan upgrades (up to 20s), then show full strategy.
   useEffect(() => {
     if (searchParams.get("upgraded") !== "1") return;
     setSearchParams({}, { replace: true });
@@ -51,9 +51,7 @@ export default function StrategyPreview() {
     let attempts = 0;
     const MAX = 20;
     const poll = async () => {
-      await refreshPlan();
       attempts++;
-      // usePlan state updates asynchronously; re-read directly from DB
       const { data } = await supabase
         .from("accounts")
         .select("plan")
@@ -61,10 +59,11 @@ export default function StrategyPreview() {
         .maybeSingle();
       const updatedPlan = (data as { plan?: string } | null)?.plan ?? "founding_member";
       if (updatedPlan !== "founding_member" || attempts >= MAX) {
-        toast.success("Your full strategy is now unlocked!");
         await refreshPlan();
+        await fetchStrategy();
         await advance("paid");
-        navigate("/app", { replace: true });
+        toast.success("Your full strategy is now unlocked!");
+        setPhase("glimpse");
       } else {
         setTimeout(poll, 1500);
       }
@@ -72,18 +71,18 @@ export default function StrategyPreview() {
     poll();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // If user arrives here already paid (not from Stripe redirect) — go to dashboard immediately.
+  // If user arrives here already paid — show full strategy (don't redirect).
   useEffect(() => {
     if (planLoading) return;
     if (searchParams.get("upgraded") === "1") return; // handled above
     if (!isPaid) return;
-    advance("paid").then(() => navigate("/app", { replace: true }));
+    advance("paid");
   }, [isPaid, planLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchStrategy = useCallback(async () => {
     if (!user) return null;
     const q = supabase.from("strategies").select(
-      "id,positioning_statement,target_audience,brand_voice,strategy_lane"
+      "id,positioning_statement,target_audience,brand_voice,strategy_lane,content_pillars,primary_channel,archetype,anti_positioning,tone_guidelines,avoid_phrases,primary_goal"
     );
     const { data } = await (brandId ? q.eq("brand_id", brandId) : q.eq("user_id", user.id)).maybeSingle();
     if (data) setStrategy(data as Strategy);
@@ -251,6 +250,28 @@ export default function StrategyPreview() {
   const posStatement = normaliseToString(strategy?.positioning_statement);
   const audience = normaliseToString(strategy?.target_audience);
   const voice = normaliseToString(strategy?.brand_voice);
+  const contentPillars = normaliseToString(strategy?.content_pillars);
+  const primaryChannel = normaliseToString(strategy?.primary_channel);
+  const archetype = normaliseToString(strategy?.archetype);
+  const antiPositioning = normaliseToString(strategy?.anti_positioning);
+  const toneGuidelines = normaliseToString(strategy?.tone_guidelines);
+  const avoidPhrases = normaliseToString(strategy?.avoid_phrases);
+  const primaryGoal = normaliseToString(strategy?.primary_goal);
+
+  // ── Strategy card helper ───────────────────────────────────────────────────
+  function StratCard({ label, value }: { label: string; value: string }) {
+    if (!value) return null;
+    return (
+      <div style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 16, padding: 28, marginBottom: 16 }}>
+        <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, color: C.muted, marginBottom: 10 }}>
+          {label}
+        </div>
+        <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.ink, lineHeight: 1.65, margin: 0 }}>
+          {value}
+        </p>
+      </div>
+    );
+  }
 
   if (phase === "glimpse" || phase === "paying") {
     return (
@@ -271,45 +292,54 @@ export default function StrategyPreview() {
         {/* Header */}
         <div style={{ background: C.white, borderBottom: `1px solid ${C.border}`, padding: "16px 24px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontWeight: 800, fontSize: 18, color: C.coral, letterSpacing: "0.5px" }}>MOXIEMO</span>
-          <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted }}>Your strategy is ready</span>
+          <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted }}>
+            {isPaid ? "Your full strategy" : "Your strategy is ready"}
+          </span>
         </div>
 
-        <div style={{ maxWidth: 960, margin: "0 auto", padding: "40px 24px" }}>
-          {/* Success headline */}
+        <div style={{ maxWidth: isPaid ? 760 : 960, margin: "0 auto", padding: "40px 24px" }}>
+          {/* Headline */}
           <div style={{ marginBottom: 32 }}>
             <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" as const, color: C.coral }}>
               Your Marketing Strategy
             </span>
             <h1 style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 32, fontWeight: 800, color: C.ink, margin: "8px 0 12px", lineHeight: 1.15 }}>
-              Here's your free glimpse
+              {isPaid ? "Your full strategy is unlocked" : "Here's your free glimpse"}
             </h1>
             <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.muted, margin: 0, lineHeight: 1.6 }}>
-              MOXIEMO has built your full marketing strategy. Here's a preview — upgrade to unlock everything.
+              {isPaid
+                ? "Everything MOXIEMO built for your brand — use it to drive every content decision."
+                : "MOXIEMO has built your full marketing strategy. Here's a preview — upgrade to unlock everything."}
             </p>
           </div>
 
-          {/* Free card: positioning */}
-          <div style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 16, padding: 28, marginBottom: 16 }}>
-            <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, color: C.muted, marginBottom: 10 }}>
-              Positioning Statement
-            </div>
-            <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.ink, lineHeight: 1.65, margin: 0 }}>
-              {posStatement || "Your positioning will appear here."}
-            </p>
-          </div>
+          {/* Always visible: positioning */}
+          <StratCard label="Positioning Statement" value={posStatement || "Your positioning will appear here."} />
+          {audience && <StratCard label="Who buys from you" value={audience} />}
 
-          {audience && (
-            <div style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 16, padding: 28, marginBottom: 16 }}>
-              <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, color: C.muted, marginBottom: 10 }}>
-                Who buys from you
+          {/* Paid: show all sections unlocked */}
+          {isPaid ? (
+            <>
+              {voice && <StratCard label="Brand Voice & Tone" value={voice} />}
+              {toneGuidelines && <StratCard label="Tone Guidelines" value={toneGuidelines} />}
+              {avoidPhrases && <StratCard label="Phrases to Avoid" value={avoidPhrases} />}
+              {contentPillars && <StratCard label="Content Pillars" value={contentPillars} />}
+              {primaryChannel && <StratCard label="Primary Channel" value={primaryChannel} />}
+              {archetype && <StratCard label="Brand Archetype" value={archetype} />}
+              {antiPositioning && <StratCard label="Anti-Positioning" value={antiPositioning} />}
+              {primaryGoal && <StratCard label="Primary Goal" value={primaryGoal} />}
+              <div style={{ marginTop: 32, textAlign: "center" as const }}>
+                <button
+                  onClick={() => navigate("/app")}
+                  style={{ background: C.coral, color: "#fff", border: "none", borderRadius: 12, padding: "14px 40px", fontFamily: "'DM Sans Variable',sans-serif", fontWeight: 700, fontSize: 15, cursor: "pointer" }}
+                >
+                  Go to Dashboard →
+                </button>
               </div>
-              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.ink, lineHeight: 1.65, margin: 0 }}>
-                {audience}
-              </p>
-            </div>
-          )}
-
-          {/* Locked sections */}
+            </>
+          ) : (
+            <>
+          {/* Free: locked sections */}
           {[
             { label: "Brand Voice & Tone", teaser: voice ? `${voice.slice(0, 60)}…` : "Your authentic brand voice and writing style." },
             { label: "Content Pillars", teaser: "The 3–5 topics you'll own to build authority." },
@@ -524,6 +554,8 @@ export default function StrategyPreview() {
               Cancel anytime · 7-day refund guarantee · Billed monthly
             </p>
           </div>
+            </>
+          )}
         </div>
       </div>
     );
