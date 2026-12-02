@@ -15,28 +15,33 @@ function initialsFromUser(name?: string | null, email?: string | null): string {
   return parts.map((p) => p[0]?.toUpperCase() ?? "").join("") || src[0].toUpperCase();
 }
 
-// Routes inside AppLayout that are always accessible regardless of payment.
-const ALWAYS_ALLOWED = ["/app/settings", "/app/admin", "/app/discovery", "/app/strategy"];
+// Routes always accessible regardless of payment status.
+const ALWAYS_ALLOWED = ["/app/settings", "/app/admin", "/app/discovery"];
 
 export default function AppLayout() {
   const { pathname } = useLocation();
   const { user, isAdmin, adminLoading } = useAuth();
   const { discoveryComplete, strategyExists, loading: progressLoading } = useAppProgress();
-  const { plan, loading: planLoading } = usePlan();
+  const { plan, subscriptionStatus, loading: planLoading } = usePlan();
   const [notifOpen, setNotifOpen] = useState(false);
 
   // Wait until we know the user's admin status, funnel position, and plan.
   if (progressLoading || planLoading || adminLoading) return <PageLoader />;
 
-  const isPaid = plan !== "founding_member";
+  // A user is considered paid and active only if plan is not founding_member
+  // AND subscription_status is active or trialing (not canceled/past_due/inactive).
+  const isActivePaid =
+    plan !== "founding_member" &&
+    ["active", "trialing"].includes(subscriptionStatus);
+
   const onAllowedRoute = ALWAYS_ALLOWED.some((p) => pathname.startsWith(p));
 
   // Admins bypass the funnel gate — they need unrestricted access.
   if (!isAdmin && !onAllowedRoute) {
-    // Gate: unpaid/incomplete users → send them through the funnel outside the app shell.
+    // Resume funnel from wherever the user left off.
     if (!discoveryComplete) return <Navigate to="/discovery" replace />;
     if (!strategyExists) return <Navigate to="/strategy/preview" replace />;
-    if (!isPaid) return <Navigate to="/strategy/preview" replace />;
+    if (!isActivePaid) return <Navigate to="/strategy/preview" replace />;
   }
 
   const current =

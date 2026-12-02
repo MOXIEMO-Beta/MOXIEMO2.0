@@ -9,6 +9,7 @@ type ServerUsage = { plan?: string; used?: number; limit?: number | null; month?
 
 type Ctx = {
   plan: PlanId;
+  subscriptionStatus: string;
   usage: Usage;
   loading: boolean;
   refresh: () => Promise<void>;
@@ -30,6 +31,7 @@ const PlanContext = createContext<Ctx | null>(null);
 export function PlanProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [plan, setPlan] = useState<PlanId>("founding_member");
+  const [subscriptionStatus, setSubscriptionStatus] = useState<string>("inactive");
   const [usage, setUsage] = useState<Usage>(null);
   const [loading, setLoading] = useState(true);
   const [upgradeOpen, setUpgradeOpen] = useState<PlanId | null>(null);
@@ -43,7 +45,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     }
     setLoading(true);
     const [acctRes, usageRes] = await Promise.all([
-      supabase.from("accounts").select("plan").eq("owner_id", user.id).maybeSingle(),
+      supabase.from("accounts").select("plan, subscription_status").eq("owner_id", user.id).maybeSingle(),
       supabase
         .from("usage_tracking")
         .select("generations_used, month, last_reset, reset_date")
@@ -57,7 +59,9 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     type UsageRow = { reset_date?: string | null };
     const usage = usageRow as (typeof usageRow & UsageRow) | null;
     const p = ((acct as { plan?: string } | null)?.plan as PlanId) || "founding_member";
+    const status = (acct as { subscription_status?: string } | null)?.subscription_status ?? "inactive";
     setPlan(p);
+    setSubscriptionStatus(status);
     if (usage) {
       // If the stored period has already elapsed, the next server-side
       // generation will reset to 0. Reflect that optimistically in the UI.
@@ -133,8 +137,8 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   }, [plan, applyServerUsage]);
 
   const value = useMemo<Ctx>(
-    () => ({ plan, usage, loading, refresh: fetchAll, checkGenerationLimit, incrementUsage, handleGenerationResponse, applyServerUsage, openUpgrade, upgradeOpen, closeUpgrade }),
-    [plan, usage, loading, fetchAll, checkGenerationLimit, incrementUsage, handleGenerationResponse, applyServerUsage, openUpgrade, upgradeOpen, closeUpgrade],
+    () => ({ plan, subscriptionStatus, usage, loading, refresh: fetchAll, checkGenerationLimit, incrementUsage, handleGenerationResponse, applyServerUsage, openUpgrade, upgradeOpen, closeUpgrade }),
+    [plan, subscriptionStatus, usage, loading, fetchAll, checkGenerationLimit, incrementUsage, handleGenerationResponse, applyServerUsage, openUpgrade, upgradeOpen, closeUpgrade],
   );
 
   return <PlanContext.Provider value={value}>{children}</PlanContext.Provider>;

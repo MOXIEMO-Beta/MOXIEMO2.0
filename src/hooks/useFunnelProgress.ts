@@ -29,13 +29,17 @@ async function deriveFunnelStep(userId: string): Promise<FunnelStep> {
     supabase.from("profiles").select("onboarding_completed, funnel_step").eq("id", userId).maybeSingle(),
     supabase.from("discovery_sessions").select("status").eq("user_id", userId).eq("status", "completed").limit(1).maybeSingle(),
     supabase.from("strategies").select("id").eq("user_id", userId).maybeSingle(),
-    supabase.from("accounts").select("plan").eq("owner_id", userId).maybeSingle(),
+    supabase.from("accounts").select("plan, subscription_status").eq("owner_id", userId).maybeSingle(),
   ]);
 
   const profile = profileRes.data as { onboarding_completed?: boolean; funnel_step?: string } | null;
-  const isPaid = accountRes.data && (accountRes.data as { plan: string }).plan !== "founding_member";
+  const acct = accountRes.data as { plan?: string; subscription_status?: string } | null;
+  // Only treat as paid if subscription is genuinely active — not canceled/past_due.
+  const isActivePaid =
+    acct?.plan && acct.plan !== "founding_member" &&
+    ["active", "trialing"].includes(acct.subscription_status ?? "");
 
-  if (isPaid) return "paid";
+  if (isActivePaid) return "paid";
   if (strategyRes.data) return "strategy";
   if (discoveryRes.data) return "strategy"; // discovery done but no strategy yet = at strategy/generating
   if (profile?.onboarding_completed) return "discovery";
@@ -62,13 +66,12 @@ export function useFunnelProgress(): FunnelProgress {
 
         const stored = (data as { funnel_step?: string } | null)?.funnel_step as FunnelStep | undefined;
 
-        if (!error && stored && ["onboarding", "discovery", "strategy", "paid"].includes(stored)) {
-          setStep(stored);
-        } else {
-          // Fallback: derive from live DB state (handles legacy users).
-          const derived = await deriveFunnelStep(user.id);
-          setStep(derived);
-          // Write derived value back so future loads are fast.
+        // Always re-derive — funnel_step in DB can be stale (e.g. "paid" but
+        // subscription was later canceled). deriveFunnelStep is the source of truth.
+        const derived = await deriveFunnelStep(user.id);
+        setStep(derived);
+        // Only write back if it changed to avoid unnecessary DB writes.
+        if (!error && stored !== derived) {
           await supabase.from("profiles").update({ funnel_step: derived, funnel_updated_at: new Date().toISOString() } as any).eq("id", user.id);
         }
       } catch {
