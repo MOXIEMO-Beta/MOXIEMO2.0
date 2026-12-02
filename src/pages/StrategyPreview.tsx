@@ -325,7 +325,7 @@ export default function StrategyPreview() {
             </div>
 
             {/* Plan cards */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 16 }}>
               {([
                 {
                   plan: "foundation" as const,
@@ -366,6 +366,20 @@ export default function StrategyPreview() {
                     { text: `${GENERATION_LIMIT.scale} content generations/mo`, soon: false },
                     { text: "X (Twitter) publishing", soon: true },
                     { text: "Advanced analytics", soon: false },
+                  ],
+                  popular: false,
+                },
+                {
+                  plan: "founding_annual" as const,
+                  label: "Founding Annual",
+                  price: "$790",
+                  period: "/yr",
+                  tagline: "Best value · Save 2+ months",
+                  features: [
+                    { text: "Everything in Scale", soon: false },
+                    { text: `${GENERATION_LIMIT.founding_annual} content generations/mo`, soon: false },
+                    { text: "All platforms + X (Twitter)", soon: false },
+                    { text: "Founding member pricing locked", soon: false },
                   ],
                   popular: false,
                 },
