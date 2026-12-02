@@ -81,12 +81,13 @@ export default function StrategyPreview() {
     poll();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // If user arrives here already paid — show full strategy (don't redirect).
+  // Already paid on page load — fetch strategy and jump straight to full view.
   useEffect(() => {
     if (planLoading) return;
-    if (searchParams.get("upgraded") === "1") return; // handled above
+    if (searchParams.get("upgraded") === "1") return; // handled by payment poll
     if (!isPaid) return;
     advance("paid");
+    fetchStrategy().then(() => setPhase("glimpse"));
   }, [isPaid, planLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchStrategy = useCallback(async () => {
