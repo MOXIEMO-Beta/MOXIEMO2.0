@@ -1,6 +1,16 @@
 project_id = "gnvehgdbgcsozaawzgtc"
 
 [functions]
+  # Stripe — webhook has no Supabase JWT (Stripe sends its own signature).
+  # checkout + portal verify the JWT manually inside the function.
+  [functions.stripe-webhook]
+    verify_jwt = false
+  [functions.stripe-checkout]
+    verify_jwt = false
+  [functions.stripe-portal]
+    verify_jwt = false
+  [functions.ensure-brand]
+    verify_jwt = false
   [functions.auth-email-hook]
     verify_jwt = false
   [functions.join-waitlist]
