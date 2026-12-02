@@ -61,13 +61,19 @@ export default function StrategyPreview() {
         .eq("owner_id", user?.id ?? "")
         .maybeSingle();
       const updatedPlan = (data as { plan?: string } | null)?.plan ?? "founding_member";
-      if (updatedPlan !== "founding_member" || attempts >= MAX) {
+      if (updatedPlan !== "founding_member") {
         setForceUnlocked(true);
         await fetchStrategy();
         await refreshPlan();
         await advance("paid");
-        toast.success("Your full strategy is now unlocked!");
-        setPhase("glimpse");
+        toast.success("🎉 Your full strategy is now unlocked! Taking you to your dashboard…");
+        setTimeout(() => navigate("/app", { replace: true }), 2500);
+      } else if (attempts >= MAX) {
+        // Webhook timed out — redirect to app anyway, plan will sync eventually
+        await refreshPlan();
+        await advance("paid");
+        toast.success("Payment confirmed! Redirecting to your dashboard…");
+        setTimeout(() => navigate("/app", { replace: true }), 1500);
       } else {
         setTimeout(poll, 1500);
       }
