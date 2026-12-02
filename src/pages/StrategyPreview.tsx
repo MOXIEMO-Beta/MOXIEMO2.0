@@ -39,8 +39,11 @@ export default function StrategyPreview() {
   const [strategy, setStrategy] = useState<Strategy | null>(null);
   const [strategyReady, setStrategyReady] = useState(false);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Local override — set to true after payment poll confirms plan activated,
+  // so we don't have to wait for the context to re-render.
+  const [forceUnlocked, setForceUnlocked] = useState(false);
 
-  const isPaid = plan !== "founding_member";
+  const isPaid = forceUnlocked || plan !== "founding_member";
 
   // Handle Stripe success redirect: ?upgraded=1
   // Stripe webhook is async — poll until plan upgrades (up to 20s), then show full strategy.
@@ -59,8 +62,9 @@ export default function StrategyPreview() {
         .maybeSingle();
       const updatedPlan = (data as { plan?: string } | null)?.plan ?? "founding_member";
       if (updatedPlan !== "founding_member" || attempts >= MAX) {
-        await refreshPlan();
+        setForceUnlocked(true);
         await fetchStrategy();
+        await refreshPlan();
         await advance("paid");
         toast.success("Your full strategy is now unlocked!");
         setPhase("glimpse");
