@@ -696,96 +696,20 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Wall-clock budget: 380s (EdgeRuntime.waitUntil keeps the isolate alive up to 400s,
-    // so we have ~380s usable after returning 202 to the client immediately).
-    // Budget breakdown:
-    //   compression (if needed): ≤20s
-    //   main synthesis attempt 1: ≤160s
-    //   retry if attempt 1 fails: ≤160s
-    //   DB writes after synthesis: ≥5s reserved
+    // Wall-clock budget: Supabase Edge Functions hard-kill at 150s.
+    // SSE path keeps the connection open while Anthropic generates — total
+    // connection time must stay under 150s. 130s gives a 20s safety margin.
+    // Budget: setup + DB reads ≤15s, single synthesis attempt ≤100s, DB writes ≤15s.
+    // No retry: at 130s budget there is no headroom for a second attempt.
+    // If synthesis fails, we write synthesis_status=failed and the client retries.
     const wallStart = Date.now();
-    const WALL_BUDGET_MS = 380_000;
+    const WALL_BUDGET_MS = 130_000;
     const remainingMs = () => Math.max(5_000, WALL_BUDGET_MS - (Date.now() - wallStart));
 
-    // Optional compression pass: if the transcript is large, summarise it to a
-    // structured JSON first so synthesis runs against a much smaller prompt.
-    // Capped at 20s (down from 35s) so the main synthesis call always has ≥120s of wall time.
+    // No separate compression call — it costs 15-20s we cannot spare inside the 150s budget.
+    // Large transcripts are handled by the truncation safety net below.
     let compressedJson: string | null = null;
     let compressionRan = false;
-    // Lane 3 uses the structured intake as source of truth; the chat only sharpens
-    // it, so skip the extra compression call and just cap the transcript.
-    if (!isLane3 && transcript.length > 15_000) {
-      compressionRan = true;
-      const originalChars = transcript.length;
-      try {
-        const compressController = new AbortController();
-        const compressTimer = setTimeout(() => compressController.abort(), Math.min(20_000, remainingMs() - 120_000));
-        const cRes = await fetch("https://api.anthropic.com/v1/messages", {
-          method: "POST",
-          headers: {
-            "x-api-key": apiKey,
-            "anthropic-version": "2023-06-01",
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model: "claude-sonnet-4-20250514",
-            max_tokens: 4000,
-            messages: [{
-              role: "user",
-              content: `Extract the key strategic information from this Discovery interview into a structured JSON.
-Preserve all specific details, numbers, examples, and the founder's exact language where it matters most.
-Remove conversational filler, coaching dialogue, and repeated context.
-
-Respond with ONLY a JSON object in this shape (omit fields if not present):
-{
-  "transformation": string,
-  "ideal_client": string,
-  "primary_problem": string,
-  "differentiator": string,
-  "desired_feeling": string,
-  "brand_voice_summary": string,
-  "anti_voice": string,
-  "content_pillars": string[],
-  "channels": string,
-  "content_format": string,
-  "goals_90_day": string,
-  "business_goal": string,
-  "time_available": string,
-  "revenue_context": string,
-  "biggest_challenge": string
-}
-
-TRANSCRIPT:
-${transcript}`,
-            }],
-          }),
-          signal: compressController.signal,
-        }).finally(() => clearTimeout(compressTimer));
-        if (cRes.ok) {
-          const cj = await cRes.json();
-          const text = cj?.content?.[0]?.text ?? "";
-          // Pull a JSON object out of the response (model may add prose).
-          const match = text.match(/\{[\s\S]*\}/);
-          if (match) {
-            // Validate it parses and has at least a handful of fields.
-            const parsed = JSON.parse(match[0]);
-            if (parsed && typeof parsed === "object" && Object.keys(parsed).length >= 4) {
-              compressedJson = JSON.stringify(parsed, null, 2);
-              console.log(JSON.stringify({
-                event: "transcript_compression",
-                original_chars: originalChars,
-                compressed_chars: compressedJson.length,
-                compression_ratio: +(compressedJson.length / originalChars).toFixed(3),
-              }));
-            }
-          }
-        } else {
-          console.warn("compression call failed:", cRes.status, await cRes.text().catch(() => ""));
-        }
-      } catch (e) {
-        console.warn("compression threw:", String(e));
-      }
-    }
 
     // Transcript truncation safety net for unusually long Discovery sessions.
     // If the transcript exceeds 25,000 chars, keep the most recent (and most
@@ -1220,9 +1144,8 @@ ${transcript}`,
       onProgress: (bytes: number) => void;
     }): Promise<{ ok: true; toolJson: string } | { ok: false; status: number; detail: string }> {
       const controller = new AbortController();
-      // Leave 10s buffer for DB writes after the call completes.
-      // With waitUntil() we have up to 380s total, so give each attempt up to 180s.
-      const abortMs = Math.min(remainingMs() - 10_000, 180_000);
+      // Leave 15s buffer for DB writes. Total budget is 130s, so cap at 110s.
+      const abortMs = Math.min(remainingMs() - 15_000, 110_000);
       const timer = setTimeout(() => controller.abort(), abortMs);
       const startedAt = Date.now();
       try {
@@ -1330,32 +1253,17 @@ ${transcript}`,
     }
 
     async function synthesizeWithRetry(onProgress: (bytes: number) => void) {
-      let attempt = await callAnthropicOnce({ onProgress });
+      const attempt = await callAnthropicOnce({ onProgress });
       if (!attempt.ok && attempt.status === 408) {
         return { ok: false, status: 408, code: "SYNTHESIS_TIMEOUT", message: "SYNTHESIS_TIMEOUT" } as const;
       }
 
-      let validation = attempt.ok
+      const validation = attempt.ok
         ? validateStrategy(attempt.toolJson)
         : ({ ok: false, reason: `upstream ${attempt.status}: ${attempt.detail.slice(0, 200)}` } as const);
 
       if (!validation.ok) {
-        console.warn("synthesize-strategy: attempt 1 failed —", (validation as any).reason, "— retrying once");
-        onProgress(0);
-        if (attempt.ok === false && (attempt.status === 429 || attempt.status === 402)) {
-          notifyAdminCritical(req, { functionName: "synthesize-strategy", status: attempt.status, detail: attempt.detail });
-        }
-        attempt = await callAnthropicOnce({ onProgress });
-        if (!attempt.ok && attempt.status === 408) {
-          return { ok: false, status: 408, code: "SYNTHESIS_TIMEOUT", message: "SYNTHESIS_TIMEOUT" } as const;
-        }
-        validation = attempt.ok
-          ? validateStrategy(attempt.toolJson)
-          : ({ ok: false, reason: `upstream ${attempt.status}: ${attempt.detail.slice(0, 200)}` } as const);
-      }
-
-      if (!validation.ok) {
-        console.error("synthesize-strategy: both attempts failed —", (validation as any).reason);
+        console.error("synthesize-strategy: attempt failed —", (validation as any).reason);
         if (attempt.ok === false) {
           notifyAdminCritical(req, { functionName: "synthesize-strategy", status: attempt.status || 0, detail: attempt.detail });
         }
@@ -1363,7 +1271,7 @@ ${transcript}`,
           ok: false,
           status: attempt.ok ? 500 : attempt.status || 500,
           code: "SYNTHESIS_FAILED",
-          message: "Strategy output was longer than expected. Please retry — this usually resolves on the second attempt.",
+          message: "Strategy generation failed. Please retry.",
         } as const;
       }
 

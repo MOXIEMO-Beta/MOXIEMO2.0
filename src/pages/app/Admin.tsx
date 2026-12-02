@@ -3,7 +3,7 @@ import { Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Loader2, RotateCcw, History, ChevronDown, ChevronUp } from "lucide-react";
+import { Loader2, RotateCcw, History, ChevronDown, ChevronUp, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { PageLoader } from "@/components/ui/PageLoader";
@@ -176,15 +176,23 @@ export default function Admin() {
   const [editState, setEditState]           = useState<PlaybookEditState | null>(null);
   const [savingRule, setSavingRule]         = useState<string | null>(null);
   const [restoringRule, setRestoringRule]   = useState<string | null>(null);
+  const [deletingRule, setDeletingRule]     = useState<string | null>(null);
   const [ruleHistory, setRuleHistory]       = useState<Record<string, PlaybookRuleVersion[]>>({});
   const [openHistoryId, setOpenHistoryId]   = useState<string | null>(null);
   const [loadingHistoryId, setLoadingHistoryId] = useState<string | null>(null);
+  const [addingRule, setAddingRule]         = useState(false);
+  const [savingNewRule, setSavingNewRule]   = useState(false);
+  const [newRule, setNewRule]               = useState({ rule_key: "", rule_text: "", why_line: "", conflict_priority: 10, is_active: true });
 
   // Gate coaching
-  const [coachingRows, setCoachingRows]         = useState<GateCoachingRow[]>([]);
+  const [coachingRows, setCoachingRows]           = useState<GateCoachingRow[]>([]);
   const [editingCoachingId, setEditingCoachingId] = useState<string | null>(null);
   const [coachingEditState, setCoachingEditState] = useState<CoachingEditState | null>(null);
-  const [savingCoaching, setSavingCoaching]     = useState<string | null>(null);
+  const [savingCoaching, setSavingCoaching]       = useState<string | null>(null);
+  const [deletingCoaching, setDeletingCoaching]   = useState<string | null>(null);
+  const [addingCoaching, setAddingCoaching]       = useState(false);
+  const [savingNewCoaching, setSavingNewCoaching] = useState(false);
+  const [newCoaching, setNewCoaching]             = useState({ goal_key: "", question_number: 1, heading: "", body: "", action_line: "", return_line: "" });
 
   // ── Data loaders ─────────────────────────────────────────────────────────────
 
@@ -361,6 +369,50 @@ export default function Admin() {
     setRestoringRule(null);
   };
 
+  const createPlaybookRule = async () => {
+    if (!newRule.rule_key.trim() || !newRule.rule_text.trim()) {
+      toast.error("Rule key and rule text are required.");
+      return;
+    }
+    setSavingNewRule(true);
+    const { error } = await (supabase.from("playbook_rules") as ReturnType<typeof supabase.from>)
+      .insert({
+        rule_key:          newRule.rule_key.trim().toLowerCase().replace(/\s+/g, "_"),
+        rule_text:         newRule.rule_text.trim(),
+        why_line:          newRule.why_line.trim(),
+        conflict_priority: newRule.conflict_priority,
+        is_active:         newRule.is_active,
+        version:           1,
+      } as Record<string, unknown>);
+    if (error) {
+      toast.error(error.code === "23505" ? "A rule with that key already exists." : "Failed to create rule.");
+    } else {
+      toast.success("Rule created.");
+      setNewRule({ rule_key: "", rule_text: "", why_line: "", conflict_priority: 10, is_active: true });
+      setAddingRule(false);
+      await loadPlaybookRules();
+    }
+    setSavingNewRule(false);
+  };
+
+  const deletePlaybookRule = async (rule: PlaybookRule) => {
+    const confirmed = window.confirm(`Delete rule "${rule.rule_key}"? This cannot be undone. Version history will also be deleted.`);
+    if (!confirmed) return;
+    setDeletingRule(rule.id);
+    const { error } = await (supabase.from("playbook_rules") as ReturnType<typeof supabase.from>)
+      .delete()
+      .eq("id", rule.id);
+    if (error) {
+      toast.error("Failed to delete rule.");
+    } else {
+      setPlaybookRules((prev) => prev.filter((r) => r.id !== rule.id));
+      setRuleHistory((prev) => { const next = { ...prev }; delete next[rule.id]; return next; });
+      if (editingRuleId === rule.id) { setEditingRuleId(null); setEditState(null); }
+      toast.success("Rule deleted.");
+    }
+    setDeletingRule(null);
+  };
+
   // ── Coaching copy actions ─────────────────────────────────────────────────────
 
   const startEditCoaching = (row: GateCoachingRow) => {
@@ -399,6 +451,49 @@ export default function Admin() {
       setCoachingEditState(null);
     }
     setSavingCoaching(null);
+  };
+
+  const createCoaching = async () => {
+    if (!newCoaching.goal_key.trim() || !newCoaching.body.trim()) {
+      toast.error("Goal key and body are required.");
+      return;
+    }
+    setSavingNewCoaching(true);
+    const { error } = await (supabase.from("gate_coaching") as ReturnType<typeof supabase.from>)
+      .insert({
+        goal_key:        newCoaching.goal_key.trim().toLowerCase().replace(/\s+/g, "_"),
+        question_number: newCoaching.question_number,
+        heading:         newCoaching.heading.trim(),
+        body:            newCoaching.body.trim(),
+        action_line:     newCoaching.action_line.trim(),
+        return_line:     newCoaching.return_line.trim(),
+        updated_by:      user?.id,
+      } as Record<string, unknown>);
+    if (error) {
+      toast.error(error.code === "23505" ? "A coaching row with that goal key already exists." : "Failed to create coaching row.");
+    } else {
+      toast.success("Coaching row created.");
+      setNewCoaching({ goal_key: "", question_number: 1, heading: "", body: "", action_line: "", return_line: "" });
+      setAddingCoaching(false);
+      await loadCoaching();
+    }
+    setSavingNewCoaching(false);
+  };
+
+  const deleteCoaching = async (row: GateCoachingRow) => {
+    const confirmed = window.confirm(`Delete coaching row "${row.goal_key} / Q${row.question_number}"? This cannot be undone.`);
+    if (!confirmed) return;
+    setDeletingCoaching(row.id);
+    const { error } = await (supabase.from("gate_coaching") as ReturnType<typeof supabase.from>)
+      .delete()
+      .eq("id", row.id);
+    if (error) {
+      toast.error("Failed to delete coaching row.");
+    } else {
+      setCoachingRows((prev) => prev.filter((r) => r.id !== row.id));
+      toast.success("Coaching row deleted.");
+    }
+    setDeletingCoaching(null);
   };
 
   // ── Derived values ────────────────────────────────────────────────────────────
@@ -619,9 +714,87 @@ export default function Admin() {
         {/* ── PLAYBOOK RULES ── */}
         {tab === "playbook" && (
           <div>
-            <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted, marginBottom: 16 }}>
-              Conflict resolution runs lowest priority number first. Every save archives the previous version automatically. Use History to view or restore any prior version.
-            </p>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted, margin: 0 }}>
+                Lowest conflict priority runs first. Every save auto-archives the previous version.
+              </p>
+              <Button
+                size="sm"
+                onClick={() => { setAddingRule((v) => !v); }}
+                style={{ background: C.coral, color: C.white, border: "none", display: "flex", alignItems: "center", gap: 6 }}
+              >
+                {addingRule ? "Cancel" : "+ Add rule"}
+              </Button>
+            </div>
+
+            {/* ── New rule form ── */}
+            {addingRule && (
+              <div style={{ ...card, marginBottom: 16, background: C.warmPaper }}>
+                <SectionLabel>New playbook rule</SectionLabel>
+                <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 10 }}>
+                  <div>
+                    <span style={label}>Rule key <span style={{ color: C.coral }}>*</span></span>
+                    <input
+                      placeholder="e.g. tone_formal"
+                      value={newRule.rule_key}
+                      onChange={(e) => setNewRule({ ...newRule, rule_key: e.target.value })}
+                      style={inputStyle}
+                    />
+                    <span style={{ fontSize: 11, color: C.muted }}>Lowercase, underscores only. Must be unique.</span>
+                  </div>
+                  <div>
+                    <span style={label}>Rule text <span style={{ color: C.coral }}>*</span></span>
+                    <textarea
+                      placeholder="Describe what MOXIEMO should always / never do..."
+                      value={newRule.rule_text}
+                      onChange={(e) => setNewRule({ ...newRule, rule_text: e.target.value })}
+                      rows={3}
+                      style={textareaStyle}
+                    />
+                  </div>
+                  <div>
+                    <span style={label}>Why line</span>
+                    <input
+                      placeholder="One sentence explaining why this rule exists"
+                      value={newRule.why_line}
+                      onChange={(e) => setNewRule({ ...newRule, why_line: e.target.value })}
+                      style={inputStyle}
+                    />
+                  </div>
+                  <div style={{ display: "flex", gap: 24, alignItems: "center" }}>
+                    <div>
+                      <span style={label}>Conflict priority</span>
+                      <input
+                        type="number"
+                        value={newRule.conflict_priority}
+                        onChange={(e) => setNewRule({ ...newRule, conflict_priority: parseInt(e.target.value, 10) || 0 })}
+                        style={{ ...inputStyle, width: 90 }}
+                      />
+                    </div>
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontFamily: "'DM Sans',sans-serif", fontSize: 13 }}>
+                      <input
+                        type="checkbox"
+                        checked={newRule.is_active}
+                        onChange={(e) => setNewRule({ ...newRule, is_active: e.target.checked })}
+                      />
+                      Active immediately
+                    </label>
+                  </div>
+                  <div style={{ display: "flex", gap: 10 }}>
+                    <Button
+                      size="sm"
+                      disabled={savingNewRule}
+                      onClick={createPlaybookRule}
+                      style={{ background: C.coral, color: C.white, border: "none" }}
+                    >
+                      {savingNewRule ? <><Loader2 size={13} style={{ animation: "spin 1s linear infinite", marginRight: 6 }} />Creating…</> : "Create rule"}
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setAddingRule(false)}>Cancel</Button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               {playbookRules.map((rule) => (
                 <div key={rule.id} style={{ ...card, padding: 0, overflow: "hidden" }}>
@@ -658,6 +831,19 @@ export default function Admin() {
                         }
                         History
                         {openHistoryId === rule.id ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={deletingRule === rule.id}
+                        onClick={() => deletePlaybookRule(rule)}
+                        style={{ color: "#E85A46", borderColor: "#E85A46", display: "flex", alignItems: "center", gap: 4 }}
+                      >
+                        {deletingRule === rule.id
+                          ? <Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} />
+                          : <Trash2 size={12} />
+                        }
+                        Delete
                       </Button>
                     </div>
                   </div>
@@ -767,9 +953,60 @@ export default function Admin() {
         {/* ── GATE COACHING ── */}
         {tab === "content" && (
           <div>
-            <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted, marginBottom: 8 }}>
-              Coaching copy shown to founders who answer "Not yet" on the readiness gate. MOXIE's voice — say what is missing, give one thing to do this week, and say how to come back.
-            </p>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted, margin: 0 }}>
+                Coaching copy shown to founders who answer "Not yet" on the readiness gate.
+              </p>
+              <Button
+                size="sm"
+                onClick={() => setAddingCoaching((v) => !v)}
+                style={{ background: C.coral, color: C.white, border: "none", display: "flex", alignItems: "center", gap: 6 }}
+              >
+                {addingCoaching ? "Cancel" : "+ Add coaching row"}
+              </Button>
+            </div>
+
+            {/* ── New coaching form ── */}
+            {addingCoaching && (
+              <div style={{ ...card, marginBottom: 16, background: C.warmPaper }}>
+                <SectionLabel>New coaching row</SectionLabel>
+                <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 10 }}>
+                  <div style={{ display: "flex", gap: 12 }}>
+                    <div style={{ flex: 1 }}>
+                      <span style={label}>Goal key <span style={{ color: C.coral }}>*</span></span>
+                      <input placeholder="e.g. revenue" value={newCoaching.goal_key} onChange={(e) => setNewCoaching({ ...newCoaching, goal_key: e.target.value })} style={inputStyle} />
+                    </div>
+                    <div>
+                      <span style={label}>Question #</span>
+                      <input type="number" value={newCoaching.question_number} onChange={(e) => setNewCoaching({ ...newCoaching, question_number: parseInt(e.target.value, 10) || 1 })} style={{ ...inputStyle, width: 90 }} />
+                    </div>
+                  </div>
+                  <div>
+                    <span style={label}>Heading</span>
+                    <input placeholder="Bold first line (optional)" value={newCoaching.heading} onChange={(e) => setNewCoaching({ ...newCoaching, heading: e.target.value })} style={inputStyle} />
+                  </div>
+                  <div>
+                    <span style={label}>Body copy <span style={{ color: C.coral }}>*</span></span>
+                    <textarea placeholder="MOXIE's voice — say what is missing and why it matters…" value={newCoaching.body} onChange={(e) => setNewCoaching({ ...newCoaching, body: e.target.value })} rows={4} style={textareaStyle} />
+                  </div>
+                  <div>
+                    <span style={label}>This week: one action</span>
+                    <input placeholder="e.g. Write down five names of people who have this problem." value={newCoaching.action_line} onChange={(e) => setNewCoaching({ ...newCoaching, action_line: e.target.value })} style={inputStyle} />
+                  </div>
+                  <div>
+                    <span style={label}>How to come back</span>
+                    <input placeholder="e.g. When you have your answer, come back and try again." value={newCoaching.return_line} onChange={(e) => setNewCoaching({ ...newCoaching, return_line: e.target.value })} style={inputStyle} />
+                  </div>
+                  <div style={{ display: "flex", gap: 10 }}>
+                    <Button size="sm" disabled={savingNewCoaching} onClick={createCoaching} style={{ background: C.coral, color: C.white, border: "none" }}>
+                      {savingNewCoaching ? <><Loader2 size={13} style={{ animation: "spin 1s linear infinite", marginRight: 6 }} />Creating…</> : "Create row"}
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setAddingCoaching(false)}>Cancel</Button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {!coachingComplete && (
               <div style={{ background: C.amber + "22", border: `1.5px solid ${C.amber}`, borderRadius: 10, padding: "10px 16px", marginBottom: 20, fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.ink }}>
                 <strong>Action needed:</strong> Some coaching copy is still empty. The gate will show a placeholder until these are filled.
@@ -791,10 +1028,7 @@ export default function Admin() {
                           <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: C.navy }}>
                             {goalLabel} · Q{row.question_number}
                           </span>
-                          {isEmpty
-                            ? pill("Empty", C.amber)
-                            : pill("Live", C.green)
-                          }
+                          {isEmpty ? pill("Empty", C.amber) : pill("Live", C.green)}
                           {!isEmpty && (
                             <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 11, color: C.muted }}>
                               updated {relativeTime(row.updated_at)}
@@ -813,14 +1047,21 @@ export default function Admin() {
                           </div>
                         )}
                       </div>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => isEditing ? cancelEditCoaching() : startEditCoaching(row)}
-                        style={{ flexShrink: 0 }}
-                      >
-                        {isEditing ? "Cancel" : isEmpty ? "Add copy" : "Edit"}
-                      </Button>
+                      <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                        <Button size="sm" variant="outline" onClick={() => isEditing ? cancelEditCoaching() : startEditCoaching(row)}>
+                          {isEditing ? "Cancel" : isEmpty ? "Add copy" : "Edit"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={deletingCoaching === row.id}
+                          onClick={() => deleteCoaching(row)}
+                          style={{ color: "#E85A46", borderColor: "#E85A46", display: "flex", alignItems: "center", gap: 4 }}
+                        >
+                          {deletingCoaching === row.id ? <Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} /> : <Trash2 size={12} />}
+                          Delete
+                        </Button>
+                      </div>
                     </div>
 
                     {/* Inline edit form */}

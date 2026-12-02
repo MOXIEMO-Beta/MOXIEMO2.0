@@ -260,19 +260,49 @@ export default function Strategy() {
       const { data: sessionData } = await supabase.auth.getSession();
       const authToken = sessionData?.session?.access_token ?? supabaseKey;
 
-      fetch(`${supabaseUrl}/functions/v1/synthesize-strategy`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${authToken}`,
-          "apikey": supabaseKey,
-        },
-        body: JSON.stringify({ transcript, sessionId: sess.id, responseMode: "json" }),
-        keepalive: true,
-      }).catch(() => {});
-
       setSynthesizing(true);
       toast.success("Rebuilding your strategy — stay on this page.");
+
+      // Stream synthesis — when complete, fetch the saved strategy row.
+      (async () => {
+        try {
+          const res = await fetch(`${supabaseUrl}/functions/v1/synthesize-strategy`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "text/event-stream",
+              "Authorization": `Bearer ${authToken}`,
+              "apikey": supabaseKey,
+            },
+            body: JSON.stringify({ transcript, sessionId: sess.id }),
+          });
+          if (!res.ok || !res.body) throw new Error(`${res.status}`);
+          const reader = res.body.getReader();
+          const dec = new TextDecoder();
+          let buf = "";
+          let done = false;
+          while (!done) {
+            const { done: d, value } = await reader.read();
+            if (d) break;
+            buf += dec.decode(value, { stream: true });
+            const lines = buf.split("\n");
+            buf = lines.pop() ?? "";
+            for (const line of lines) {
+              if (!line.startsWith("data: ")) continue;
+              let evt: any;
+              try { evt = JSON.parse(line.slice(6).trim()); } catch { continue; }
+              if (evt.type === "complete") { done = true; break; }
+              if (evt.type === "error") throw new Error(evt.message || "error");
+            }
+          }
+          reader.cancel().catch(() => {});
+          setSynthesizing(false);
+          await fetchStrategy();
+        } catch {
+          setSynthesizing(false);
+          setSynthesisTimedOut(true);
+        }
+      })();
     } catch (e) {
       toast.error("Could not start retry. Try refreshing.");
     } finally {

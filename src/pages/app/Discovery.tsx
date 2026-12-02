@@ -692,109 +692,84 @@ export default function Discovery() {
   }
 
   async function synthesize(history: Msg[]) {
-    // Background synthesis: persist answers + mark session pending, fire the
-    // edge function fire-and-forget, then send the user to the Strategy page
-    // which will poll and show the build progress / retry UI.
     setSynthesizing(true);
     setSynthFailed(false);
     lastSynthHistoryRef.current = history;
+
     try {
       await persist(history, sessionId!, true);
     } catch (saveErr) {
       console.error("pre-synth persist failed:", saveErr);
     }
-    try {
-      await supabase
-        .from("discovery_sessions")
-        .update({ synthesis_status: "pending", synthesis_last_error: null } as any)
-        .eq("id", sessionId!);
-    } catch (e) {
-      console.warn("could not mark synthesis pending", e);
-    }
+
     try {
       const transcript = history.map((m) => `${m.role === "user" ? "USER" : "MOXIEMO"}: ${m.content}`).join("\n\n");
-      // Extract the optional Q14 (revenue) and Q15 (challenge) answers from the transcript.
       const optional = extractOptionalAnswers(history);
 
       const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-      const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-        ?? import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-      if (!supabaseUrl || !supabaseKey) throw new Error("Missing Supabase environment variables");
-      const { data: sessionData2 } = await supabase.auth.getSession();
-      const authToken = sessionData2?.session?.access_token ?? supabaseKey;
+      const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY ?? import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+      if (!supabaseUrl || !supabaseKey) throw new Error("Missing Supabase env");
+      const { data: sd } = await supabase.auth.getSession();
+      const authToken = sd?.session?.access_token ?? supabaseKey;
 
-      // Enqueue via the job queue (pg_cron picks it up within 10s).
-      // Falls back to direct fire-and-forget if the enqueue RPC fails —
-      // synthesize-strategy handles its own idempotency_key so a double-run
-      // is safe.
-      const { data: sessionData3 } = await supabase.auth.getSession();
-      const userId = sessionData3?.session?.user?.id;
-      const epochHour = Math.floor(Date.now() / 3_600_000);
-      const idempotencyKey = `${userId}:${sessionId ?? "nosession"}:${epochHour}`;
+      const response = await fetch(`${supabaseUrl}/functions/v1/synthesize-strategy`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "text/event-stream",
+          "Authorization": `Bearer ${authToken}`,
+          "apikey": supabaseKey,
+        },
+        body: JSON.stringify({
+          transcript,
+          sessionId: sessionId ?? undefined,
+          lane: laneRef.current ?? "lane1",
+          revenueRange: optional.revenueRange,
+          biggestChallenge: optional.biggestChallenge,
+          brandContext: brandDataRef.current ? {
+            mission_or_values: brandDataRef.current.mission_or_values ?? null,
+            founder_background: brandDataRef.current.founder_background ?? null,
+            pricing_signals: brandDataRef.current.pricing_signals ?? null,
+            social_proof: brandDataRef.current.social_proof ?? null,
+          } : undefined,
+        }),
+      });
 
-      let enqueued = false;
-      if (userId && sessionId) {
-        try {
-          const { error: rpcError } = await supabase.rpc("enqueue_generation_job" as any, {
-            p_idempotency_key: idempotencyKey,
-            p_user_id:         userId,
-            p_session_id:      sessionId,
-            p_snapshot_id:     null,
-            p_brand_id:        null,
-            p_job_type:        "strategy",
-            p_lane:            laneRef.current ?? "lane1",
-            p_stage:           "synthesis",
-            p_checkpoint:      {},
-          });
-          if (!rpcError) {
-            enqueued = true;
-          }
-        } catch {
-          // fall through to direct dispatch
+      if (!response.ok || !response.body) {
+        throw new Error(`synthesize-strategy returned ${response.status}`);
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let completed = false;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const dataStr = line.slice(6).trim();
+          if (!dataStr || dataStr === "[DONE]") continue;
+          let evt: any;
+          try { evt = JSON.parse(dataStr); } catch { continue; }
+          if (evt.type === "complete") { completed = true; break; }
+          if (evt.type === "error") throw new Error(evt.message || "synthesis error");
         }
+        if (completed) break;
       }
+      reader.cancel().catch(() => {});
 
-      // Fallback: direct fire-and-forget (same behaviour as before the queue).
-      // This path runs if: RLS blocks the RPC, migrations not yet deployed, or
-      // the user has no session ID (edge case).
-      if (!enqueued) {
-        fetch(`${supabaseUrl}/functions/v1/synthesize-strategy`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "Authorization": `Bearer ${authToken}`,
-            "apikey": supabaseKey,
-          },
-          body: JSON.stringify({
-            transcript,
-            sessionId: sessionId ?? undefined,
-            responseMode: "json",
-            revenueRange: optional.revenueRange,
-            biggestChallenge: optional.biggestChallenge,
-            lane: laneRef.current ?? "lane1",
-            brandContext: brandDataRef.current
-              ? {
-                  mission_or_values: brandDataRef.current.mission_or_values ?? null,
-                  founder_background: brandDataRef.current.founder_background ?? null,
-                  pricing_signals: brandDataRef.current.pricing_signals ?? null,
-                  social_proof: brandDataRef.current.social_proof ?? null,
-                }
-              : undefined,
-          }),
-          keepalive: true,
-        }).catch(() => { /* silent: strategy page will retry via polling */ });
-      }
+      if (!completed) throw new Error("Stream ended without completion");
 
-      // Refresh nav progress so Strategy appears in sidebar immediately.
       refreshProgress();
-      // Briefly show the interstitial then route to Strategy where polling continues.
       setStrategyReady(true);
     } catch (e: any) {
-      console.error("synthesize dispatch error:", e);
-      refreshProgress();
-      setStrategyReady(true);
-    } finally {
+      console.error("synthesize error:", e);
+      setSynthFailed(true);
       setSynthesizing(false);
     }
   }
@@ -826,6 +801,20 @@ export default function Discovery() {
         done={strategyReady}
         onFadedOut={() => navigate("/app/strategy")}
       />
+      {synthFailed && !synthesizing && !strategyReady && (
+        <div className="fixed inset-0 z-[101] flex flex-col items-center justify-center gap-4" style={{ background: "radial-gradient(ellipse at center, #181B22 0%, #0B0C10 100%)" }}>
+          <p style={{ color: "#fff", fontSize: 20, fontWeight: 700 }}>Strategy build failed</p>
+          <p style={{ color: "rgba(255,255,255,0.6)", fontSize: 14, maxWidth: 360, textAlign: "center" }}>
+            MOXIEMO hit a timeout. This happens on long conversations. One tap retries.
+          </p>
+          <button
+            onClick={() => { setSynthFailed(false); synthesize(lastSynthHistoryRef.current ?? messages); }}
+            style={{ background: "#FF6B5C", color: "#fff", border: "none", borderRadius: 8, padding: "12px 24px", fontSize: 15, fontWeight: 600, cursor: "pointer" }}
+          >
+            Retry now
+          </button>
+        </div>
+      )}
       {showHangTight && !synthesizing && !strategyReady && (
         <div
           className="fixed inset-0 z-[90] flex items-center justify-center px-6"
