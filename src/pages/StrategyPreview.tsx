@@ -294,8 +294,8 @@ export default function StrategyPreview() {
           }
         `}</style>
         {/* Header */}
-        <div style={{ background: C.white, borderBottom: `1px solid ${C.border}`, padding: "16px 24px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontWeight: 800, fontSize: 18, color: C.coral, letterSpacing: "0.5px" }}>MOXIEMO</span>
+        <div style={{ background: C.white, borderBottom: `1px solid ${C.border}`, padding: "12px 24px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <img src="/moxiemo-logo-header.png" alt="MOXIEMO" style={{ height: 32, width: "auto", objectFit: "contain" }} />
           <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted }}>
             {isPaid ? "Your full strategy" : "Your strategy is ready"}
           </span>
