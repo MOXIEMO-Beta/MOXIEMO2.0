@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import LibraryAssetsDrawer from "./LibraryAssetsDrawer";
 import { DropZone } from "@/hooks/useFileDrop";
+import { useBrand } from "@/hooks/useBrand";
 
 type ContentItem = {
   id: string;
@@ -71,6 +72,7 @@ function pillarMatches(item: ContentItem, pillar: string): boolean {
 }
 
 export default function ImportFromContentDrawer({ open, onOpenChange, userId, pillars, onScheduled }: Props) {
+  const { brandId } = useBrand();
   const [items, setItems] = useState<ContentItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [platform, setPlatform] = useState<PlatformFilter>("all");
@@ -175,7 +177,7 @@ export default function ImportFromContentDrawer({ open, onOpenChange, userId, pi
     const media = attachedImage ? [attachedImage] : [];
     const { error } = await supabase.from("social_posts").insert({
       user_id: userId,
-      brand_id: userId,
+      brand_id: brandId,
       platforms: [targetPlatform],
       content_by_platform: { [targetPlatform]: finalBody },
       pillar: matchedPillar,

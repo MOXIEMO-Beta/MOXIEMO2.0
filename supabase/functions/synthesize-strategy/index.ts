@@ -361,6 +361,83 @@ Deno.serve(async (req) => {
 
     if (!transcript) throw new Error("No discovery transcript available");
 
+    // ── BRAND RESOLUTION ──────────────────────────────────────────────────────
+    // brand_id FK is NOT NULL on strategies and social_posts.
+    // If the session carried no brand_id (pre-brands-table users), look up the
+    // user's primary brand. If none exists, create an account+brand row now so
+    // the FK constraint is satisfiable. This is self-healing for all legacy users.
+    if (!resolvedBrandId && resolvedUserId && supabaseUrl && serviceKey) {
+      try {
+        // 1. Look up existing primary brand for this user.
+        const brandRes = await fetch(
+          `${supabaseUrl}/rest/v1/brands?owner_id=eq.${resolvedUserId}&is_primary=eq.true&select=id&limit=1`,
+          { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } }
+        );
+        if (brandRes.ok) {
+          const brandRows = await brandRes.json().catch(() => []);
+          const brand = Array.isArray(brandRows) ? brandRows[0] : null;
+          if (brand?.id) {
+            resolvedBrandId = brand.id;
+            console.log(`[synthesize-strategy] resolved brand_id=${brand.id} for user=${resolvedUserId}`);
+          }
+        }
+
+        // 2. No brand found — create account + brand now (self-heal for legacy users).
+        if (!resolvedBrandId) {
+          // Create account first (may already exist — use ON CONFLICT DO NOTHING).
+          let accountId: string | null = null;
+          const accLookup = await fetch(
+            `${supabaseUrl}/rest/v1/accounts?owner_id=eq.${resolvedUserId}&select=id&limit=1`,
+            { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } }
+          );
+          if (accLookup.ok) {
+            const accRows = await accLookup.json().catch(() => []);
+            const acc = Array.isArray(accRows) ? accRows[0] : null;
+            if (acc?.id) accountId = acc.id;
+          }
+          if (!accountId) {
+            const accInsert = await fetch(`${supabaseUrl}/rest/v1/accounts`, {
+              method: "POST",
+              headers: {
+                apikey: serviceKey,
+                Authorization: `Bearer ${serviceKey}`,
+                "Content-Type": "application/json",
+                Prefer: "resolution=ignore-duplicates,return=representation",
+              },
+              body: JSON.stringify({ owner_id: resolvedUserId, plan: "founding_member", subscription_status: "inactive" }),
+            });
+            if (accInsert.ok) {
+              const accRows = await accInsert.json().catch(() => []);
+              const acc = Array.isArray(accRows) ? accRows[0] : null;
+              if (acc?.id) accountId = acc.id;
+            }
+          }
+          if (accountId) {
+            const brandInsert = await fetch(`${supabaseUrl}/rest/v1/brands`, {
+              method: "POST",
+              headers: {
+                apikey: serviceKey,
+                Authorization: `Bearer ${serviceKey}`,
+                "Content-Type": "application/json",
+                Prefer: "resolution=ignore-duplicates,return=representation",
+              },
+              body: JSON.stringify({ account_id: accountId, owner_id: resolvedUserId, name: "", is_primary: true }),
+            });
+            if (brandInsert.ok) {
+              const brandRows = await brandInsert.json().catch(() => []);
+              const brand = Array.isArray(brandRows) ? brandRows[0] : null;
+              if (brand?.id) {
+                resolvedBrandId = brand.id;
+                console.log(`[synthesize-strategy] auto-created brand_id=${brand.id} for user=${resolvedUserId}`);
+              }
+            }
+          }
+        }
+      } catch (e) {
+        console.warn("[synthesize-strategy] brand resolution failed (non-blocking):", e);
+      }
+    }
+
     // ── IDEMPOTENCY CHECK ──────────────────────────────────────────────────────
     // Key = "{user_id}:{session_id}:{epoch_hour}" — same user+session in the same
     // clock-hour will find the existing job and return its result instead of
@@ -382,7 +459,7 @@ Deno.serve(async (req) => {
           body: JSON.stringify({
             idempotency_key: idempotencyKey,
             user_id: resolvedUserId,
-            brand_id: resolvedBrandId ?? resolvedUserId,
+            brand_id: resolvedBrandId ?? null,
             job_type: "strategy",
             lane: effectiveLane ?? "lane1",
             session_id: resolvedSessionId ?? null,
@@ -443,7 +520,7 @@ Deno.serve(async (req) => {
           body: JSON.stringify({
             session_id: resolvedSessionId,
             user_id: resolvedUserId,
-            brand_id: resolvedBrandId ?? resolvedUserId,
+            brand_id: resolvedBrandId ?? null,
             lane: effectiveLane ?? "lane1",
             messages: snapshotMessages,
             transcript_hash: hashHex,
@@ -467,9 +544,12 @@ Deno.serve(async (req) => {
       if (!supabaseUrl || !serviceKey || !resolvedUserId) {
         throw new Error(`saveStrategyForUser: missing env — supabaseUrl=${!!supabaseUrl} serviceKey=${!!serviceKey} userId=${resolvedUserId}`);
       }
-      // brand_id NOT NULL constraint: fall back to user_id when brand_id is unset
-      // (single-brand-per-user setup — user_id == brand identity at this stage).
-      const effectiveBrandId = resolvedBrandId ?? resolvedUserId;
+      // brand_id is resolved above via brands table lookup / auto-create.
+      // If resolution failed for any reason, error loudly — strategies.brand_id is NOT NULL.
+      if (!resolvedBrandId) {
+        throw new Error(`saveStrategyForUser: brand_id could not be resolved for user=${resolvedUserId}`);
+      }
+      const effectiveBrandId = resolvedBrandId;
       const rawFoundation = {
         ...strategy,
         revenueRange: opts.revenueRange,

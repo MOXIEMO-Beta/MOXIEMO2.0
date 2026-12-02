@@ -6,7 +6,7 @@ import { useBrand } from "@/hooks/useBrand";
 import { usePlan } from "@/hooks/usePlan";
 import { useFunnelProgress } from "@/hooks/useFunnelProgress";
 import { toast } from "sonner";
-import { Lock, Loader2, ArrowRight } from "lucide-react"; // Loader2 used in upgrade button
+import { Lock, Loader2, ArrowRight, Check } from "lucide-react";
 import { StrategyEngineInterstitial } from "@/components/StrategyEngineInterstitial";
 
 const C = {
@@ -36,7 +36,6 @@ export default function StrategyPreview() {
 
   const [phase, setPhase] = useState<Phase>("generating");
   const [strategy, setStrategy] = useState<Strategy | null>(null);
-  const [upgrading, setUpgrading] = useState(false);
   const [strategyReady, setStrategyReady] = useState(false);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -198,16 +197,18 @@ export default function StrategyPreview() {
     };
   }, [user, brandId, fetchStrategy, fireSynthesis]);
 
-  const handleUpgrade = async () => {
-    setUpgrading(true);
+  const [upgradingPlan, setUpgradingPlan] = useState<string | null>(null);
+
+  const handleUpgrade = async (plan: string) => {
+    setUpgradingPlan(plan);
     try {
       const { data, error } = await supabase.functions.invoke("stripe-checkout", {
-        body: { plan: "foundation" },
+        body: { plan },
       });
       if (error || data?.error) { toast.error(data?.error ?? "Could not start checkout"); return; }
       if (data?.url) window.location.href = data.url;
     } finally {
-      setUpgrading(false);
+      setUpgradingPlan(null);
     }
   };
 
@@ -307,40 +308,142 @@ export default function StrategyPreview() {
             </div>
           ))}
 
-          {/* Paywall CTA */}
-          <div style={{
-            background: C.navy, borderRadius: 20, padding: "36px 32px", marginTop: 32, textAlign: "center" as const,
-          }}>
-            <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" as const, color: C.coral, marginBottom: 10 }}>
-              Foundation Plan
-            </div>
-            <h2 style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 26, fontWeight: 800, color: "#fff", margin: "0 0 12px", lineHeight: 1.2 }}>
-              Unlock your full strategy
-            </h2>
-            <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: "rgba(255,255,255,0.7)", margin: "0 0 24px", lineHeight: 1.6 }}>
-              Get your complete brand strategy — voice, content pillars, channel plan, and a 90-day action plan. Plus unlimited content generation and publishing tools.
-            </p>
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
-              <button
-                onClick={handleUpgrade}
-                disabled={upgrading}
-                style={{
-                  background: C.coral, color: "#fff", border: "none", borderRadius: 12,
-                  padding: "16px 40px", fontFamily: "'DM Sans Variable',sans-serif",
-                  fontWeight: 700, fontSize: 16, cursor: "pointer",
-                  display: "flex", alignItems: "center", gap: 10,
-                  opacity: upgrading ? 0.75 : 1,
-                }}
-              >
-                {upgrading
-                  ? <><Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /> Starting checkout…</>
-                  : <><ArrowRight size={16} /> Get Foundation — $79/mo</>
-                }
-              </button>
-              <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: "rgba(255,255,255,0.45)" }}>
-                Cancel anytime · 7-day refund guarantee
+          {/* Paywall — Plan Picker */}
+          <div style={{ marginTop: 40 }}>
+            <div style={{ textAlign: "center" as const, marginBottom: 28 }}>
+              <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" as const, color: C.coral }}>
+                Choose your plan
               </span>
+              <h2 style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 28, fontWeight: 800, color: C.ink, margin: "8px 0 8px", lineHeight: 1.15 }}>
+                Unlock your full strategy
+              </h2>
+              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.muted, margin: 0, lineHeight: 1.6 }}>
+                Pick the plan that fits where you are. Cancel anytime.
+              </p>
             </div>
+
+            {/* Plan cards */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16 }}>
+              {([
+                {
+                  plan: "foundation",
+                  label: "Foundation",
+                  price: "$79",
+                  period: "/mo",
+                  tagline: "Build your brand",
+                  features: ["Full strategy unlocked", "100 content generations/mo", "LinkedIn, Facebook & Instagram", "Email publishing"],
+                  popular: false,
+                },
+                {
+                  plan: "growth",
+                  label: "Growth",
+                  price: "$129",
+                  period: "/mo",
+                  tagline: "Scale your content",
+                  features: ["Everything in Foundation", "Unlimited generations", "+ Pinterest & Threads", "Priority support"],
+                  popular: true,
+                },
+                {
+                  plan: "scale",
+                  label: "Scale",
+                  price: "$249",
+                  period: "/mo",
+                  tagline: "Dominate every channel",
+                  features: ["Everything in Growth", "+ X (Twitter)", "Advanced analytics", "Dedicated onboarding"],
+                  popular: false,
+                },
+              ] as const).map((p) => {
+                const isLoading = upgradingPlan === p.plan;
+                const isAnyLoading = upgradingPlan !== null;
+                return (
+                  <div
+                    key={p.plan}
+                    style={{
+                      background: p.popular ? C.navy : C.white,
+                      border: p.popular ? `2px solid ${C.coral}` : `1.5px solid ${C.border}`,
+                      borderRadius: 20,
+                      padding: "28px 24px",
+                      display: "flex",
+                      flexDirection: "column" as const,
+                      position: "relative" as const,
+                    }}
+                  >
+                    {p.popular && (
+                      <div style={{
+                        position: "absolute" as const, top: -12, left: "50%", transform: "translateX(-50%)",
+                        background: C.coral, color: "#fff", borderRadius: 20,
+                        padding: "4px 14px", fontSize: 11, fontWeight: 700,
+                        fontFamily: "'DM Sans Variable',sans-serif", letterSpacing: "0.06em",
+                        textTransform: "uppercase" as const, whiteSpace: "nowrap" as const,
+                      }}>
+                        Most Popular
+                      </div>
+                    )}
+                    <div style={{ marginBottom: 4 }}>
+                      <span style={{
+                        fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700,
+                        letterSpacing: "0.08em", textTransform: "uppercase" as const,
+                        color: p.popular ? C.coral : C.muted,
+                      }}>
+                        {p.label}
+                      </span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "baseline", gap: 2, marginBottom: 4 }}>
+                      <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 36, fontWeight: 800, color: p.popular ? "#fff" : C.ink, lineHeight: 1 }}>
+                        {p.price}
+                      </span>
+                      <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: p.popular ? "rgba(255,255,255,0.6)" : C.muted }}>
+                        {p.period}
+                      </span>
+                    </div>
+                    <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: p.popular ? "rgba(255,255,255,0.6)" : C.muted, margin: "0 0 20px", lineHeight: 1.4 }}>
+                      {p.tagline}
+                    </p>
+                    <ul style={{ listStyle: "none", padding: 0, margin: "0 0 24px", display: "flex", flexDirection: "column" as const, gap: 10, flexGrow: 1 }}>
+                      {p.features.map((f) => (
+                        <li key={f} style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+                          <Check size={14} style={{ color: C.coral, flexShrink: 0, marginTop: 2 }} />
+                          <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: p.popular ? "rgba(255,255,255,0.85)" : C.ink, lineHeight: 1.4 }}>
+                            {f}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    <button
+                      onClick={() => handleUpgrade(p.plan)}
+                      disabled={isAnyLoading}
+                      style={{
+                        background: p.popular ? C.coral : C.navy,
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: 10,
+                        padding: "13px 0",
+                        width: "100%",
+                        fontFamily: "'DM Sans Variable',sans-serif",
+                        fontWeight: 700,
+                        fontSize: 14,
+                        cursor: isAnyLoading ? "not-allowed" : "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 8,
+                        opacity: isAnyLoading ? 0.7 : 1,
+                        transition: "opacity 150ms",
+                      }}
+                    >
+                      {isLoading
+                        ? <><Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> Starting…</>
+                        : <><ArrowRight size={14} /> Get {p.label}</>
+                      }
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted, textAlign: "center" as const, marginTop: 20 }}>
+              Cancel anytime · 7-day refund guarantee · Billed monthly
+            </p>
           </div>
         </div>
       </div>

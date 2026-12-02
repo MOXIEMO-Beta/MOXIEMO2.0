@@ -9,6 +9,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useFileDrop } from "@/hooks/useFileDrop";
 import MediaPickerModal from "@/components/media/MediaPickerModal";
+import { useBrand } from "@/hooks/useBrand";
 
 function DropUploadLabel({ onFile, accept, disabled, className, style, children }: {
   onFile: (f: File) => void;
@@ -140,6 +141,7 @@ function toLocalInputValue(iso: string | null): string {
 }
 
 export default function QueueTab({ userId, onChangeTab }: { userId: string | null; onChangeTab?: (t: string) => void }) {
+  const { brandId } = useBrand();
   const navigate = useNavigate();
   const location = useLocation();
   const [posts, setPosts] = useState<SocialPost[]>([]);
@@ -245,7 +247,7 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
       : "linkedin");
     const { data, error } = await supabase.from("social_posts").insert({
       user_id: userId,
-      brand_id: userId,
+      brand_id: brandId,
       platforms: [platform],
       content_by_platform: { [platform]: suggestion.angle } as any,
       status: "draft",
@@ -294,7 +296,7 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
     const platform = suggestionPlatform(suggestion);
     const { data, error } = await supabase.from("social_posts").insert({
       user_id: userId,
-      brand_id: userId,
+      brand_id: brandId,
       platforms: [platform],
       content_by_platform: { [platform]: guidedResult.post } as any,
       status: "draft",
@@ -1513,7 +1515,7 @@ function ComposeBlock({
     try {
       const { data, error } = await supabase.from("social_posts").insert({
         user_id: userId,
-        brand_id: userId,
+        brand_id: brandId,
         platforms: [platform],
         content_by_platform: { [platform]: text.trim() } as any,
         status: "draft",

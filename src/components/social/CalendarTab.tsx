@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import ImportFromContentDrawer from "./ImportFromContentDrawer";
+import { useBrand } from "@/hooks/useBrand";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 type Platform = "linkedin" | "facebook" | "instagram";
@@ -175,6 +176,7 @@ function bestTimeFor(date: Date): string | null {
 
 /* ============================================================ */
 export default function CalendarTab({ userId, onEditPost, onCreateAtDate, onImportFromContent, onCreateForPillar }: Props) {
+  const { brandId } = useBrand();
   const { plan } = usePlan();
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [loading, setLoading] = useState(true);
@@ -505,7 +507,7 @@ export default function CalendarTab({ userId, onEditPost, onCreateAtDate, onImpo
         when.setHours(9, 0, 0, 0);
         const { error } = await supabase.from("social_posts").insert({
           user_id: userId,
-          brand_id: userId,
+          brand_id: brandId,
           platforms: [platform],
           content_by_platform: { [platform]: body } as any,
           status: "scheduled",
