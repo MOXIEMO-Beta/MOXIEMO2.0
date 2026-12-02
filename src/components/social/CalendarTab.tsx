@@ -505,6 +505,7 @@ export default function CalendarTab({ userId, onEditPost, onCreateAtDate, onImpo
         when.setHours(9, 0, 0, 0);
         const { error } = await supabase.from("social_posts").insert({
           user_id: userId,
+          brand_id: userId,
           platforms: [platform],
           content_by_platform: { [platform]: body } as any,
           status: "scheduled",

@@ -245,6 +245,7 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
       : "linkedin");
     const { data, error } = await supabase.from("social_posts").insert({
       user_id: userId,
+      brand_id: userId,
       platforms: [platform],
       content_by_platform: { [platform]: suggestion.angle } as any,
       status: "draft",
@@ -293,6 +294,7 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
     const platform = suggestionPlatform(suggestion);
     const { data, error } = await supabase.from("social_posts").insert({
       user_id: userId,
+      brand_id: userId,
       platforms: [platform],
       content_by_platform: { [platform]: guidedResult.post } as any,
       status: "draft",
@@ -1511,6 +1513,7 @@ function ComposeBlock({
     try {
       const { data, error } = await supabase.from("social_posts").insert({
         user_id: userId,
+        brand_id: userId,
         platforms: [platform],
         content_by_platform: { [platform]: text.trim() } as any,
         status: "draft",

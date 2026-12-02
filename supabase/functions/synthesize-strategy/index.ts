@@ -382,7 +382,7 @@ Deno.serve(async (req) => {
           body: JSON.stringify({
             idempotency_key: idempotencyKey,
             user_id: resolvedUserId,
-            brand_id: resolvedBrandId ?? null,
+            brand_id: resolvedBrandId ?? resolvedUserId,
             job_type: "strategy",
             lane: effectiveLane ?? "lane1",
             session_id: resolvedSessionId ?? null,
@@ -443,7 +443,7 @@ Deno.serve(async (req) => {
           body: JSON.stringify({
             session_id: resolvedSessionId,
             user_id: resolvedUserId,
-            brand_id: resolvedBrandId ?? null,
+            brand_id: resolvedBrandId ?? resolvedUserId,
             lane: effectiveLane ?? "lane1",
             messages: snapshotMessages,
             transcript_hash: hashHex,
@@ -464,93 +464,97 @@ Deno.serve(async (req) => {
     }
 
     async function saveStrategyForUser(strategy: any, opts: { revenueRange?: string; biggestChallenge?: string }) {
-      if (!supabaseUrl || !serviceKey || !resolvedUserId) return;
+      if (!supabaseUrl || !serviceKey || !resolvedUserId) {
+        throw new Error(`saveStrategyForUser: missing env — supabaseUrl=${!!supabaseUrl} serviceKey=${!!serviceKey} userId=${resolvedUserId}`);
+      }
+      // brand_id NOT NULL constraint: fall back to user_id when brand_id is unset
+      // (single-brand-per-user setup — user_id == brand identity at this stage).
+      const effectiveBrandId = resolvedBrandId ?? resolvedUserId;
       const rawFoundation = {
         ...strategy,
         revenueRange: opts.revenueRange,
         biggestChallenge: opts.biggestChallenge,
       };
-      try {
-        // 1. Upsert the strategies row (existing path, unchanged)
-        const res = await fetch(`${supabaseUrl}/rest/v1/strategies?on_conflict=user_id`, {
-          method: "POST",
-          headers: {
-            apikey: serviceKey,
-            Authorization: `Bearer ${serviceKey}`,
-            "Content-Type": "application/json",
-            Prefer: "resolution=merge-duplicates,return=representation",
-          },
-          body: JSON.stringify({
-            user_id: resolvedUserId,
-            brand_id: resolvedBrandId ?? null,
-            ...strategy,
-            // Promote brandArchetype to the dedicated strategies.archetype column so Dashboard can read it
-            archetype: strategy.enhanced_foundation?.brandArchetype ?? strategy.archetype ?? null,
-            raw_foundation: rawFoundation,
-          }),
-        });
-        if (!res.ok) {
-          console.warn("strategy upsert failed:", res.status, await res.text().catch(() => ""));
-          return;
-        }
 
-        // 2. Write strategy_sections for the paid content gate.
-        // Free sections: positioning. Paid sections: voice, pillars, channel, plan.
-        // This mirrors the LOCKED_SECTIONS constant in Strategy.tsx.
-        const rows = await res.json().catch(() => []);
-        const strategyRow = Array.isArray(rows) ? rows[0] : rows;
-        if (!strategyRow?.id) return;
-
-        const ef = strategy.enhanced_foundation ?? {};
-        const sectionDefs = [
-          { section_key: "positioning", sort_order: 1, is_paid: false, content: {
-            statement: strategy.positioning_statement,
-            breakdown: ef.positioningBreakdown,
-            variations: ef.positioningVariations,
-          }},
-          { section_key: "voice", sort_order: 2, is_paid: true, content: {
-            attributes: strategy.voice_attributes,
-            guidelines: ef.voiceGuidelines,
-            archetype: ef.brandArchetype,
-            coreValues: ef.coreValues,
-          }},
-          { section_key: "pillars", sort_order: 3, is_paid: true, content: {
-            pillars: strategy.content_pillars,
-            messaging: ef.messagingFormats,
-          }},
-          { section_key: "channel", sort_order: 4, is_paid: true, content: {
-            primary: strategy.primary_channel,
-            frequency: strategy.posting_frequency,
-            distribution: ef.distribution,
-            competitive: ef.competitivePositioning,
-          }},
-          { section_key: "plan", sort_order: 5, is_paid: true, content: {
-            successDefinition: strategy.success_definition,
-            businessGoal: strategy.business_goal,
-            actionPlan: ef.action_plan,
-          }},
-        ];
-
-        const sectionRows = sectionDefs.map((s) => ({
-          ...s,
-          strategy_id: strategyRow.id,
+      // 1. Upsert the strategies row
+      const res = await fetch(`${supabaseUrl}/rest/v1/strategies?on_conflict=user_id`, {
+        method: "POST",
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          "Content-Type": "application/json",
+          Prefer: "resolution=merge-duplicates,return=representation",
+        },
+        body: JSON.stringify({
           user_id: resolvedUserId,
-          brand_id: resolvedBrandId ?? null,
-        }));
+          brand_id: effectiveBrandId,
+          ...strategy,
+          archetype: strategy.enhanced_foundation?.brandArchetype ?? strategy.archetype ?? null,
+          raw_foundation: rawFoundation,
+        }),
+      });
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => "");
+        throw new Error(`strategy upsert failed: ${res.status} ${errBody}`);
+      }
 
-        const sectRes = await fetch(`${supabaseUrl}/rest/v1/strategy_sections?on_conflict=strategy_id,section_key`, {
-          method: "POST",
-          headers: {
-            apikey: serviceKey,
-            Authorization: `Bearer ${serviceKey}`,
-            "Content-Type": "application/json",
-            Prefer: "resolution=merge-duplicates,return=minimal",
-          },
-          body: JSON.stringify(sectionRows),
-        });
-        if (!sectRes.ok) console.warn("strategy_sections upsert failed:", sectRes.status, await sectRes.text().catch(() => ""));
-      } catch (e) {
-        console.warn("strategy upsert threw:", e);
+      // 2. Write strategy_sections for the paid content gate.
+      const rows = await res.json().catch(() => []);
+      const strategyRow = Array.isArray(rows) ? rows[0] : rows;
+      if (!strategyRow?.id) {
+        throw new Error("strategy upsert returned no row id");
+      }
+
+      const ef = strategy.enhanced_foundation ?? {};
+      const sectionDefs = [
+        { section_key: "positioning", sort_order: 1, is_paid: false, content: {
+          statement: strategy.positioning_statement,
+          breakdown: ef.positioningBreakdown,
+          variations: ef.positioningVariations,
+        }},
+        { section_key: "voice", sort_order: 2, is_paid: true, content: {
+          attributes: strategy.voice_attributes,
+          guidelines: ef.voiceGuidelines,
+          archetype: ef.brandArchetype,
+          coreValues: ef.coreValues,
+        }},
+        { section_key: "pillars", sort_order: 3, is_paid: true, content: {
+          pillars: strategy.content_pillars,
+          messaging: ef.messagingFormats,
+        }},
+        { section_key: "channel", sort_order: 4, is_paid: true, content: {
+          primary: strategy.primary_channel,
+          frequency: strategy.posting_frequency,
+          distribution: ef.distribution,
+          competitive: ef.competitivePositioning,
+        }},
+        { section_key: "plan", sort_order: 5, is_paid: true, content: {
+          successDefinition: strategy.success_definition,
+          businessGoal: strategy.business_goal,
+          actionPlan: ef.action_plan,
+        }},
+      ];
+
+      const sectionRows = sectionDefs.map((s) => ({
+        ...s,
+        strategy_id: strategyRow.id,
+        user_id: resolvedUserId,
+        brand_id: effectiveBrandId,
+      }));
+
+      const sectRes = await fetch(`${supabaseUrl}/rest/v1/strategy_sections?on_conflict=strategy_id,section_key`, {
+        method: "POST",
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          "Content-Type": "application/json",
+          Prefer: "resolution=merge-duplicates,return=minimal",
+        },
+        body: JSON.stringify(sectionRows),
+      });
+      if (!sectRes.ok) {
+        const errBody = await sectRes.text().catch(() => "");
+        console.warn("strategy_sections upsert failed (non-fatal):", sectRes.status, errBody);
       }
 
       // Update the generation_jobs row to completed

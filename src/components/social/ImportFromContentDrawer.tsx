@@ -175,6 +175,7 @@ export default function ImportFromContentDrawer({ open, onOpenChange, userId, pi
     const media = attachedImage ? [attachedImage] : [];
     const { error } = await supabase.from("social_posts").insert({
       user_id: userId,
+      brand_id: userId,
       platforms: [targetPlatform],
       content_by_platform: { [targetPlatform]: finalBody },
       pillar: matchedPillar,
