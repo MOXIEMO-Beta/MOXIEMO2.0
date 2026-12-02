@@ -60,9 +60,9 @@ Deno.serve(async (req) => {
       current_period_end?: string | null;
     },
   ) {
-    // Build account patch before firing both updates in parallel.
     const accountPatch: Record<string, unknown> = {
       subscription_status: patch.subscription_status,
+      stripe_customer_id: customerId,
     };
     if (patch.stripe_subscription_id !== undefined) {
       accountPatch.stripe_subscription_id = patch.stripe_subscription_id;
@@ -72,16 +72,23 @@ Deno.serve(async (req) => {
       accountPatch.current_period_end = patch.current_period_end;
     }
 
-    // profiles and accounts are independent writes — run in parallel.
+    // Look up user_id from profiles via stripe_customer_id — needed to find accounts row.
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("stripe_customer_id", customerId)
+      .maybeSingle();
+
     await Promise.all([
+      // Update profiles by stripe_customer_id
       supabase
         .from("profiles")
         .update(patch as Record<string, unknown>)
         .eq("stripe_customer_id", customerId),
-      supabase
-        .from("accounts")
-        .update(accountPatch)
-        .eq("stripe_customer_id", customerId),
+      // Update accounts by owner_id (more reliable than stripe_customer_id on accounts)
+      profile?.id
+        ? supabase.from("accounts").update(accountPatch).eq("owner_id", profile.id)
+        : supabase.from("accounts").update(accountPatch).eq("stripe_customer_id", customerId),
     ]);
   }
 
