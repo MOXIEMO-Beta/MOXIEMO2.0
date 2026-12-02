@@ -7,9 +7,7 @@ export type FunnelStep = "onboarding" | "discovery" | "strategy" | "paid";
 export type FunnelProgress = {
   step: FunnelStep;
   loading: boolean;
-  // Call this whenever a step transition happens — writes to DB immediately.
   advance: (to: FunnelStep) => Promise<void>;
-  // The route to redirect the user to based on current step.
   redirectPath: string;
 };
 
@@ -22,80 +20,88 @@ function stepToPath(step: FunnelStep): string {
   }
 }
 
-// Derives funnel step from live DB state — used for backfill on users who
-// existed before funnel_step column was added, and as a fallback.
+function funnelCacheKey(userId: string) { return `moxie_funnel_${userId}`; }
+
+function readFunnelCache(userId: string): FunnelStep | null {
+  try {
+    const raw = localStorage.getItem(funnelCacheKey(userId));
+    return (raw as FunnelStep) ?? null;
+  } catch { return null; }
+}
+
+function writeFunnelCache(userId: string, step: FunnelStep) {
+  try { localStorage.setItem(funnelCacheKey(userId), step); } catch { /* ignore */ }
+}
+
+// Single parallel query — no sequential round-trips.
 async function deriveFunnelStep(userId: string): Promise<FunnelStep> {
   const [profileRes, discoveryRes, strategyRes, accountRes] = await Promise.all([
-    supabase.from("profiles").select("onboarding_completed, funnel_step").eq("id", userId).maybeSingle(),
-    supabase.from("discovery_sessions").select("status").eq("user_id", userId).eq("status", "completed").limit(1).maybeSingle(),
+    supabase.from("profiles").select("onboarding_completed").eq("id", userId).maybeSingle(),
+    supabase.from("discovery_sessions").select("id").eq("user_id", userId).eq("status", "completed").limit(1).maybeSingle(),
     supabase.from("strategies").select("id").eq("user_id", userId).maybeSingle(),
     supabase.from("accounts").select("plan, subscription_status").eq("owner_id", userId).maybeSingle(),
   ]);
 
-  const profile = profileRes.data as { onboarding_completed?: boolean; funnel_step?: string } | null;
+  const profile = profileRes.data as { onboarding_completed?: boolean } | null;
   const acct = accountRes.data as { plan?: string; subscription_status?: string } | null;
-  // Only treat as paid if subscription is genuinely active — not canceled/past_due.
   const isActivePaid =
-    acct?.plan && acct.plan !== "founding_member" &&
+    acct?.plan &&
+    acct.plan !== "founding_member" &&
     ["active", "trialing"].includes(acct.subscription_status ?? "");
 
   if (isActivePaid) return "paid";
   if (strategyRes.data) return "strategy";
-  if (discoveryRes.data) return "strategy"; // discovery done but no strategy yet = at strategy/generating
+  if (discoveryRes.data) return "strategy";
   if (profile?.onboarding_completed) return "discovery";
   return "onboarding";
 }
 
 export function useFunnelProgress(): FunnelProgress {
   const { user } = useAuth();
-  const [step, setStep] = useState<FunnelStep>("onboarding");
-  const [loading, setLoading] = useState(true);
+
+  const cached = user ? readFunnelCache(user.id) : null;
+  const [step, setStep] = useState<FunnelStep>(cached ?? "onboarding");
+  // No loading state if cache exists — renders immediately.
+  const [loading, setLoading] = useState(cached === null && user !== null);
 
   useEffect(() => {
     if (!user) { setLoading(false); return; }
 
-    (async () => {
-      setLoading(true);
-      try {
-        // Try funnel_step column first (fast path — single row read).
-        const { data, error } = await supabase
-          .from("profiles")
-          .select("funnel_step")
-          .eq("id", user.id)
-          .maybeSingle();
+    const c = readFunnelCache(user.id);
+    if (!c) setLoading(true);
 
-        const stored = (data as { funnel_step?: string } | null)?.funnel_step as FunnelStep | undefined;
-
-        // Always re-derive — funnel_step in DB can be stale (e.g. "paid" but
-        // subscription was later canceled). deriveFunnelStep is the source of truth.
-        const derived = await deriveFunnelStep(user.id);
+    // Always re-derive silently in background — cache may be stale after payment/cancellation.
+    deriveFunnelStep(user.id)
+      .then((derived) => {
         setStep(derived);
-        // Only write back if it changed to avoid unnecessary DB writes.
-        if (!error && stored !== derived) {
-          await supabase.from("profiles").update({ funnel_step: derived, funnel_updated_at: new Date().toISOString() } as any).eq("id", user.id);
-        }
-      } catch {
-        // If all else fails, default to onboarding — safest fallback.
-        setStep("onboarding");
-      } finally {
         setLoading(false);
-      }
-    })();
-  }, [user]);
+        writeFunnelCache(user.id, derived);
+        // Write back to DB only if changed — avoids spurious writes.
+        if (c !== derived) {
+          supabase
+            .from("profiles")
+            .update({ funnel_step: derived, funnel_updated_at: new Date().toISOString() } as any)
+            .eq("id", user.id)
+            .then(() => { /* fire and forget */ });
+        }
+      })
+      .catch(() => {
+        // Network error — keep cached step, don't block user.
+        setLoading(false);
+      });
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const advance = useCallback(async (to: FunnelStep) => {
     if (!user) return;
     setStep(to);
-    await supabase
+    writeFunnelCache(user.id, to);
+    // Write to DB in background — UI already moved.
+    supabase
       .from("profiles")
       .update({ funnel_step: to, funnel_updated_at: new Date().toISOString() } as any)
-      .eq("id", user.id);
+      .eq("id", user.id)
+      .then(() => { /* fire and forget */ });
   }, [user]);
 
-  return {
-    step,
-    loading,
-    advance,
-    redirectPath: stepToPath(step),
-  };
+  return { step, loading, advance, redirectPath: stepToPath(step) };
 }

@@ -425,12 +425,6 @@ export default function BrandKit() {
         pickEmbeddable(logoUrl) ||
         pickEmbeddable(logoDataUrl) ||
         pickEmbeddable(logoGrayscaleUrl); // last-ditch: at least show the mark
-      console.log(
-        "[brand-kit-pdf] logo being passed:",
-        primaryLogo
-          ? `${primaryLogo.slice(0, 30)}… (len=${primaryLogo.length})`
-          : "null/missing",
-      );
       const data: BrandKitData = {
         siteName: siteName || website,
         websiteUrl: website,
@@ -458,10 +452,8 @@ export default function BrandKit() {
         });
 
       // 2. Generate the PDF
-      console.log("[brand-kit] generating PDF");
       const { generateBrandKitPdf, blobToBase64 } = await import("@/lib/brandKitPdf");
       const blob = await generateBrandKitPdf(data);
-      console.log("[brand-kit] PDF generated, size:", blob.size);
       generatedPdfRef.current = blob;
 
       // 3. Trigger browser download immediately

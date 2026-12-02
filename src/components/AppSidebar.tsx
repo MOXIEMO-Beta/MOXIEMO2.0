@@ -86,6 +86,7 @@ function PlanCard() {
   const used = usage?.generations_used ?? 0;
   const unlimited = limit === null;
   const remaining = unlimited ? null : Math.max(0, (limit ?? 0) - used);
+  const isPaid = plan !== "founding_member";
   return (
     <div style={{ background: "rgba(0,0,0,0.08)", borderRadius: 8, padding: 12, color: INK }}>
       <div className="flex items-center justify-between" style={{ marginBottom: 6 }}>
@@ -108,11 +109,12 @@ function PlanCard() {
           {resetLabel(usage?.reset_date)}
         </div>
       )}
-      {!unlimited && (
-        <Link to="/pricing" style={{ marginTop: 8, display: "inline-block", fontSize: 11, fontWeight: 600, color: CORAL }}>
-          Upgrade your plan →
-        </Link>
-      )}
+      <Link
+        to={isPaid ? "/app/upgrade" : "/app/upgrade"}
+        style={{ marginTop: 8, display: "inline-block", fontSize: 11, fontWeight: 600, color: CORAL }}
+      >
+        {isPaid ? "Upgrade plan →" : "Upgrade plan →"}
+      </Link>
     </div>
   );
 }
@@ -151,16 +153,7 @@ function SidebarContent({ onClose }: { onClose?: () => void }) {
                       to={item.url}
                       end={item.end}
                       onClick={onClose}
-                      className="moxie-app-nav-item"
-                      style={({ isActive }) => ({
-                        display: "flex", alignItems: "center", gap: 10,
-                        height: 44, padding: "0 10px", margin: "2px 0", borderRadius: 6,
-                        borderLeft: isActive ? `2px solid ${CORAL}` : "2px solid transparent",
-                        fontSize: 13, fontWeight: isActive ? 600 : 400,
-                        color: isActive ? INK : "rgba(21,23,28,0.52)",
-                        background: isActive ? "rgba(255,107,92,0.09)" : "transparent",
-                        textDecoration: "none", transition: "background 120ms ease, color 120ms ease",
-                      })}
+                      className={({ isActive }) => `moxie-app-nav-item${isActive ? " moxie-app-nav-active" : ""}`}
                     >
                       <Icon className="h-[16px] w-[16px]" />
                       <span>{item.title}</span>
@@ -178,16 +171,7 @@ function SidebarContent({ onClose }: { onClose?: () => void }) {
           <NavLink
             to="/app/admin"
             onClick={onClose}
-            className="moxie-app-nav-item"
-            style={({ isActive }) => ({
-              display: "flex", alignItems: "center", gap: 10, height: 44,
-              padding: "0 10px", borderRadius: 6,
-              borderLeft: isActive ? `2px solid ${CORAL}` : "2px solid transparent",
-              fontSize: 13, fontWeight: isActive ? 600 : 400,
-              color: isActive ? "#1A2010" : "rgba(0,0,0,0.52)",
-              background: isActive ? "rgba(255,255,255,0.38)" : "transparent",
-              textDecoration: "none",
-            })}
+            className={({ isActive }) => `moxie-app-nav-item${isActive ? " moxie-app-nav-active" : ""}`}
           >
             <ShieldAlert className="h-[16px] w-[16px]" />
             <span>Admin</span>
@@ -295,7 +279,26 @@ if (typeof document !== "undefined" && !document.getElementById("moxie-app-nav-h
   const s = document.createElement("style");
   s.id = "moxie-app-nav-hover";
   s.textContent = `
-    .moxie-app-nav-item:hover { background: rgba(255,255,255,0.38) !important; color: #1A2010 !important; }
+    .moxie-app-nav-item {
+      display: flex; align-items: center; gap: 10px;
+      height: 44px; padding: 0 10px; margin: 2px 0; border-radius: 6px;
+      border-left: 2px solid transparent;
+      font-size: 13px; font-weight: 400;
+      color: rgba(21,23,28,0.52);
+      background: transparent;
+      text-decoration: none;
+      transition: background 220ms ease, color 220ms ease, border-color 220ms ease, font-weight 220ms ease;
+    }
+    .moxie-app-nav-item:hover {
+      background: rgba(255,255,255,0.38);
+      color: #15171C;
+    }
+    .moxie-app-nav-active {
+      border-left-color: #E85A46 !important;
+      font-weight: 600 !important;
+      color: #15171C !important;
+      background: rgba(232,90,70,0.09) !important;
+    }
     .moxie-app-feedback-slot button { background: transparent !important; border: none !important; box-shadow: none !important; padding: 6px 4px !important; height: auto !important; width: auto !important; justify-content: flex-start !important; font-size: 12px !important; color: rgba(0,0,0,0.45) !important; font-weight: 400 !important; }
     .moxie-app-feedback-slot button:hover { color: #1A2010 !important; }
     .moxie-app-feedback-slot button svg { display: none !important; }

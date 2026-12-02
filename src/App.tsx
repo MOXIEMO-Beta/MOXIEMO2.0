@@ -80,6 +80,7 @@ const Content         = lazy(() => import("./pages/app/Content.tsx"));
 const CalendarPage    = lazy(() => import("./pages/app/Calendar.tsx"));
 const Analytics       = lazy(() => import("./pages/app/Analytics.tsx"));
 const Settings        = lazy(() => import("./pages/app/Settings.tsx"));
+const Upgrade         = lazy(() => import("./pages/app/Upgrade.tsx"));
 const Goals           = lazy(() => import("./pages/app/Goals.tsx"));
 const Social          = lazy(() => import("./pages/app/Social.tsx"));
 const Media           = lazy(() => import("./pages/app/Media.tsx"));
@@ -171,6 +172,7 @@ const App = () => (
                   <Route path="calendar" element={<ErrorBoundary><CalendarPage /></ErrorBoundary>} />
                   <Route path="analytics" element={<ErrorBoundary><Analytics /></ErrorBoundary>} />
                   <Route path="settings" element={<ErrorBoundary><Settings /></ErrorBoundary>} />
+                  <Route path="upgrade" element={<ErrorBoundary><Upgrade /></ErrorBoundary>} />
                   <Route path="goals" element={<ErrorBoundary><Goals /></ErrorBoundary>} />
                   <Route path="email" element={<ErrorBoundary><Email /></ErrorBoundary>} />
                   <Route path="social" element={<ErrorBoundary><Social /></ErrorBoundary>} />

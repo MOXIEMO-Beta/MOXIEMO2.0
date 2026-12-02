@@ -6,9 +6,9 @@ import { useBrand } from "@/hooks/useBrand";
 import { usePlan } from "@/hooks/usePlan";
 import { useFunnelProgress } from "@/hooks/useFunnelProgress";
 import { toast } from "sonner";
-import { Lock, Loader2, ArrowRight, Check } from "lucide-react";
-import { GENERATION_LIMIT } from "@/lib/planConfig";
+import { Lock, Loader2 } from "lucide-react";
 import { StrategyEngineInterstitial } from "@/components/StrategyEngineInterstitial";
+import { PlanPicker } from "@/components/PlanPicker";
 
 const C = {
   coral: "#FF6B5C", navy: "#14243D", paper: "#F7F5F1",
@@ -226,22 +226,6 @@ export default function StrategyPreview() {
     };
   }, [user, brandId, fetchStrategy, fireSynthesis]);
 
-  const [upgradingPlan, setUpgradingPlan] = useState<string | null>(null);
-  const [selectedPlan, setSelectedPlan] = useState<string>("growth");
-
-  const handleUpgrade = async (plan: string) => {
-    setUpgradingPlan(plan);
-    try {
-      const { data, error } = await supabase.functions.invoke("stripe-checkout", {
-        body: { plan },
-      });
-      if (error || data?.error) { toast.error(data?.error ?? "Could not start checkout"); return; }
-      if (data?.url) window.location.href = data.url;
-    } finally {
-      setUpgradingPlan(null);
-    }
-  };
-
   // Block render until plan is known — prevents the generating screen flashing
   // for a paid user who is about to be redirected to /app.
   if (planLoading) return <div style={{ minHeight: "100dvh", background: C.paper }} />;
@@ -395,175 +379,7 @@ export default function StrategyPreview() {
                 Pick the plan that fits where you are. Cancel anytime.
               </p>
             </div>
-
-            {/* Plan cards */}
-            <div className="moxi-plan-grid">
-              {([
-                {
-                  plan: "foundation" as const,
-                  label: "Foundation",
-                  price: "$79",
-                  period: "/mo",
-                  tagline: "Build your brand strategy",
-                  features: [
-                    { text: "Full strategy unlocked", soon: false },
-                    { text: `${GENERATION_LIMIT.foundation} content generations/mo`, soon: false },
-                    { text: "LinkedIn, Facebook & Instagram", soon: false },
-                    { text: "Email publishing", soon: false },
-                  ],
-                  popular: false,
-                },
-                {
-                  plan: "growth" as const,
-                  label: "Growth",
-                  price: "$129",
-                  period: "/mo",
-                  tagline: "Scale your content output",
-                  features: [
-                    { text: "Everything in Foundation", soon: false },
-                    { text: `${GENERATION_LIMIT.growth} content generations/mo`, soon: false },
-                    { text: "Pinterest & Threads publishing", soon: true },
-                    { text: "Priority support", soon: false },
-                  ],
-                  popular: true,
-                },
-                {
-                  plan: "scale" as const,
-                  label: "Scale",
-                  price: "$249",
-                  period: "/mo",
-                  tagline: "Every channel, no limits",
-                  features: [
-                    { text: "Everything in Growth", soon: false },
-                    { text: `${GENERATION_LIMIT.scale} content generations/mo`, soon: false },
-                    { text: "X (Twitter) publishing", soon: true },
-                    { text: "Advanced analytics", soon: false },
-                  ],
-                  popular: false,
-                },
-                {
-                  plan: "founding_annual" as const,
-                  label: "Founding Annual",
-                  price: "$790",
-                  period: "/yr",
-                  tagline: "Best value · Save 2+ months",
-                  features: [
-                    { text: "Everything in Scale", soon: false },
-                    { text: `${GENERATION_LIMIT.founding_annual} content generations/mo`, soon: false },
-                    { text: "All platforms + X (Twitter)", soon: false },
-                    { text: "Founding member pricing locked", soon: false },
-                  ],
-                  popular: false,
-                },
-              ] as const).map((p) => {
-                const isLoading = upgradingPlan === p.plan;
-                const isAnyLoading = upgradingPlan !== null;
-                const isSelected = selectedPlan === p.plan;
-                return (
-                  <div
-                    key={p.plan}
-                    onClick={() => setSelectedPlan(p.plan)}
-                    style={{
-                      background: isSelected ? C.navy : C.white,
-                      border: isSelected ? `2px solid ${C.coral}` : `1.5px solid ${C.border}`,
-                      borderRadius: 20,
-                      padding: "22px 18px",
-                      display: "flex",
-                      flexDirection: "column" as const,
-                      position: "relative" as const,
-                      cursor: "pointer",
-                      transition: "border-color 150ms, background 150ms",
-                    }}
-                  >
-                    {p.popular && (
-                      <div style={{
-                        position: "absolute" as const, top: -12, left: "50%", transform: "translateX(-50%)",
-                        background: C.coral, color: "#fff", borderRadius: 20,
-                        padding: "4px 14px", fontSize: 11, fontWeight: 700,
-                        fontFamily: "'DM Sans Variable',sans-serif", letterSpacing: "0.06em",
-                        textTransform: "uppercase" as const, whiteSpace: "nowrap" as const,
-                      }}>
-                        Most Popular
-                      </div>
-                    )}
-                    <div style={{ marginBottom: 4 }}>
-                      <span style={{
-                        fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700,
-                        letterSpacing: "0.08em", textTransform: "uppercase" as const,
-                        color: C.coral,
-                      }}>
-                        {p.label}
-                      </span>
-                    </div>
-                    <div style={{ display: "flex", alignItems: "baseline", gap: 2, marginBottom: 4 }}>
-                      <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 36, fontWeight: 800, color: isSelected ? "#fff" : C.ink, lineHeight: 1 }}>
-                        {p.price}
-                      </span>
-                      <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: isSelected ? "rgba(255,255,255,0.6)" : C.muted }}>
-                        {p.period}
-                      </span>
-                    </div>
-                    <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: isSelected ? "rgba(255,255,255,0.6)" : C.muted, margin: "0 0 20px", lineHeight: 1.4 }}>
-                      {p.tagline}
-                    </p>
-                    <ul style={{ listStyle: "none", padding: 0, margin: "0 0 24px", display: "flex", flexDirection: "column" as const, gap: 10, flexGrow: 1 }}>
-                      {p.features.map((f) => (
-                        <li key={f.text} style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
-                          <Check size={14} style={{ color: C.coral, flexShrink: 0, marginTop: 2 }} />
-                          <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: isSelected ? "rgba(255,255,255,0.85)" : C.ink, lineHeight: 1.4 }}>
-                            {f.text}
-                            {f.soon && (
-                              <span style={{
-                                marginLeft: 6, fontSize: 10, fontWeight: 700,
-                                background: isSelected ? "rgba(255,255,255,0.15)" : "#F0EDE8",
-                                color: isSelected ? "rgba(255,255,255,0.7)" : C.muted,
-                                borderRadius: 4, padding: "1px 5px",
-                                verticalAlign: "middle",
-                                fontFamily: "'DM Sans Variable',sans-serif",
-                                letterSpacing: "0.04em",
-                              }}>
-                                SOON
-                              </span>
-                            )}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                    <button
-                      onClick={(e) => { e.stopPropagation(); handleUpgrade(p.plan); }}
-                      disabled={isAnyLoading}
-                      style={{
-                        background: isSelected ? C.coral : C.navy,
-                        color: "#fff",
-                        border: "none",
-                        borderRadius: 10,
-                        padding: "13px 0",
-                        width: "100%",
-                        fontFamily: "'DM Sans Variable',sans-serif",
-                        fontWeight: 700,
-                        fontSize: 14,
-                        cursor: isAnyLoading ? "not-allowed" : "pointer",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: 8,
-                        opacity: isAnyLoading ? 0.7 : 1,
-                        transition: "opacity 150ms, background 150ms",
-                      }}
-                    >
-                      {isLoading
-                        ? <><Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> Starting…</>
-                        : <><ArrowRight size={14} /> Get {p.label}</>
-                      }
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-
-            <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted, textAlign: "center" as const, marginTop: 20 }}>
-              Cancel anytime · 7-day refund guarantee · Billed monthly
-            </p>
+            <PlanPicker defaultSelected="growth" />
           </div>
             </>
           )}

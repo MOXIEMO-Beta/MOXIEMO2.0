@@ -62,7 +62,10 @@ Deno.serve(async (req) => {
         metadata: { supabase_user_id: user.id },
       });
       customerId = customer.id;
-      await supabase.from("profiles").update({ stripe_customer_id: customerId } as any).eq("id", user.id);
+      await Promise.all([
+        supabase.from("profiles").update({ stripe_customer_id: customerId } as any).eq("id", user.id),
+        supabase.from("accounts").update({ stripe_customer_id: customerId } as any).eq("owner_id", user.id),
+      ]);
     }
 
     const appUrl = Deno.env.get("APP_URL") ?? "https://app.buildwithmoxiemo.com";

@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
-import { useBrand } from "./useBrand";
 
 type AppProgress = {
   discoveryComplete: boolean;
@@ -17,12 +16,29 @@ const Ctx = createContext<AppProgress>({
   refresh: () => {},
 });
 
+function cacheKey(userId: string) { return `moxie_progress_${userId}`; }
+
+function readCache(userId: string): { discoveryComplete: boolean; strategyExists: boolean } | null {
+  try {
+    const raw = localStorage.getItem(cacheKey(userId));
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch { return null; }
+}
+
+function writeCache(userId: string, data: { discoveryComplete: boolean; strategyExists: boolean }) {
+  try { localStorage.setItem(cacheKey(userId), JSON.stringify(data)); } catch { /* ignore */ }
+}
+
 export function AppProgressProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const { brandId } = useBrand();
-  const [discoveryComplete, setDiscoveryComplete] = useState(false);
-  const [strategyExists, setStrategyExists] = useState(false);
-  const [loading, setLoading] = useState(true);
+
+  const cached = user ? readCache(user.id) : null;
+
+  const [discoveryComplete, setDiscoveryComplete] = useState(cached?.discoveryComplete ?? false);
+  const [strategyExists, setStrategyExists] = useState(cached?.strategyExists ?? false);
+  // If we have a cache hit, don't block — load: false immediately, refresh in background.
+  const [loading, setLoading] = useState(cached === null);
 
   const fetch = useCallback(async () => {
     if (!user) {
@@ -31,25 +47,31 @@ export function AppProgressProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
-    const sessQ = supabase.from("discovery_sessions").select("status");
-    const stratQ = supabase.from("strategies").select("id");
     const [sessRes, stratRes] = await Promise.all([
-      (brandId ? sessQ.eq("brand_id", brandId) : sessQ.eq("user_id", user.id))
+      supabase.from("discovery_sessions").select("status")
+        .eq("user_id", user.id)
         .eq("status", "completed")
         .limit(1)
         .maybeSingle(),
-      (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", user.id))
+      supabase.from("strategies").select("id")
+        .eq("user_id", user.id)
         .maybeSingle(),
     ]);
-    setDiscoveryComplete(!!sessRes.data);
-    setStrategyExists(!!stratRes.data);
+    const dc = !!sessRes.data;
+    const se = !!stratRes.data;
+    setDiscoveryComplete(dc);
+    setStrategyExists(se);
     setLoading(false);
-  }, [user, brandId]);
+    writeCache(user.id, { discoveryComplete: dc, strategyExists: se });
+  }, [user]);
 
   useEffect(() => {
-    setLoading(true);
+    // If no cache for this user, show loading. Otherwise refresh silently in background.
+    if (!user) { setLoading(false); return; }
+    const c = readCache(user.id);
+    if (!c) setLoading(true);
     fetch();
-  }, [fetch]);
+  }, [fetch, user]);
 
   return (
     <Ctx.Provider value={{ discoveryComplete, strategyExists, loading, refresh: fetch }}>

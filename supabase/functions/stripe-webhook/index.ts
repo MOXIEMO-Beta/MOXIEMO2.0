@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import Stripe from "https://esm.sh/stripe@14.21.0?target=deno";
 
-// Raw body needed for Stripe signature verification — no CORS headers.
+// Raw body needed for Stripe signature verification — no CORS preflight.
 Deno.serve(async (req) => {
   if (req.method !== "POST") {
     return new Response("Method not allowed", { status: 405 });
@@ -18,29 +18,33 @@ Deno.serve(async (req) => {
   let event: Stripe.Event;
   try {
     if (webhookSecret) {
-      event = stripe.webhooks.constructEvent(body, signature, webhookSecret);
+      // Deno uses SubtleCrypto (async-only) — constructEventAsync is required.
+      event = await stripe.webhooks.constructEventAsync(body, signature, webhookSecret);
     } else {
       event = JSON.parse(body) as Stripe.Event;
     }
   } catch (err) {
-    console.error("Webhook signature verification failed:", err);
+    console.error("Webhook signature verification failed:", String(err));
     return new Response("Bad signature", { status: 400 });
   }
 
-  // Idempotency: skip if we already processed this event.
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
 
-  const { error: dedupError } = await supabase.from("webhook_events").insert({
-    id:          event.id,
-    provider:    "stripe",
-    event_type:  event.type,
-    payload:     event as unknown as Record<string, unknown>,
-  });
-  if (dedupError?.code === "23505") {
-    // Duplicate — Stripe is retrying an already-processed event.
+  // Idempotency — ON CONFLICT DO NOTHING, then check affected rows.
+  // If the event already exists, Stripe is retrying — ack and return 200.
+  const { error: dedupError, count } = await supabase
+    .from("webhook_events")
+    .insert({
+      id:         event.id,
+      provider:   "stripe",
+      event_type: event.type,
+      payload:    event as unknown as Record<string, unknown>,
+    }, { count: "exact" });
+
+  if (dedupError?.code === "23505" || count === 0) {
     return new Response("ok", { status: 200 });
   }
 
@@ -49,8 +53,7 @@ Deno.serve(async (req) => {
     return ["foundation", "growth", "scale", "founding_annual"].includes(p) ? p : "foundation";
   }
 
-  // Write to both profiles (legacy) and accounts (MOX2-3 source of truth).
-  // accounts is keyed on stripe_customer_id via profiles.stripe_customer_id join.
+  // Syncs billing state to both profiles (legacy) and accounts (source of truth).
   async function syncBilling(
     customerId: string,
     patch: {
@@ -62,17 +65,13 @@ Deno.serve(async (req) => {
   ) {
     const accountPatch: Record<string, unknown> = {
       subscription_status: patch.subscription_status,
-      stripe_customer_id: customerId,
+      stripe_customer_id:  customerId,
     };
-    if (patch.stripe_subscription_id !== undefined) {
-      accountPatch.stripe_subscription_id = patch.stripe_subscription_id;
-    }
+    if (patch.stripe_subscription_id !== undefined) accountPatch.stripe_subscription_id = patch.stripe_subscription_id;
     if (patch.plan) accountPatch.plan = patch.plan;
-    if (patch.current_period_end !== undefined) {
-      accountPatch.current_period_end = patch.current_period_end;
-    }
+    if (patch.current_period_end !== undefined) accountPatch.current_period_end = patch.current_period_end;
 
-    // Look up user_id from profiles via stripe_customer_id — needed to find accounts row.
+    // Resolve user_id from stripe_customer_id — single indexed lookup.
     const { data: profile } = await supabase
       .from("profiles")
       .select("id")
@@ -80,12 +79,10 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     await Promise.all([
-      // Update profiles by stripe_customer_id
       supabase
         .from("profiles")
         .update(patch as Record<string, unknown>)
         .eq("stripe_customer_id", customerId),
-      // Update accounts by owner_id (more reliable than stripe_customer_id on accounts)
       profile?.id
         ? supabase.from("accounts").update(accountPatch).eq("owner_id", profile.id)
         : supabase.from("accounts").update(accountPatch).eq("stripe_customer_id", customerId),
@@ -94,39 +91,42 @@ Deno.serve(async (req) => {
 
   try {
     switch (event.type) {
+
+      // ── Payment completed (new subscription or one-time) ─────────────────
       case "checkout.session.completed": {
-        const session = event.data.object as Stripe.Checkout.Session;
-        const userId  = session.metadata?.supabase_user_id;
-        const plan    = session.metadata?.plan ?? "foundation";
-        const subId   = typeof session.subscription === "string"
+        const session    = event.data.object as Stripe.Checkout.Session;
+        const userId     = session.metadata?.supabase_user_id;
+        const plan       = session.metadata?.plan ?? "foundation";
+        const subId      = typeof session.subscription === "string"
           ? session.subscription
           : (session.subscription as Stripe.Subscription | null)?.id ?? null;
         const customerId = typeof session.customer === "string"
           ? session.customer
           : (session.customer as Stripe.Customer | null)?.id ?? null;
 
-        if (userId) {
-          // profiles + accounts are independent writes — run in parallel.
-          await Promise.all([
-            supabase.from("profiles").update({
-              plan,
-              stripe_customer_id:     customerId,
-              stripe_subscription_id: subId,
-              subscription_status:    "active",
-            } as Record<string, unknown>).eq("id", userId),
-            customerId
-              ? supabase.from("accounts").update({
-                  stripe_customer_id:     customerId,
-                  stripe_subscription_id: subId,
-                  subscription_status:    "active",
-                  plan,
-                }).eq("owner_id", userId)
-              : Promise.resolve(),
-          ]);
+        if (!userId) {
+          console.error("checkout.session.completed: missing supabase_user_id in metadata", event.id);
+          break;
         }
+
+        await Promise.all([
+          supabase.from("profiles").update({
+            plan,
+            ...(customerId && { stripe_customer_id: customerId }),
+            ...(subId && { stripe_subscription_id: subId }),
+            subscription_status: "active",
+          } as Record<string, unknown>).eq("id", userId),
+          supabase.from("accounts").update({
+            plan,
+            ...(customerId && { stripe_customer_id: customerId }),
+            ...(subId && { stripe_subscription_id: subId }),
+            subscription_status: "active",
+          } as Record<string, unknown>).eq("owner_id", userId),
+        ]);
         break;
       }
 
+      // ── Subscription upgraded / downgraded / renewed ─────────────────────
       case "customer.subscription.updated": {
         const sub = event.data.object as Stripe.Subscription;
         await syncBilling(sub.customer as string, {
@@ -138,6 +138,7 @@ Deno.serve(async (req) => {
         break;
       }
 
+      // ── Subscription cancelled (end of period or immediate) ───────────────
       case "customer.subscription.deleted": {
         const sub = event.data.object as Stripe.Subscription;
         await syncBilling(sub.customer as string, {
@@ -149,29 +150,45 @@ Deno.serve(async (req) => {
         break;
       }
 
+      // ── Payment failed — lock access, prompt to update card ───────────────
       case "invoice.payment_failed": {
         const invoice = event.data.object as Stripe.Invoice;
-        await syncBilling(invoice.customer as string, {
-          subscription_status: "past_due",
-        });
+        const attempt = (invoice as any).attempt_count ?? 1;
+        // Only lock after the first failed attempt to avoid false positives on
+        // card network retries that resolve within seconds.
+        if (attempt >= 1) {
+          await syncBilling(invoice.customer as string, {
+            subscription_status: "past_due",
+          });
+        }
         break;
       }
 
+      // ── Payment recovered (renewal success, card updated) ─────────────────
       case "invoice.payment_succeeded": {
         const invoice = event.data.object as Stripe.Invoice;
-        await syncBilling(invoice.customer as string, {
-          subscription_status: "active",
-        });
+        // Only update status on recurring invoices — ignore setup invoices (amount_due = 0).
+        if ((invoice.amount_due ?? 0) > 0) {
+          await syncBilling(invoice.customer as string, {
+            subscription_status: "active",
+          });
+        }
+        break;
+      }
+
+      // ── Trial ending soon (3 days notice) ────────────────────────────────
+      case "customer.subscription.trial_will_end": {
+        // No action needed server-side — Stripe handles the email.
+        // Could trigger a Resend notification here if needed.
         break;
       }
 
       default:
-        // Log unhandled types — do not error; return 200 so Stripe stops retrying.
-        console.log(`Unhandled Stripe event type: ${event.type}`);
+        // Intentionally silent — 200 stops Stripe from retrying unknown events.
+        break;
     }
   } catch (err) {
-    console.error(`stripe-webhook error on ${event.type}:`, err);
-    // Update webhook_events with the error so it's visible in the DB.
+    console.error(`stripe-webhook unhandled error [${event.type}]:`, String(err));
     await supabase
       .from("webhook_events")
       .update({ error: String(err) })

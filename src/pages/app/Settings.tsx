@@ -267,19 +267,55 @@ export default function Settings() {
 
           <div>
             <Label>Plan</Label>
-            <div className="mt-1.5 flex items-center gap-3">
-              <span className="bg-brand-sage text-white rounded-full px-3.5 py-1 text-[13px] font-bold">
-                {PLAN_LABEL[plan]}
-              </span>
-              {plan !== "founding_member" && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={openPortal}
-                  disabled={portalLoading}
-                >
-                  {portalLoading ? <><Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />Opening…</> : "Manage billing →"}
-                </Button>
+            <div className="mt-2 p-4 rounded-xl border border-border bg-muted/40">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-sm font-bold text-foreground">{PLAN_LABEL[plan]}</span>
+                {plan !== "founding_member" && (
+                  <span className="text-xs font-semibold text-brand-sage bg-brand-sage/10 px-2.5 py-0.5 rounded-full">Active</span>
+                )}
+              </div>
+              {plan === "founding_member" ? (
+                <div>
+                  <p className="text-xs text-muted-foreground mb-3">You're on the free plan. Upgrade to unlock unlimited access and publishing.</p>
+                  <Button
+                    size="sm"
+                    onClick={() => window.location.href = "/strategy/preview"}
+                    className="bg-accent text-white hover:bg-accent/90 h-8 text-xs"
+                  >
+                    View plans →
+                  </Button>
+                </div>
+              ) : (
+                <div>
+                  <p className="text-xs text-muted-foreground mb-3">Upgrade, manage payment, or cancel anytime.</p>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Button
+                      size="sm"
+                      onClick={() => navigate("/app/upgrade")}
+                      className="bg-accent text-white hover:bg-accent/90 h-8 text-xs"
+                    >
+                      Upgrade plan →
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={openPortal}
+                      disabled={portalLoading}
+                      className="h-8 text-xs"
+                    >
+                      {portalLoading ? <><Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />Opening…</> : "Manage billing"}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={openPortal}
+                      disabled={portalLoading}
+                      className="h-8 text-xs text-muted-foreground"
+                    >
+                      Cancel plan
+                    </Button>
+                  </div>
+                </div>
               )}
             </div>
           </div>

@@ -46,8 +46,12 @@ export default function Auth() {
   const passwordStrong = Object.values(passwordChecks).every(Boolean);
   const showStrength = mode === "signup" && password.length > 0;
 
+  // Redirect immediately when session is known — no funnel wait.
+  // AppLayout and ProtectedRoute handle fine-grained funnel routing.
   useEffect(() => {
-    if (!authLoading && !funnelLoading && user) navigate(redirectPath, { replace: true });
+    if (authLoading || !user) return;
+    // If funnel is still loading, send to /app — AppLayout will redirect to correct step.
+    navigate(funnelLoading ? "/app" : redirectPath, { replace: true });
   }, [user, authLoading, funnelLoading, redirectPath, navigate]);
 
   async function signInWithGoogle() {
@@ -91,6 +95,9 @@ export default function Auth() {
       setLoading(false);
     }
   }
+
+  // Don't flash the login form if we already know the user is logged in.
+  if (authLoading || user) return <div style={{ minHeight: "100dvh", background: CREAM }} />;
 
   return (
     <div style={{ minHeight: "100dvh", display: "flex", background: CREAM }}>

@@ -15,8 +15,8 @@ function initialsFromUser(name?: string | null, email?: string | null): string {
   return parts.map((p) => p[0]?.toUpperCase() ?? "").join("") || src[0].toUpperCase();
 }
 
-// Routes always accessible regardless of payment status.
-const ALWAYS_ALLOWED = ["/app/settings", "/app/admin", "/app/discovery"];
+// Routes always accessible regardless of payment/funnel status.
+const ALWAYS_ALLOWED = ["/app/settings", "/app/admin", "/app/discovery", "/app/upgrade"];
 
 export default function AppLayout() {
   const { pathname } = useLocation();
@@ -25,20 +25,21 @@ export default function AppLayout() {
   const { plan, subscriptionStatus, loading: planLoading } = usePlan();
   const [notifOpen, setNotifOpen] = useState(false);
 
-  // Wait until we know the user's admin status, funnel position, and plan.
-  if (progressLoading || planLoading || adminLoading) return <PageLoader />;
+  // Block only on first-ever load (no localStorage cache).
+  // All subsequent visits use cached state and render immediately.
+  if (progressLoading || planLoading) return <PageLoader />;
 
-  // A user is considered paid and active only if plan is not founding_member
-  // AND subscription_status is active or trialing (not canceled/past_due/inactive).
+  // Admin check: if still loading AND we don't yet know if admin, let them through
+  // to allowed routes. Admin nav only appears once adminLoading resolves.
+  const knownAdmin = !adminLoading && isAdmin;
+  const onAllowedRoute = ALWAYS_ALLOWED.some((p) => pathname.startsWith(p));
+
   const isActivePaid =
     plan !== "founding_member" &&
     ["active", "trialing"].includes(subscriptionStatus);
 
-  const onAllowedRoute = ALWAYS_ALLOWED.some((p) => pathname.startsWith(p));
-
-  // Admins bypass the funnel gate — they need unrestricted access.
-  if (!isAdmin && !onAllowedRoute) {
-    // Resume funnel from wherever the user left off.
+  // Funnel gate — only for non-admins on non-allowed routes.
+  if (!knownAdmin && !onAllowedRoute) {
     if (!discoveryComplete) return <Navigate to="/discovery" replace />;
     if (!strategyExists) return <Navigate to="/strategy/preview" replace />;
     if (!isActivePaid) return <Navigate to="/strategy/preview" replace />;
@@ -62,11 +63,7 @@ export default function AppLayout() {
       <div className="flex flex-col min-h-dvh" style={{ marginLeft: "var(--sidebar-offset, 0px)" }}>
         <header
           className="flex items-center justify-between px-4 lg:px-6 sticky top-0 z-30"
-          style={{
-            height: 52,
-            background: "#FFFFFF",
-            borderBottom: "1px solid #ECEAE5",
-          }}
+          style={{ height: 52, background: "#FFFFFF", borderBottom: "1px solid #ECEAE5" }}
         >
           <div className="flex items-center gap-2.5" style={{ color: "#0E0F10", paddingLeft: "var(--hamburger-offset, 0px)" }}>
             <Icon className="h-4 w-4" />
@@ -86,45 +83,38 @@ export default function AppLayout() {
                 <Bell className="h-[18px] w-[18px]" />
               </button>
               {notifOpen && (
-                <div
-                  style={{
-                    position: "absolute",
-                    top: 40,
-                    right: 0,
-                    width: 280,
-                    background: "#fff",
-                    border: "1px solid #ECEAE5",
-                    borderRadius: 12,
-                    boxShadow: "0 8px 32px rgba(0,0,0,0.12)",
-                    zIndex: 100,
-                    overflow: "hidden",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 16px", borderBottom: "1px solid #ECEAE5" }}>
-                    <span style={{ fontSize: 13, fontWeight: 700, color: "#15171C" }}>Notifications</span>
-                    <button onClick={() => setNotifOpen(false)} style={{ background: "none", border: "none", cursor: "pointer", color: "#6B6860", display: "flex", alignItems: "center" }}>
-                      <X size={16} />
-                    </button>
+                <>
+                  {/* Click-outside overlay */}
+                  <div
+                    style={{ position: "fixed", inset: 0, zIndex: 99 }}
+                    onClick={() => setNotifOpen(false)}
+                  />
+                  <div
+                    style={{
+                      position: "absolute", top: 40, right: 0, width: 280,
+                      background: "#fff", border: "1px solid #ECEAE5",
+                      borderRadius: 12, boxShadow: "0 8px 32px rgba(0,0,0,0.12)",
+                      zIndex: 100, overflow: "hidden",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 16px", borderBottom: "1px solid #ECEAE5" }}>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: "#15171C" }}>Notifications</span>
+                      <button onClick={() => setNotifOpen(false)} style={{ background: "none", border: "none", cursor: "pointer", color: "#6B6860", display: "flex", alignItems: "center" }}>
+                        <X size={16} />
+                      </button>
+                    </div>
+                    <div style={{ padding: "24px 16px", textAlign: "center" }}>
+                      <Bell size={24} style={{ color: "#D8CEBD", margin: "0 auto 10px" }} />
+                      <p style={{ fontSize: 13, color: "#6B6860", margin: 0 }}>No notifications yet.</p>
+                      <p style={{ fontSize: 12, color: "#aaa", margin: "4px 0 0" }}>We'll alert you when your strategy is ready or posts need approval.</p>
+                    </div>
                   </div>
-                  <div style={{ padding: "24px 16px", textAlign: "center" }}>
-                    <Bell size={24} style={{ color: "#D8CEBD", margin: "0 auto 10px" }} />
-                    <p style={{ fontSize: 13, color: "#6B6860", margin: 0 }}>No notifications yet.</p>
-                    <p style={{ fontSize: 12, color: "#aaa", margin: "4px 0 0" }}>We will alert you when your strategy is ready or posts need approval.</p>
-                  </div>
-                </div>
+                </>
               )}
             </div>
             <div
               className="flex items-center justify-center rounded-full"
-              style={{
-                width: 32,
-                height: 32,
-                background: "#E85A46",
-                color: "#FFFFFF",
-                fontSize: 12,
-                fontWeight: 600,
-                letterSpacing: "0.02em",
-              }}
+              style={{ width: 32, height: 32, background: "#E85A46", color: "#FFFFFF", fontSize: 12, fontWeight: 600, letterSpacing: "0.02em" }}
               aria-label={fullName ?? user?.email ?? "Account"}
             >
               {initials}

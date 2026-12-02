@@ -28,12 +28,27 @@ type Ctx = {
 
 const PlanContext = createContext<Ctx | null>(null);
 
+function planCacheKey(userId: string) { return `moxie_plan_${userId}`; }
+function readPlanCache(userId: string): { plan: PlanId; subscriptionStatus: string } | null {
+  try {
+    const raw = localStorage.getItem(planCacheKey(userId));
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+function writePlanCache(userId: string, data: { plan: PlanId; subscriptionStatus: string }) {
+  try { localStorage.setItem(planCacheKey(userId), JSON.stringify(data)); } catch { /* ignore */ }
+}
+
 export function PlanProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const [plan, setPlan] = useState<PlanId>("founding_member");
-  const [subscriptionStatus, setSubscriptionStatus] = useState<string>("inactive");
+
+  const planCache = user ? readPlanCache(user.id) : null;
+
+  const [plan, setPlan] = useState<PlanId>(planCache?.plan ?? "founding_member");
+  const [subscriptionStatus, setSubscriptionStatus] = useState<string>(planCache?.subscriptionStatus ?? "inactive");
   const [usage, setUsage] = useState<Usage>(null);
-  const [loading, setLoading] = useState(true);
+  // If cache hit, don't block rendering — refresh silently in background.
+  const [loading, setLoading] = useState(planCache === null);
   const [upgradeOpen, setUpgradeOpen] = useState<PlanId | null>(null);
 
   const fetchAll = useCallback(async () => {
@@ -43,7 +58,6 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
-    setLoading(true);
     const [acctRes, usageRes] = await Promise.all([
       supabase.from("accounts").select("plan, subscription_status").eq("owner_id", user.id).maybeSingle(),
       supabase
@@ -62,6 +76,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     const status = (acct as { subscription_status?: string } | null)?.subscription_status ?? "inactive";
     setPlan(p);
     setSubscriptionStatus(status);
+    writePlanCache(user.id, { plan: p, subscriptionStatus: status });
     if (usage) {
       // If the stored period has already elapsed, the next server-side
       // generation will reset to 0. Reflect that optimistically in the UI.
