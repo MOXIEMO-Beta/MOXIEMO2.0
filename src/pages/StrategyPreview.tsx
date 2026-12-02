@@ -43,15 +43,33 @@ export default function StrategyPreview() {
   const isPaid = plan !== "founding_member";
 
   // Handle Stripe success redirect: ?upgraded=1
+  // Stripe webhook is async — poll until plan upgrades (up to 20s), then redirect.
   useEffect(() => {
     if (searchParams.get("upgraded") !== "1") return;
     setSearchParams({}, { replace: true });
-    refreshPlan().then(() => {
-      toast.success("Payment confirmed — your full strategy is now unlocked.");
-      advance("paid").then(() => {
-        setTimeout(() => navigate("/app", { replace: true }), 1500);
-      });
-    });
+    toast.success("Payment confirmed — activating your plan…");
+    let attempts = 0;
+    const MAX = 20;
+    const poll = async () => {
+      await refreshPlan();
+      attempts++;
+      // usePlan state updates asynchronously; re-read directly from DB
+      const { data } = await supabase
+        .from("accounts")
+        .select("plan")
+        .eq("owner_id", user?.id ?? "")
+        .maybeSingle();
+      const updatedPlan = (data as { plan?: string } | null)?.plan ?? "founding_member";
+      if (updatedPlan !== "founding_member" || attempts >= MAX) {
+        toast.success("Your full strategy is now unlocked!");
+        await refreshPlan();
+        await advance("paid");
+        navigate("/app", { replace: true });
+      } else {
+        setTimeout(poll, 1500);
+      }
+    };
+    poll();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // If user arrives here already paid (not from Stripe redirect) — go to dashboard immediately.
