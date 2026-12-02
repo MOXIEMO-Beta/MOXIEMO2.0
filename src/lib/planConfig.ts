@@ -1,18 +1,19 @@
-export type PlanId = "founding_member" | "foundation" | "growth" | "scale";
+export type PlanId = "founding_member" | "foundation" | "growth" | "scale" | "founding_annual";
 
 export const PLAN_LABEL: Record<PlanId, string> = {
   founding_member: "Founding Member",
   foundation: "Foundation",
   growth: "Growth",
   scale: "Scale",
+  founding_annual: "Founding Annual",
 };
 
-/** null = unlimited */
-export const GENERATION_LIMIT: Record<PlanId, number | null> = {
-  founding_member: 25,
-  foundation: 100,
-  growth: null,
-  scale: null,
+export const GENERATION_LIMIT: Record<PlanId, number> = {
+  founding_member: 10,
+  foundation: 25,
+  growth: 50,
+  scale: 75,
+  founding_annual: 200,
 };
 
 export const PUBLISH_PLATFORMS: Record<PlanId, string[]> = {
@@ -20,6 +21,7 @@ export const PUBLISH_PLATFORMS: Record<PlanId, string[]> = {
   foundation: ["linkedin", "facebook", "instagram"],
   growth: ["linkedin", "facebook", "instagram", "pinterest", "threads"],
   scale: ["linkedin", "facebook", "instagram", "pinterest", "threads", "x"],
+  founding_annual: ["linkedin", "facebook", "instagram", "pinterest", "threads", "x"],
 };
 
 export const EMAIL_SEND_ENABLED: Record<PlanId, boolean> = {
@@ -27,6 +29,7 @@ export const EMAIL_SEND_ENABLED: Record<PlanId, boolean> = {
   foundation: true,
   growth: true,
   scale: true,
+  founding_annual: true,
 };
 
 /** Which plan unlocks a given platform — used for "Upgrade to X" badge copy. */

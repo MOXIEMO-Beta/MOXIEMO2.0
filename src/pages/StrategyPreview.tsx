@@ -7,6 +7,7 @@ import { usePlan } from "@/hooks/usePlan";
 import { useFunnelProgress } from "@/hooks/useFunnelProgress";
 import { toast } from "sonner";
 import { Lock, Loader2, ArrowRight, Check } from "lucide-react";
+import { GENERATION_LIMIT } from "@/lib/planConfig";
 import { StrategyEngineInterstitial } from "@/components/StrategyEngineInterstitial";
 
 const C = {
@@ -326,30 +327,45 @@ export default function StrategyPreview() {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16 }}>
               {([
                 {
-                  plan: "foundation",
+                  plan: "foundation" as const,
                   label: "Foundation",
                   price: "$79",
                   period: "/mo",
-                  tagline: "Build your brand",
-                  features: ["Full strategy unlocked", "100 content generations/mo", "LinkedIn, Facebook & Instagram", "Email publishing"],
+                  tagline: "Build your brand strategy",
+                  features: [
+                    { text: "Full strategy unlocked", soon: false },
+                    { text: `${GENERATION_LIMIT.foundation} content generations/mo`, soon: false },
+                    { text: "LinkedIn, Facebook & Instagram", soon: false },
+                    { text: "Email publishing", soon: false },
+                  ],
                   popular: false,
                 },
                 {
-                  plan: "growth",
+                  plan: "growth" as const,
                   label: "Growth",
                   price: "$129",
                   period: "/mo",
-                  tagline: "Scale your content",
-                  features: ["Everything in Foundation", "Unlimited generations", "+ Pinterest & Threads", "Priority support"],
+                  tagline: "Scale your content output",
+                  features: [
+                    { text: "Everything in Foundation", soon: false },
+                    { text: `${GENERATION_LIMIT.growth} content generations/mo`, soon: false },
+                    { text: "Pinterest & Threads publishing", soon: true },
+                    { text: "Priority support", soon: false },
+                  ],
                   popular: true,
                 },
                 {
-                  plan: "scale",
+                  plan: "scale" as const,
                   label: "Scale",
                   price: "$249",
                   period: "/mo",
-                  tagline: "Dominate every channel",
-                  features: ["Everything in Growth", "+ X (Twitter)", "Advanced analytics", "Dedicated onboarding"],
+                  tagline: "Every channel, no limits",
+                  features: [
+                    { text: "Everything in Growth", soon: false },
+                    { text: `${GENERATION_LIMIT.scale} content generations/mo`, soon: false },
+                    { text: "X (Twitter) publishing", soon: true },
+                    { text: "Advanced analytics", soon: false },
+                  ],
                   popular: false,
                 },
               ] as const).map((p) => {
@@ -401,10 +417,23 @@ export default function StrategyPreview() {
                     </p>
                     <ul style={{ listStyle: "none", padding: 0, margin: "0 0 24px", display: "flex", flexDirection: "column" as const, gap: 10, flexGrow: 1 }}>
                       {p.features.map((f) => (
-                        <li key={f} style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+                        <li key={f.text} style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
                           <Check size={14} style={{ color: C.coral, flexShrink: 0, marginTop: 2 }} />
                           <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: p.popular ? "rgba(255,255,255,0.85)" : C.ink, lineHeight: 1.4 }}>
-                            {f}
+                            {f.text}
+                            {f.soon && (
+                              <span style={{
+                                marginLeft: 6, fontSize: 10, fontWeight: 700,
+                                background: p.popular ? "rgba(255,255,255,0.15)" : "#F0EDE8",
+                                color: p.popular ? "rgba(255,255,255,0.7)" : C.muted,
+                                borderRadius: 4, padding: "1px 5px",
+                                verticalAlign: "middle",
+                                fontFamily: "'DM Sans Variable',sans-serif",
+                                letterSpacing: "0.04em",
+                              }}>
+                                SOON
+                              </span>
+                            )}
                           </span>
                         </li>
                       ))}
