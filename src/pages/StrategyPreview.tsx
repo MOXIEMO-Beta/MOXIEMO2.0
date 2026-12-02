@@ -237,13 +237,26 @@ export default function StrategyPreview() {
   if (phase === "glimpse" || phase === "paying") {
     return (
       <div style={{ minHeight: "100dvh", background: C.paper }}>
+        <style>{`
+          .moxi-plan-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 14px;
+          }
+          @media (max-width: 860px) {
+            .moxi-plan-grid { grid-template-columns: repeat(2, 1fr); }
+          }
+          @media (max-width: 480px) {
+            .moxi-plan-grid { grid-template-columns: 1fr; }
+          }
+        `}</style>
         {/* Header */}
         <div style={{ background: C.white, borderBottom: `1px solid ${C.border}`, padding: "16px 24px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontWeight: 800, fontSize: 18, color: C.coral, letterSpacing: "0.5px" }}>MOXIEMO</span>
           <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted }}>Your strategy is ready</span>
         </div>
 
-        <div style={{ maxWidth: 720, margin: "0 auto", padding: "40px 24px" }}>
+        <div style={{ maxWidth: 960, margin: "0 auto", padding: "40px 24px" }}>
           {/* Success headline */}
           <div style={{ marginBottom: 32 }}>
             <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" as const, color: C.coral }}>
@@ -325,7 +338,7 @@ export default function StrategyPreview() {
             </div>
 
             {/* Plan cards */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 16 }}>
+            <div className="moxi-plan-grid">
               {([
                 {
                   plan: "foundation" as const,
@@ -395,7 +408,7 @@ export default function StrategyPreview() {
                       background: isSelected ? C.navy : C.white,
                       border: isSelected ? `2px solid ${C.coral}` : `1.5px solid ${C.border}`,
                       borderRadius: 20,
-                      padding: "28px 24px",
+                      padding: "22px 18px",
                       display: "flex",
                       flexDirection: "column" as const,
                       position: "relative" as const,
