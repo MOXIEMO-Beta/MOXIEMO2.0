@@ -13,12 +13,9 @@ function json(body: unknown, status = 200) {
   });
 }
 
-// Price IDs — set these in Supabase secrets or hardcode after creating in Stripe dashboard
 const PRICE_IDS: Record<string, string> = {
-  foundation:      Deno.env.get("STRIPE_PRICE_FOUNDATION")      ?? "",
-  growth:          Deno.env.get("STRIPE_PRICE_GROWTH")           ?? "",
-  scale:           Deno.env.get("STRIPE_PRICE_SCALE")            ?? "",
-  founding_annual: Deno.env.get("STRIPE_PRICE_FOUNDING_ANNUAL")  ?? "",
+  clarity:  Deno.env.get("STRIPE_PRICE_CLARITY")  ?? "",
+  momentum: Deno.env.get("STRIPE_PRICE_MOMENTUM") ?? "",
 };
 
 Deno.serve(async (req) => {
@@ -82,9 +79,15 @@ Deno.serve(async (req) => {
       },
     };
 
-    if (coupon_code) {
-      // Founding coupon — price locked for life
-      const promos = await stripe.promotionCodes.list({ code: coupon_code, active: true, limit: 1 });
+    // Auto-apply founding coupon if seats remain
+    const foundingCouponCode = Deno.env.get("STRIPE_FOUNDING_COUPON_CODE") ?? "FOUNDING";
+    const { count: seatsTaken } = await supabase
+      .from("reservations")
+      .select("id", { count: "exact", head: true });
+    const seatsRemaining = (seatsTaken ?? 0) < 100;
+
+    if (seatsRemaining) {
+      const promos = await stripe.promotionCodes.list({ code: foundingCouponCode, active: true, limit: 1 });
       if (promos.data.length > 0) {
         sessionParams.discounts = [{ promotion_code: promos.data[0].id }];
       }
