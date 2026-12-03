@@ -10,7 +10,7 @@ import { Loader2, ArrowLeft, ArrowRight, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
-const TOTAL_STEPS = 6;
+const TOTAL_STEPS = 7;
 
 type GoalKey = "first_100" | "launch_offer";
 type BusinessType = "E" | "G" | "R";
@@ -57,30 +57,33 @@ const GATE_QUESTIONS: Record<GoalKey, Array<{ question: string; helper: string }
 
 export default function Onboarding() {
   const { user, loading: authLoading } = useAuth();
-  const [step, setStep] = useState(0); // 0 = resuming, 1–6 = active steps
+  const [step, setStep] = useState(0); // 0 = resuming, 1–7 = active steps
   const [saving, setSaving] = useState(false);
 
-  // Step 1
-  const [goal, setGoal] = useState<GoalKey | null>(null);
+  // Step 1 — business name
+  const [businessName, setBusinessName] = useState("");
 
   // Step 2
+  const [goal, setGoal] = useState<GoalKey | null>(null);
+
+  // Step 3
   const [timeframeDays, setTimeframeDays] = useState<number | null>(null);
   const [customDate, setCustomDate] = useState<string>("");
   const [pickingDate, setPickingDate] = useState(false);
 
-  // Step 3
+  // Step 4
   const [gateAnswers, setGateAnswers] = useState<GateState>({ q1: null, q2: null, q3: null });
   const [resolvedQuestions, setResolvedQuestions] = useState<Record<number, boolean>>({});
 
-  // Step 4
+  // Step 5
   const [businessType, setBusinessType] = useState<BusinessType | null>(null);
 
-  // Step 5
+  // Step 6
   const [firstMoveText, setFirstMoveText] = useState<string | null>(null);
   const [firstMoveLoading, setFirstMoveLoading] = useState(false);
   const [generationCount, setGenerationCount] = useState(0);
 
-  // Step 6
+  // Step 7
   const [finalizing, setFinalizing] = useState(false);
 
   useEffect(() => {
@@ -89,7 +92,7 @@ export default function Onboarding() {
     async function resume() {
       const { data, error } = await (supabase.from("profiles") as ReturnType<typeof supabase.from>)
         .select(
-          "onboarding_goal,onboarding_timeframe_days,onboarding_timeframe_custom_date,onboarding_business_type,onboarding_gate_passed,onboarding_gate_answers,onboarding_first_move",
+          "business_name,onboarding_goal,onboarding_timeframe_days,onboarding_timeframe_custom_date,onboarding_business_type,onboarding_gate_passed,onboarding_gate_answers,onboarding_first_move",
         )
         .eq("id", user!.id)
         .maybeSingle();
@@ -97,12 +100,14 @@ export default function Onboarding() {
       if (error || !data) { setStep(1); return; }
 
       const d = data as Record<string, unknown>;
+      const hasBusinessName = !!(d.business_name as string)?.trim();
       const hasGoal         = !!d.onboarding_goal;
       const hasTimeframe    = !!(d.onboarding_timeframe_days);
       const gatePassed      = !!(d.onboarding_gate_passed);
       const hasBusinessType = !!d.onboarding_business_type;
       const hasFirstMove    = !!d.onboarding_first_move;
 
+      if (hasBusinessName) setBusinessName(d.business_name as string);
       if (hasGoal)         setGoal(d.onboarding_goal as GoalKey);
       if (hasTimeframe)    setTimeframeDays(d.onboarding_timeframe_days as number);
       if (d.onboarding_timeframe_custom_date)
@@ -119,14 +124,12 @@ export default function Onboarding() {
             q2: (saved.q2_answer as GateAnswer) ?? null,
             q3: (saved.q3_answer as GateAnswer) ?? null,
           });
-          // If gate was passed, all three were resolved — mark all as resolved
           if (gatePassed) {
             setResolvedQuestions({ 0: true, 1: true, 2: true });
           }
         }
       }
 
-      // Resume to the furthest step the user reached
       // Restore generation count from DB so the 3-call limit survives refresh.
       if (hasGoal) {
         const { count } = await (supabase.from("first_moves") as ReturnType<typeof supabase.from>)
@@ -135,11 +138,13 @@ export default function Onboarding() {
         if (typeof count === "number") setGenerationCount(count);
       }
 
-      if (hasFirstMove)         setStep(5);
-      else if (hasBusinessType) setStep(5); // go to 5 so first move generates
-      else if (gatePassed)      setStep(4);
-      else if (hasTimeframe)    setStep(3);
-      else if (hasGoal)         setStep(2);
+      // Resume to the furthest step reached (steps shifted by 1 — business name is now step 1)
+      if (hasFirstMove)         setStep(6);
+      else if (hasBusinessType) setStep(6); // go to 6 so first move generates
+      else if (gatePassed)      setStep(5);
+      else if (hasTimeframe)    setStep(4);
+      else if (hasGoal)         setStep(3);
+      else if (hasBusinessName) setStep(2);
       else                      setStep(1);
     }
 
@@ -180,9 +185,9 @@ export default function Onboarding() {
     }
   }
 
-  // Auto-generate when entering step 5 — must be before any early return
+  // Auto-generate when entering step 6 — must be before any early return
   useEffect(() => {
-    if (step !== 5) return;
+    if (step !== 6) return;
     if (firstMoveText || firstMoveLoading) return;
     if (!user || !goal || !businessType) return;
     void generateFirstMove();
@@ -211,11 +216,21 @@ export default function Onboarding() {
   }
 
   async function goToStep2() {
-    if (!goal || saving) return;
+    const name = businessName.trim();
+    if (!name || saving) return;
     setSaving(true);
     try {
-      const { error } = await (supabase.from("profiles") as ReturnType<typeof supabase.from>).update({ onboarding_goal: goal } as Record<string, unknown>).eq("id", user!.id);
-      if (error) console.warn("[onboarding] save goal failed (migrations not run?)", error);
+      // Write to profiles.business_name and brands.name in parallel.
+      const profileUpdate = (supabase.from("profiles") as ReturnType<typeof supabase.from>)
+        .update({ business_name: name } as Record<string, unknown>)
+        .eq("id", user!.id);
+      const brandUpdate = (supabase.from("brands") as ReturnType<typeof supabase.from>)
+        .update({ name } as Record<string, unknown>)
+        .eq("owner_id", user!.id)
+        .eq("is_primary", true);
+      const [{ error: pe }, { error: be }] = await Promise.all([profileUpdate, brandUpdate]);
+      if (pe) console.warn("[onboarding] save business_name to profiles failed", pe);
+      if (be) console.warn("[onboarding] save business_name to brands failed", be);
       setStep(2);
     } finally {
       setSaving(false);
@@ -223,13 +238,11 @@ export default function Onboarding() {
   }
 
   async function goToStep3() {
-    if (!timeframeDays || saving) return;
+    if (!goal || saving) return;
     setSaving(true);
     try {
-      const update: Record<string, unknown> = { onboarding_timeframe_days: timeframeDays };
-      if (customDate) update.onboarding_timeframe_custom_date = customDate;
-      const { error } = await (supabase.from("profiles") as ReturnType<typeof supabase.from>).update(update).eq("id", user!.id);
-      if (error) console.warn("[onboarding] save timeframe failed (migrations not run?)", error);
+      const { error } = await (supabase.from("profiles") as ReturnType<typeof supabase.from>).update({ onboarding_goal: goal } as Record<string, unknown>).eq("id", user!.id);
+      if (error) console.warn("[onboarding] save goal failed (migrations not run?)", error);
       setStep(3);
     } finally {
       setSaving(false);
@@ -237,6 +250,20 @@ export default function Onboarding() {
   }
 
   async function goToStep4() {
+    if (!timeframeDays || saving) return;
+    setSaving(true);
+    try {
+      const update: Record<string, unknown> = { onboarding_timeframe_days: timeframeDays };
+      if (customDate) update.onboarding_timeframe_custom_date = customDate;
+      const { error } = await (supabase.from("profiles") as ReturnType<typeof supabase.from>).update(update).eq("id", user!.id);
+      if (error) console.warn("[onboarding] save timeframe failed (migrations not run?)", error);
+      setStep(4);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function goToStep5() {
     if (!user || !goal || saving) return;
     const q1 = gateAnswers.q1;
     const q2 = gateAnswers.q2;
@@ -245,7 +272,6 @@ export default function Onboarding() {
 
     setSaving(true);
     try {
-      // Single RPC — gate_answers + profiles written atomically in one transaction.
       const { error } = await supabase.rpc("complete_gate" as any, {
         p_goal_key:       goal,
         p_q1:             q1,
@@ -254,23 +280,20 @@ export default function Onboarding() {
         p_coaching_shown: Object.keys(resolvedQuestions).length > 0,
       });
       if (error) console.warn("[onboarding] complete_gate rpc failed (migrations not run?)", error);
-      setStep(4);
+      setStep(5);
     } finally {
       setSaving(false);
     }
   }
 
-  async function goToStep5() {
+  async function goToStep6() {
     if (!businessType || saving) return;
     setSaving(true);
     try {
       const { error } = await (supabase.from("profiles") as ReturnType<typeof supabase.from>).update({ onboarding_business_type: businessType } as Record<string, unknown>).eq("id", user!.id);
       if (error) console.warn("[onboarding] save business type failed (migrations not run?)", error);
-      // Clear existing first move so the useEffect on step 5 regenerates with the new business type.
-      // Do NOT reset generationCount here — the server enforces 3 calls; resetting the client counter
-      // to 0 would let the user see extra regen attempts that the server then 429s.
       setFirstMoveText(null);
-      setStep(5);
+      setStep(6);
     } finally {
       setSaving(false);
     }
@@ -280,6 +303,7 @@ export default function Onboarding() {
     if (!user || !goal || !timeframeDays || !businessType) return;
     setFinalizing(true);
     try {
+      const name = businessName.trim();
       const update: Record<string, unknown> = {
         onboarding_goal: goal,
         onboarding_timeframe_days: timeframeDays,
@@ -287,22 +311,31 @@ export default function Onboarding() {
         onboarding_gate_passed: true,
         onboarding_completed: true,
       };
+      if (name) update.business_name = name;
       if (customDate) update.onboarding_timeframe_custom_date = customDate;
       if (firstMoveText) update.onboarding_first_move = firstMoveText;
 
-      const { error } = await (supabase.from("profiles") as ReturnType<typeof supabase.from>)
-        .upsert(
-          { id: user.id, email: user.email, ...update },
-          { onConflict: "id" }
-        );
+      const profileUpsert = (supabase.from("profiles") as ReturnType<typeof supabase.from>)
+        .upsert({ id: user.id, email: user.email, ...update }, { onConflict: "id" });
+
+      // Also ensure brands.name is set to the real business name at finalize time
+      // in case the step-1 write was missed (e.g. returning user who signed up before this change).
+      const brandUpdate = name
+        ? (supabase.from("brands") as ReturnType<typeof supabase.from>)
+            .update({ name } as Record<string, unknown>)
+            .eq("owner_id", user.id)
+            .eq("is_primary", true)
+        : Promise.resolve({ error: null });
+
+      const [{ error }, { error: brandErr }] = await Promise.all([profileUpsert, brandUpdate]);
 
       if (error) {
         toast.error("Could not save your onboarding data. Please try again.");
         setFinalizing(false);
         return;
       }
+      if (brandErr) console.warn("[onboarding] brand name update failed (non-blocking)", brandErr);
 
-      // Set cache BEFORE navigating so ProtectedRoute never redirects back here.
       markOnboardingDone(user.id);
       window.location.assign("/discovery?welcome=true");
     } catch (e: unknown) {
@@ -315,11 +348,12 @@ export default function Onboarding() {
     gateAnswers.q1 === "yes" && gateAnswers.q2 === "yes" && gateAnswers.q3 === "yes";
 
   const canContinue =
-    step === 1 ? !!goal
-    : step === 2 ? !!timeframeDays
-    : step === 3 ? allGateYes
-    : step === 4 ? !!businessType
-    : step === 5 ? !firstMoveLoading && (firstMoveText?.trim().length ?? 0) > 0
+    step === 1 ? businessName.trim().length >= 2
+    : step === 2 ? !!goal
+    : step === 3 ? !!timeframeDays
+    : step === 4 ? allGateYes
+    : step === 5 ? !!businessType
+    : step === 6 ? !firstMoveLoading && (firstMoveText?.trim().length ?? 0) > 0
     : false;
 
   function handleContinue() {
@@ -327,7 +361,8 @@ export default function Onboarding() {
     else if (step === 2) goToStep3();
     else if (step === 3) goToStep4();
     else if (step === 4) goToStep5();
-    else if (step === 5) setStep(6);
+    else if (step === 5) goToStep6();
+    else if (step === 6) setStep(7);
   }
 
   return (
@@ -344,8 +379,11 @@ export default function Onboarding() {
 
       <main className="flex-1 flex flex-col px-6 lg:px-10 py-10">
         <div className="max-w-2xl w-full mx-auto flex-1">
-          {step === 1 && <StepGoal goal={goal} setGoal={setGoal} />}
-          {step === 2 && (
+          {step === 1 && (
+            <StepBusinessName businessName={businessName} setBusinessName={setBusinessName} />
+          )}
+          {step === 2 && <StepGoal goal={goal} setGoal={setGoal} />}
+          {step === 3 && (
             <StepTimeframe
               goal={goal}
               timeframeDays={timeframeDays}
@@ -357,7 +395,7 @@ export default function Onboarding() {
               computeDaysFromDate={computeDaysFromDate}
             />
           )}
-          {step === 3 && goal && (
+          {step === 4 && goal && (
             <StepGate
               goalKey={goal}
               gateAnswers={gateAnswers}
@@ -366,20 +404,21 @@ export default function Onboarding() {
               setResolvedQuestions={setResolvedQuestions}
             />
           )}
-          {step === 4 && (
+          {step === 5 && (
             <StepBusinessType businessType={businessType} setBusinessType={setBusinessType} />
           )}
-          {step === 5 && (
+          {step === 6 && (
             <StepFirstMove
               text={firstMoveText}
               loading={firstMoveLoading}
               generationCount={generationCount}
               onRegenerate={generateFirstMove}
-              onSkip={() => setStep(6)}
+              onSkip={() => setStep(7)}
             />
           )}
-          {step === 6 && (
+          {step === 7 && (
             <StepComplete
+              businessName={businessName}
               goal={goal}
               timeframeDays={timeframeDays}
               businessType={businessType}
@@ -390,14 +429,14 @@ export default function Onboarding() {
         </div>
 
         <div className="max-w-2xl w-full mx-auto mt-10 flex items-center justify-between">
-          {step > 1 && step < 6 ? (
+          {step > 1 && step < 7 ? (
             <Button variant="ghost" onClick={back} disabled={saving || finalizing || firstMoveLoading}>
               <ArrowLeft className="h-4 w-4 mr-1" /> Back
             </Button>
           ) : (
             <span />
           )}
-          {step < 6 ? (
+          {step < 7 ? (
             <Button
               onClick={handleContinue}
               disabled={!canContinue || saving || firstMoveLoading}
@@ -423,7 +462,40 @@ export default function Onboarding() {
   );
 }
 
-/* ─── Step 1: Goal picker ─────────────────────────────────────────────────── */
+/* ─── Step 1: Business name ───────────────────────────────────────────────── */
+
+function StepBusinessName({
+  businessName,
+  setBusinessName,
+}: {
+  businessName: string;
+  setBusinessName: (v: string) => void;
+}) {
+  return (
+    <div>
+      <h1 className="text-3xl font-semibold tracking-tight">What is your business called?</h1>
+      <p className="text-muted-foreground mt-2">
+        This is what MOXIEMO will use as your brand name throughout the platform.
+      </p>
+      <div className="mt-8">
+        <input
+          type="text"
+          autoFocus
+          placeholder="e.g. Acme Consulting, The Wellness Studio, Smith & Co"
+          value={businessName}
+          onChange={(e) => setBusinessName(e.target.value)}
+          className="w-full border-2 border-border rounded-2xl px-5 py-4 text-base bg-background focus:outline-none focus:border-accent transition placeholder:text-muted-foreground/60"
+          maxLength={120}
+        />
+        {businessName.trim().length > 0 && businessName.trim().length < 2 && (
+          <p className="mt-2 text-sm text-destructive">Please enter at least 2 characters.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ─── Step 2: Goal picker ─────────────────────────────────────────────────── */
 
 function StepGoal({
   goal,
@@ -876,12 +948,14 @@ const BUSINESS_LABELS: Record<BusinessType, string> = {
 };
 
 function StepComplete({
+  businessName,
   goal,
   timeframeDays,
   businessType,
   finalizing,
   onFinalize,
 }: {
+  businessName: string;
   goal: GoalKey | null;
   timeframeDays: number | null;
   businessType: BusinessType | null;
@@ -898,6 +972,17 @@ function StepComplete({
       </p>
 
       <div className="mt-8 rounded-2xl border border-border bg-card px-6 py-6 space-y-4">
+        {businessName.trim() && (
+          <>
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+                Business
+              </div>
+              <div className="font-medium">{businessName.trim()}</div>
+            </div>
+            <div className="border-t border-border" />
+          </>
+        )}
         <div>
           <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
             Goal
