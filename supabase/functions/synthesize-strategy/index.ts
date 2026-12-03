@@ -846,6 +846,37 @@ Deno.serve(async (req) => {
       }
     }
 
+    // ── PLAYBOOK RULES ────────────────────────────────────────────────────────
+    // Fetch active rules from DB and inject into userContent so the synthesis
+    // engine applies them. Failure is non-blocking — synthesis continues without.
+    try {
+      const rulesRes = await fetch(
+        `${supabaseUrl}/rest/v1/playbook_rules?is_active=eq.true&order=conflict_priority.asc&select=rule_key,rule_text,why_line,conflict_priority`,
+        {
+          headers: {
+            apikey: serviceKey!,
+            Authorization: `Bearer ${serviceKey}`,
+            "Content-Type": "application/json",
+          },
+        },
+      );
+      if (rulesRes.ok) {
+        const rules: Array<{ rule_key: string; rule_text: string; why_line: string; conflict_priority: number }> =
+          await rulesRes.json().catch(() => []);
+        if (Array.isArray(rules) && rules.length > 0) {
+          const rulesBlock = rules
+            .map((r, i) => `${i + 1}. [${r.rule_key} | priority ${r.conflict_priority}]\n   Rule: ${r.rule_text}\n   Why: ${r.why_line}`)
+            .join("\n\n");
+          userContent += `\n\nKAREE'S PLAYBOOK RULES (apply these in conflict_priority order — lower number wins):\n${rulesBlock}\n\nFor each section of the strategy, note which rule(s) guided the recommendation. If rules conflict, the lower priority number wins.`;
+          console.log(`[synthesize-strategy] injected ${rules.length} playbook rules into prompt`);
+        }
+      } else {
+        console.warn(`[synthesize-strategy] playbook rules fetch failed status=${rulesRes.status}`);
+      }
+    } catch (rulesErr) {
+      console.warn("[synthesize-strategy] playbook rules fetch failed (non-blocking):", rulesErr);
+    }
+
     // ── DIAGNOSIS STAGE ───────────────────────────────────────────────────────
     // A fast, small Anthropic call that runs BEFORE the main synthesis.
     // Produces where_you_stand (free 2-3 sentence diagnosis) and positioning_line.
