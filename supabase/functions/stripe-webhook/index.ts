@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
 
   function planFromMetadata(metadata: Stripe.Metadata): string {
     const p = metadata?.plan ?? "";
-    return ["foundation", "growth", "scale", "founding_annual"].includes(p) ? p : "foundation";
+    return ["clarity", "momentum", "foundation", "growth", "scale", "founding_annual"].includes(p) ? p : "founding_member";
   }
 
   // Syncs billing state to both profiles (legacy) and accounts (source of truth).
@@ -96,7 +96,7 @@ Deno.serve(async (req) => {
       case "checkout.session.completed": {
         const session    = event.data.object as Stripe.Checkout.Session;
         const userId     = session.metadata?.supabase_user_id;
-        const plan       = session.metadata?.plan ?? "foundation";
+        const plan       = planFromMetadata(session.metadata ?? {});
         const subId      = typeof session.subscription === "string"
           ? session.subscription
           : (session.subscription as Stripe.Subscription | null)?.id ?? null;
