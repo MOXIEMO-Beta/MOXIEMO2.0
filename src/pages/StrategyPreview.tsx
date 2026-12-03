@@ -23,9 +23,56 @@ function normaliseToString(v: unknown): string {
   return String(v);
 }
 
-type Strategy = Record<string, unknown>;
+type Strategy = {
+  id: string;
+  where_you_stand?: string | null;
+  positioning_statement?: string | null;
+  strategy_lane?: string | null;
+};
+
+type StrategySection = {
+  section_key: string;
+  sort_order: number;
+  is_paid: boolean;
+  content: Record<string, unknown>;
+};
 
 type Phase = "generating" | "glimpse" | "paying";
+
+// Map section_key values written by synthesize-strategy to human labels.
+const SECTION_LABELS: Record<string, string> = {
+  voice: "How you sound",
+  pillars: "Content pillars",
+  channel: "How you grow",
+  plan: "Your 90-day plan",
+  positioning: "Your positioning",
+  diagnosis: "Where you stand",
+};
+
+// Hardcoded locked section cards shown to unpaid users.
+// No paid content in the DOM — the teaser IS the content, not blurred real data.
+const LOCKED_SECTIONS = [
+  {
+    key: "who_you_are",
+    label: "Who you are",
+    teaser: "Your brand core, archetype, core values and what you do not compete on.",
+  },
+  {
+    key: "how_you_sound",
+    label: "How you sound",
+    teaser: "Your voice, messaging, one-liner, elevator pitch and the phrases to avoid.",
+  },
+  {
+    key: "how_you_grow",
+    label: "How you grow",
+    teaser: "Channels, your 90-day plan, first two tests and your first week of content.",
+  },
+  {
+    key: "first_30_days",
+    label: "Your first 30 days",
+    teaser: "The month grid with week names. Your posts are waiting.",
+  },
+];
 
 export default function StrategyPreview() {
   const { user } = useAuth();
@@ -37,6 +84,7 @@ export default function StrategyPreview() {
 
   const [phase, setPhase] = useState<Phase>("generating");
   const [strategy, setStrategy] = useState<Strategy | null>(null);
+  const [sections, setSections] = useState<StrategySection[]>([]);
   const [strategyReady, setStrategyReady] = useState(false);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Local override — set to true after payment poll confirms plan activated,
@@ -63,16 +111,17 @@ export default function StrategyPreview() {
       const updatedPlan = (data as { plan?: string } | null)?.plan ?? "founding_member";
       if (updatedPlan !== "founding_member") {
         setForceUnlocked(true);
-        await fetchStrategy();
+        const strat = await fetchStrategy();
+        if (strat?.id) await fetchSections(strat.id);
         await refreshPlan();
         await advance("paid");
-        toast.success("🎉 Your full strategy is now unlocked! Taking you to your dashboard…");
+        toast.success("Your full strategy is now unlocked. Taking you to your dashboard…");
         setTimeout(() => navigate("/app", { replace: true }), 2500);
       } else if (attempts >= MAX) {
         // Webhook timed out — redirect to app anyway, plan will sync eventually
         await refreshPlan();
         await advance("paid");
-        toast.success("Payment confirmed! Redirecting to your dashboard…");
+        toast.success("Payment confirmed. Redirecting to your dashboard…");
         setTimeout(() => navigate("/app", { replace: true }), 1500);
       } else {
         setTimeout(poll, 1500);
@@ -81,24 +130,41 @@ export default function StrategyPreview() {
     poll();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Already paid on page load — fetch strategy and jump straight to full view.
+  // Already paid on page load — fetch strategy + sections and jump straight to full view.
   useEffect(() => {
     if (planLoading) return;
     if (searchParams.get("upgraded") === "1") return; // handled by payment poll
     if (!isPaid) return;
     advance("paid");
-    fetchStrategy().then(() => setPhase("glimpse"));
+    fetchStrategy().then((strat) => {
+      if (strat?.id) fetchSections(strat.id);
+      setPhase("glimpse");
+    });
   }, [isPaid, planLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const fetchStrategy = useCallback(async () => {
+  // Fetch only free columns from strategies.
+  // Paid content columns are never selected — the DB never sends them to the browser.
+  const fetchStrategy = useCallback(async (): Promise<Strategy | null> => {
     if (!user) return null;
-    const q = supabase.from("strategies").select(
-      "id,positioning_statement,target_audience,brand_voice,strategy_lane,content_pillars,primary_channel,archetype,anti_positioning,tone_guidelines,avoid_phrases,primary_goal"
-    );
+    const q = supabase
+      .from("strategies")
+      .select("id,where_you_stand,positioning_statement,strategy_lane");
     const { data } = await (brandId ? q.eq("brand_id", brandId) : q.eq("user_id", user.id)).maybeSingle();
     if (data) setStrategy(data as Strategy);
-    return data;
+    return (data as Strategy | null) ?? null;
   }, [user, brandId]);
+
+  // Fetch strategy_sections for paid users only.
+  // For unpaid users RLS blocks is_paid=true rows automatically,
+  // but we never call this for unpaid users to avoid any DOM exposure.
+  const fetchSections = useCallback(async (strategyId: string) => {
+    const { data } = await supabase
+      .from("strategy_sections")
+      .select("section_key, sort_order, is_paid, content")
+      .eq("strategy_id", strategyId)
+      .order("sort_order");
+    if (data) setSections(data as StrategySection[]);
+  }, []);
 
   // Fire synthesis edge function — silent, keepalive. Called on first load and
   // on auto-retry when the edge function times out without writing a strategy row.
@@ -241,19 +307,18 @@ export default function StrategyPreview() {
     );
   }
 
-  // ── Glimpse phase ──────────────────────────────────────────────────────────
-  const posStatement = normaliseToString(strategy?.positioning_statement);
-  const audience = normaliseToString(strategy?.target_audience);
-  const voice = normaliseToString(strategy?.brand_voice);
-  const contentPillars = normaliseToString(strategy?.content_pillars);
-  const primaryChannel = normaliseToString(strategy?.primary_channel);
-  const archetype = normaliseToString(strategy?.archetype);
-  const antiPositioning = normaliseToString(strategy?.anti_positioning);
-  const toneGuidelines = normaliseToString(strategy?.tone_guidelines);
-  const avoidPhrases = normaliseToString(strategy?.avoid_phrases);
-  const primaryGoal = normaliseToString(strategy?.primary_goal);
+  // ── Shared card helpers ────────────────────────────────────────────────────
+  function FreeCard({ kicker, children }: { kicker: string; children: React.ReactNode }) {
+    return (
+      <div style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 16, padding: 28, marginBottom: 16 }}>
+        <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, color: C.coral, marginBottom: 10 }}>
+          {kicker}
+        </div>
+        {children}
+      </div>
+    );
+  }
 
-  // ── Strategy card helper ───────────────────────────────────────────────────
   function StratCard({ label, value }: { label: string; value: string }) {
     if (!value) return null;
     return (
@@ -268,22 +333,13 @@ export default function StrategyPreview() {
     );
   }
 
+  // ── Glimpse phase ──────────────────────────────────────────────────────────
+  const whereYouStand = normaliseToString(strategy?.where_you_stand);
+  const posStatement = normaliseToString(strategy?.positioning_statement);
+
   if (phase === "glimpse" || phase === "paying") {
     return (
       <div style={{ minHeight: "100dvh", background: C.paper }}>
-        <style>{`
-          .moxi-plan-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 14px;
-          }
-          @media (max-width: 860px) {
-            .moxi-plan-grid { grid-template-columns: repeat(2, 1fr); }
-          }
-          @media (max-width: 480px) {
-            .moxi-plan-grid { grid-template-columns: 1fr; }
-          }
-        `}</style>
         {/* Header */}
         <div style={{ background: C.white, borderBottom: `1px solid ${C.border}`, padding: "12px 24px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <img src="/moxiemo-logo-header.png" alt="MOXIEMO" style={{ height: 32, width: "auto", objectFit: "contain" }} />
@@ -292,7 +348,7 @@ export default function StrategyPreview() {
           </span>
         </div>
 
-        <div style={{ maxWidth: isPaid ? 760 : 960, margin: "0 auto", padding: "40px 24px" }}>
+        <div style={{ maxWidth: 760, margin: "0 auto", padding: "40px 24px" }}>
           {/* Headline */}
           <div style={{ marginBottom: 32 }}>
             <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" as const, color: C.coral }}>
@@ -303,84 +359,90 @@ export default function StrategyPreview() {
             </h1>
             <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.muted, margin: 0, lineHeight: 1.6 }}>
               {isPaid
-                ? "Everything MOXIEMO built for your brand — use it to drive every content decision."
+                ? "Everything MOXIEMO built for your brand. Use it to drive every content decision."
                 : "MOXIEMO has built your full marketing strategy. Read your free section below, then unlock the rest."}
             </p>
           </div>
 
-          {/* Always visible: positioning */}
-          <StratCard label="Positioning Statement" value={posStatement || "Your positioning will appear here."} />
-          {audience && <StratCard label="Who buys from you" value={audience} />}
+          {/* Free content — always shown to all users */}
+          {whereYouStand && (
+            <FreeCard kicker="Where you stand">
+              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 16, color: C.ink, lineHeight: 1.7, margin: 0, fontWeight: 400 }}>
+                {whereYouStand}
+              </p>
+            </FreeCard>
+          )}
 
-          {/* Paid: show all sections unlocked */}
+          {posStatement && (
+            <FreeCard kicker="Your positioning">
+              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.ink, lineHeight: 1.65, margin: 0 }}>
+                {posStatement}
+              </p>
+            </FreeCard>
+          )}
+
+          {/* Paid: render sections from DB */}
           {isPaid ? (
             <>
-              {voice && <StratCard label="Brand Voice & Tone" value={voice} />}
-              {toneGuidelines && <StratCard label="Tone Guidelines" value={toneGuidelines} />}
-              {avoidPhrases && <StratCard label="Phrases to Avoid" value={avoidPhrases} />}
-              {contentPillars && <StratCard label="Content Pillars" value={contentPillars} />}
-              {primaryChannel && <StratCard label="Primary Channel" value={primaryChannel} />}
-              {archetype && <StratCard label="Brand Archetype" value={archetype} />}
-              {antiPositioning && <StratCard label="Anti-Positioning" value={antiPositioning} />}
-              {primaryGoal && <StratCard label="Primary Goal" value={primaryGoal} />}
+              {sections
+                .filter((s) => s.is_paid)
+                .map((s) => {
+                  const label = SECTION_LABELS[s.section_key] ?? s.section_key;
+                  // Flatten content to a readable string for display.
+                  const contentStr = Object.entries(s.content)
+                    .filter(([, v]) => v && typeof v === "string")
+                    .map(([k, v]) => `${k}: ${v}`)
+                    .join("\n\n");
+                  if (!contentStr) return null;
+                  return <StratCard key={s.section_key} label={label} value={contentStr} />;
+                })}
               <div style={{ marginTop: 32, textAlign: "center" as const }}>
                 <button
                   onClick={() => navigate("/app")}
                   style={{ background: C.coral, color: "#fff", border: "none", borderRadius: 12, padding: "14px 40px", fontFamily: "'DM Sans Variable',sans-serif", fontWeight: 700, fontSize: 15, cursor: "pointer" }}
                 >
-                  Go to Dashboard →
+                  Go to Dashboard
                 </button>
               </div>
             </>
           ) : (
             <>
-          {/* Free: locked sections */}
-          {[
-            { label: "Who you are", teaser: "Your brand core, positioning, archetype and what you do not compete on." },
-            { label: "How you sound", teaser: "Your voice, messaging, one-liner, elevator pitch and content strategy." },
-            { label: "How you grow", teaser: "Channels, your 90-day plan, first two tests and your first week of content." },
-            { label: "Your first 30 days", teaser: "Week names visible. Posts exist for you, waiting to be unlocked." },
-          ].map((sec) => (
-            <div
-              key={sec.label}
-              style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 16, padding: 28, marginBottom: 16, position: "relative", overflow: "hidden" }}
-            >
-              <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, color: C.muted, marginBottom: 10 }}>
-                {sec.label}
-              </div>
-              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.ink, lineHeight: 1.65, margin: 0, filter: "blur(4px)", userSelect: "none" }}>
-                {sec.teaser}
-              </p>
-              <div style={{
-                position: "absolute", inset: 0, background: "rgba(247,245,241,0.6)",
-                backdropFilter: "blur(2px)", WebkitBackdropFilter: "blur(2px)",
-                display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 14,
-              }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 24, padding: "8px 16px" }}>
-                  <Lock size={14} color={C.muted} />
-                  <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, fontWeight: 600, color: C.muted }}>
-                    Unlock with Clarity or Momentum
-                  </span>
+              {/* Unpaid: hardcoded locked cards — NO paid content in the DOM at all */}
+              {LOCKED_SECTIONS.map((sec) => (
+                <div
+                  key={sec.key}
+                  style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 16, padding: 28, marginBottom: 16, position: "relative" as const }}
+                >
+                  <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, color: C.muted, marginBottom: 8 }}>
+                    {sec.label}
+                  </div>
+                  <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.muted, lineHeight: 1.65, margin: "0 0 16px" }}>
+                    {sec.teaser}
+                  </p>
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 8, background: C.paper, border: `1.5px solid ${C.border}`, borderRadius: 24, padding: "6px 14px" }}>
+                    <Lock size={13} color={C.muted} />
+                    <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 600, color: C.muted }}>
+                      Unlock with Clarity or Momentum
+                    </span>
+                  </div>
                 </div>
-              </div>
-            </div>
-          ))}
+              ))}
 
-          {/* Paywall — Plan Picker */}
-          <div style={{ marginTop: 40 }}>
-            <div style={{ textAlign: "center" as const, marginBottom: 28 }}>
-              <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" as const, color: C.coral }}>
-                Choose your plan
-              </span>
-              <h2 style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 28, fontWeight: 800, color: C.ink, margin: "8px 0 8px", lineHeight: 1.15 }}>
-                Unlock your full strategy
-              </h2>
-              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.muted, margin: 0, lineHeight: 1.6 }}>
-                Your founding price locks at checkout and stays for life.
-              </p>
-            </div>
-            <PlanPicker defaultSelected="momentum" />
-          </div>
+              {/* Paywall — Plan Picker */}
+              <div style={{ marginTop: 40 }}>
+                <div style={{ textAlign: "center" as const, marginBottom: 28 }}>
+                  <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" as const, color: C.coral }}>
+                    Choose your plan
+                  </span>
+                  <h2 style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 28, fontWeight: 800, color: C.ink, margin: "8px 0 8px", lineHeight: 1.15 }}>
+                    Unlock your full strategy
+                  </h2>
+                  <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.muted, margin: 0, lineHeight: 1.6 }}>
+                    Your founding price locks at checkout and stays for life.
+                  </p>
+                </div>
+                <PlanPicker defaultSelected="momentum" />
+              </div>
             </>
           )}
         </div>

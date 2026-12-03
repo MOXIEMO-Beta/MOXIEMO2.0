@@ -581,6 +581,54 @@ Deno.serve(async (req) => {
         throw new Error("strategy upsert returned no row id");
       }
 
+      // Write where_you_stand + update positioning_statement from diagnosis result.
+      if (diagnosisResult) {
+        const diagPatch: Record<string, string> = {
+          where_you_stand: diagnosisResult.where_you_stand,
+        };
+        // Only update positioning_statement from diagnosis if the main synthesis
+        // did not already produce one — the main synthesis is always authoritative.
+        if (!strategy.positioning_statement && diagnosisResult.positioning_line) {
+          diagPatch.positioning_statement = diagnosisResult.positioning_line;
+        }
+        await fetch(`${supabaseUrl}/rest/v1/strategies?id=eq.${strategyRow.id}`, {
+          method: "PATCH",
+          headers: {
+            apikey: serviceKey,
+            Authorization: `Bearer ${serviceKey}`,
+            "Content-Type": "application/json",
+            Prefer: "return=minimal",
+          },
+          body: JSON.stringify(diagPatch),
+        }).catch((e) => console.warn("[synthesize-strategy] where_you_stand patch failed (non-blocking):", e));
+      }
+
+      // Write the diagnosis section row (free, sort_order 0).
+      if (diagnosisResult) {
+        const diagSectionRow = {
+          strategy_id: strategyRow.id,
+          user_id: resolvedUserId,
+          brand_id: effectiveBrandId,
+          section_key: "diagnosis",
+          sort_order: 0,
+          is_paid: false,
+          content: {
+            where_you_stand: diagnosisResult.where_you_stand,
+            positioning_line: diagnosisResult.positioning_line,
+          },
+        };
+        await fetch(`${supabaseUrl}/rest/v1/strategy_sections?on_conflict=strategy_id,section_key`, {
+          method: "POST",
+          headers: {
+            apikey: serviceKey,
+            Authorization: `Bearer ${serviceKey}`,
+            "Content-Type": "application/json",
+            Prefer: "resolution=merge-duplicates,return=minimal",
+          },
+          body: JSON.stringify([diagSectionRow]),
+        }).catch((e) => console.warn("[synthesize-strategy] diagnosis section upsert failed (non-blocking):", e));
+      }
+
       const ef = strategy.enhanced_foundation ?? {};
       const sectionDefs = [
         { section_key: "positioning", sort_order: 1, is_paid: false, content: {
@@ -796,6 +844,66 @@ Deno.serve(async (req) => {
           userContent += `\n\nNote: website content may not match this business — prioritise Discovery answers over any scraped context.`;
         }
       }
+    }
+
+    // ── DIAGNOSIS STAGE ───────────────────────────────────────────────────────
+    // A fast, small Anthropic call that runs BEFORE the main synthesis.
+    // Produces where_you_stand (free 2-3 sentence diagnosis) and positioning_line.
+    // Uses synthesisSource which is fully assembled at this point.
+    // Failure is non-blocking — the main synthesis always continues regardless.
+    let diagnosisResult: { where_you_stand: string; positioning_line: string } | null = null;
+    try {
+      const diagRes = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-6",
+          max_tokens: 800,
+          system: `You are MOXIEMO, a marketing strategist. Read this discovery transcript and write a sharp, specific diagnosis of this business. Use "I" not "we". No contractions. No em dashes. Be specific — name what works, what does not, and the exact gap. Write as if you are sitting across from the founder.`,
+          messages: [
+            {
+              role: "user",
+              content: `Read this discovery transcript and write a diagnosis for this business.\n\nwhere_you_stand: 2 to 3 sentences. MOXIE's read of this business today. What is working, what is not, the specific gap that matters most. Written in direct plain language. Specific to their answers — could not have been written for any other business. No contractions. No em dashes. Speaks as "I".\n\npositioning_line: one sentence, the single clearest positioning statement derived from the discovery. Under 20 words.\n\n${synthesisSource}`,
+            },
+          ],
+          tools: [
+            {
+              name: "write_diagnosis",
+              description: "Write the free diagnosis for this business.",
+              input_schema: {
+                type: "object",
+                properties: {
+                  where_you_stand: { type: "string", description: "2-3 sentence MOXIE diagnosis: what works, what does not, the specific gap. No contractions, no em dashes, speaks as I." },
+                  positioning_line: { type: "string", description: "One sentence positioning statement under 20 words." },
+                },
+                required: ["where_you_stand", "positioning_line"],
+              },
+            },
+          ],
+          tool_choice: { type: "tool", name: "write_diagnosis" },
+        }),
+      });
+      if (diagRes.ok) {
+        const diagBody = await diagRes.json().catch(() => null);
+        const toolUse = Array.isArray(diagBody?.content)
+          ? diagBody.content.find((b: any) => b.type === "tool_use" && b.name === "write_diagnosis")
+          : null;
+        if (toolUse?.input?.where_you_stand && toolUse?.input?.positioning_line) {
+          diagnosisResult = {
+            where_you_stand: String(toolUse.input.where_you_stand).trim(),
+            positioning_line: String(toolUse.input.positioning_line).trim(),
+          };
+          console.log(`[synthesize-strategy] diagnosis complete where_you_stand_chars=${diagnosisResult.where_you_stand.length}`);
+        }
+      } else {
+        console.warn(`[synthesize-strategy] diagnosis call failed status=${diagRes.status}`);
+      }
+    } catch (diagErr) {
+      console.warn("[synthesize-strategy] diagnosis stage failed (non-blocking):", diagErr);
     }
 
     // Dynamic max_tokens for BOTH lanes:
