@@ -299,12 +299,12 @@ export default function StrategyPreview() {
               Your Marketing Strategy
             </span>
             <h1 style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 32, fontWeight: 800, color: C.ink, margin: "8px 0 12px", lineHeight: 1.15 }}>
-              {isPaid ? "Your full strategy is unlocked" : "Here's your free glimpse"}
+              {isPaid ? "Your full strategy is unlocked" : "Where you stand"}
             </h1>
             <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.muted, margin: 0, lineHeight: 1.6 }}>
               {isPaid
                 ? "Everything MOXIEMO built for your brand — use it to drive every content decision."
-                : "MOXIEMO has built your full marketing strategy. Here's a preview — upgrade to unlock everything."}
+                : "MOXIEMO has built your full marketing strategy. Read your free section below, then unlock the rest."}
             </p>
           </div>
 
@@ -336,10 +336,10 @@ export default function StrategyPreview() {
             <>
           {/* Free: locked sections */}
           {[
-            { label: "Brand Voice & Tone", teaser: voice ? `${voice.slice(0, 60)}…` : "Your authentic brand voice and writing style." },
-            { label: "Content Pillars", teaser: "The 3–5 topics you'll own to build authority." },
-            { label: "Channel Strategy", teaser: "Where to focus — ranked by your audience." },
-            { label: "90-Day Action Plan", teaser: "Week-by-week tasks to build momentum fast." },
+            { label: "Who you are", teaser: "Your brand core, positioning, archetype and what you do not compete on." },
+            { label: "How you sound", teaser: "Your voice, messaging, one-liner, elevator pitch and content strategy." },
+            { label: "How you grow", teaser: "Channels, your 90-day plan, first two tests and your first week of content." },
+            { label: "Your first 30 days", teaser: "Week names visible. Posts exist for you, waiting to be unlocked." },
           ].map((sec) => (
             <div
               key={sec.label}
@@ -359,7 +359,7 @@ export default function StrategyPreview() {
                 <div style={{ display: "flex", alignItems: "center", gap: 8, background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 24, padding: "8px 16px" }}>
                   <Lock size={14} color={C.muted} />
                   <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, fontWeight: 600, color: C.muted }}>
-                    Unlock with Foundation
+                    Unlock with Clarity or Momentum
                   </span>
                 </div>
               </div>
@@ -376,10 +376,10 @@ export default function StrategyPreview() {
                 Unlock your full strategy
               </h2>
               <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.muted, margin: 0, lineHeight: 1.6 }}>
-                Pick the plan that fits where you are. Cancel anytime.
+                Your founding price locks at checkout and stays for life.
               </p>
             </div>
-            <PlanPicker defaultSelected="growth" />
+            <PlanPicker defaultSelected="momentum" />
           </div>
             </>
           )}

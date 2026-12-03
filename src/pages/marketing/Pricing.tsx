@@ -1,5 +1,6 @@
 import { getCtaLabel, trackCtaClick } from "@/lib/ctaVariant";
 import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { Button } from "@/components/ui/button";
@@ -54,11 +55,23 @@ const tabBase: CSSProperties = {
 const activeTab: CSSProperties = { ...tabBase, fontWeight: 600, background: "#fff", color: INK, boxShadow: "0 1px 4px rgba(0,0,0,.1)" };
 const inactiveTab: CSSProperties = { ...tabBase, fontWeight: 400, background: "transparent", color: "#6c6a60" };
 
+function useSeatCount() {
+  const [taken, setTaken] = useState<number | null>(null);
+  useEffect(() => {
+    import("@/integrations/supabase/client").then(({ supabase }) => {
+      supabase.from("reservations").select("id", { count: "exact", head: true }).then(({ count }) => setTaken(count ?? 0));
+    });
+  }, []);
+  return taken;
+}
+
 export default function Pricing() {
-  const [billing, setBilling] = useState<Billing>(DEFAULT_BILLING);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
-  const isAnnual = billing === "annual";
-  const billingLabel = isAnnual ? "/year" : "/month";
+  const billing: Billing = "monthly";
+  const billingLabel = "/month";
+  const seatsTaken = useSeatCount();
+  const nextSeat = seatsTaken !== null ? seatsTaken + 1 : null;
+  const foundingFull = seatsTaken !== null && seatsTaken >= 100;
 
   return (
     <div style={{ background: CREAM, color: INK, fontFamily: "'DM Sans Variable', sans-serif", WebkitFontSmoothing: "antialiased", overflowX: "hidden", position: "relative" }}>
@@ -139,16 +152,22 @@ export default function Pricing() {
           <div style={{ ...mono, display: "flex", alignItems: "center", gap: 10, fontSize: 11, letterSpacing: "0.2em", textTransform: "uppercase", color: "#8a877a", marginBottom: 28 }}>
             <span style={{ width: 7, height: 7, background: CORAL, display: "inline-block" }} />PLANS
           </div>
-          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 24, flexWrap: "wrap", marginBottom: 18 }}>
-            <h2 style={{ ...serif, fontWeight: 600, fontSize: "clamp(30px,4vw,52px)", lineHeight: 1.1, letterSpacing: "-0.02em", margin: 0, color: INK, maxWidth: 580 }}>Pick the plan that fits how many brands you run.</h2>
-            <div style={{ display: "inline-flex", background: "#e8e3d8", borderRadius: 999, padding: 4, gap: 2, flex: "none" }}>
-              <Button variant="ghost" aria-pressed={billing === "monthly"} onClick={() => setBilling("monthly")} style={billing === "monthly" ? activeTab : inactiveTab}>Monthly</Button>
-              <Button variant="ghost" aria-pressed={billing === "annual"} onClick={() => setBilling("annual")} style={billing === "annual" ? activeTab : inactiveTab}>Annual &nbsp;<span style={{ color: "#5f6a52", fontSize: 11, ...mono, letterSpacing: "0.06em" }}>SAVE 17%</span></Button>
-            </div>
+          <div style={{ marginBottom: 18 }}>
+            <h2 style={{ ...serif, fontWeight: 600, fontSize: "clamp(30px,4vw,52px)", lineHeight: 1.1, letterSpacing: "-0.02em", margin: "0 0 16px", color: INK, maxWidth: 580 }}>Pick the plan that fits how many brands you run.</h2>
+            {!foundingFull && nextSeat !== null && (
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 10, background: "#FFF8F7", border: "1.5px solid " + CORAL, borderRadius: 999, padding: "10px 24px", marginBottom: 8 }}>
+                <span style={{ fontSize: 14, fontWeight: 700, color: CORAL }}>Seat {nextSeat} of 100</span>
+                <span style={{ fontSize: 13, color: "#6B6860" }}>— 50% off for life. Locks at checkout.</span>
+              </div>
+            )}
+            {foundingFull && (
+              <div style={{ display: "inline-flex", alignItems: "center", background: "#F4EFE5", border: "1.5px solid #E5E0D8", borderRadius: 999, padding: "10px 24px", marginBottom: 8 }}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: "#6B6860" }}>All 100 founding seats are taken. Standard prices apply.</span>
+              </div>
+            )}
           </div>
 
-
-          <div className="mo-tiers" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 18, alignItems: "start" }}>
+          <div className="mo-tiers" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18, alignItems: "start", maxWidth: 820 }}>
             {plans.map((plan, index) => {
               const prices = getPlanPrice(plan, billing);
               return (
@@ -166,13 +185,6 @@ export default function Pricing() {
                   <path d="M24 25C24 14 38 9 38 9C38 20 31 26 24 25Z" fill="#A8CBA8" stroke="rgba(255,255,255,0.45)" strokeWidth="1.5" strokeLinejoin="round" />
                   <ellipse cx="24" cy="15" rx="5.5" ry="7" fill="#A8CBA8" stroke="rgba(255,255,255,0.45)" strokeWidth="1.5" />
                   <path d="M15 43h18" stroke="rgba(255,255,255,0.2)" strokeWidth="1.5" strokeLinecap="round" />
-                </svg>,
-<svg width="56" height="56" viewBox="0 0 48 48" fill="none">
-                  <circle cx="24" cy="13" r="5.5" fill="#E8C87A" stroke={INK} strokeWidth="1.5" opacity="0.65" />
-                  <circle cx="11" cy="31" r="4" fill="#E8C87A" stroke={INK} strokeWidth="1.5" opacity="0.5" />
-                  <circle cx="37" cy="29" r="4.5" fill="#E8C87A" stroke={INK} strokeWidth="1.5" opacity="0.5" />
-                  <circle cx="24" cy="41" r="3" fill="#E8C87A" stroke={INK} strokeWidth="1.5" opacity="0.4" />
-                  <path d="M24 18L11 31M24 18L37 29M11 35L24 41M37 33L24 41" stroke={INK} strokeWidth="1" strokeLinecap="round" opacity="0.12" />
                 </svg>][index]}
                     name={plan.name}
                     desc={plan.promise}
@@ -180,13 +192,14 @@ export default function Pricing() {
                     brands={plan.brands}
                     price={formatPrice(prices.standard)}
                     founding={formatPrice(prices.first100)}
+                    foundingFull={foundingFull}
+                    nextSeat={nextSeat}
                     billingLabel={billingLabel}
-                    ctaLabel={`Start with ${plan.name}`}
+                    ctaLabel={foundingFull ? `Start with ${plan.name}` : `Claim seat ${nextSeat ?? ""}`}
                     ctaVariant={index === 1 ? "coral" : "outline"}
                     ctaHref="/founding"
                     features={plan.features}
                   />
-                  {index === 2 && <p style={{ fontSize: 14, lineHeight: 1.6, margin: "20px 0 0" }}>Running more than three brands? <a href="mailto:hello@buildwithmoxiemo.com" style={{ color: CORAL }}>Let's talk.</a></p>}
                 </div>
               );
             })}
@@ -282,8 +295,8 @@ export default function Pricing() {
             <svg width="30" height="30" viewBox="0 0 30 30" fill="none"><path d="M15 3L4 8.5v8c0 7 5 12.5 11 14 6-1.5 11-7 11-14v-8L15 3z" stroke={CORAL} strokeWidth="1.5" strokeLinejoin="round" fill="none" /><path d="M10 15.5l3.5 3.5 7.5-8" stroke={CORAL} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </div>
           <div style={{ ...mono, fontSize: 11, letterSpacing: "0.2em", textTransform: "uppercase", color: "#6c6a60", marginBottom: 24 }}>{pricingOffer.refundDays}-DAY GUARANTEE</div>
-          <h2 style={{ ...serif, fontWeight: 600, fontSize: "clamp(38px,5vw,66px)", lineHeight: 1.07, letterSpacing: "-0.025em", margin: "0 0 28px", color: CREAM }}>Try it for {pricingOffer.refundDays} days.</h2>
-          <p style={{ fontSize: 17, lineHeight: 1.75, color: "#8a877a", margin: "0 0 20px" }}>Complete discovery. Approve your first content. Publish it. If MOXIEMO does not give you a strategy that sounds like you and a clear next step, ask for a full refund within {pricingOffer.refundDays} days. Your strategy is yours to keep either way.</p>
+          <h2 style={{ ...serif, fontWeight: 600, fontSize: "clamp(38px,5vw,66px)", lineHeight: 1.07, letterSpacing: "-0.025em", margin: "0 0 28px", color: CREAM }}>14-day money-back guarantee.</h2>
+          <p style={{ fontSize: 17, lineHeight: 1.75, color: "#8a877a", margin: "0 0 20px" }}>Complete discovery. Approve your first content. If MOXIEMO does not give you a strategy that sounds like you and a clear next step, ask for a full refund within 14 days of your first payment. Your strategy is yours to keep either way.</p>
 
         </div>
       </section>
@@ -318,7 +331,7 @@ export default function Pricing() {
 
       {/* FOOTER CTA */}
       <section style={{ background: CREAM, borderTop: "1px solid rgba(19,19,15,0.08)", padding: "80px 40px", textAlign: "center" }}>
-        <h2 style={{ ...serif, fontWeight: 400, fontSize: "clamp(28px,3.5vw,46px)", lineHeight: 1.2, letterSpacing: "-0.015em", margin: "0 0 14px", color: INK, fontStyle: "italic" }}>Still have questions?<br />We answer personally.</h2>
+        <h2 style={{ ...serif, fontWeight: 400, fontSize: "clamp(28px,3.5vw,46px)", lineHeight: 1.2, letterSpacing: "-0.015em", margin: "0 0 14px", color: INK, fontStyle: "italic" }}>Still have questions?<br />I answer personally.</h2>
         <p style={{ fontSize: 16, color: "#6c6a60", margin: "0 0 36px" }}>Email us at <a href="mailto:hello@buildwithmoxiemo.com" style={{ color: CORAL, textDecoration: "none", fontWeight: 600 }}>hello@buildwithmoxiemo.com</a></p>
         <Button asChild variant="ghost" className="h-auto whitespace-normal"><a href="/founding" onClick={trackCtaClick} className="mo-dark-btn whitespace-nowrap" style={{ display: "inline-flex", alignItems: "center", gap: 10, background: INK, color: CREAM, fontWeight: 600, fontSize: 15, padding: "15px 30px", borderRadius: 999, textDecoration: "none" }}>{getCtaLabel()} <Arrow size={15} color={CREAM} /></a></Button>
       </section>
@@ -329,7 +342,7 @@ export default function Pricing() {
 }
 
 function Tier({
-  dark, icon, name, desc, bestFor, brands, price, founding, billingLabel, ctaLabel, ctaVariant, ctaHref, features, checkColor = CORAL,
+  dark, icon, name, desc, bestFor, brands, price, founding, foundingFull, nextSeat, billingLabel, ctaLabel, ctaVariant, ctaHref, features, checkColor = CORAL,
 }: {
   dark: boolean;
   icon: ReactNode;
@@ -339,6 +352,8 @@ function Tier({
   brands: number;
   price: string;
   founding: string;
+  foundingFull: boolean;
+  nextSeat: number | null;
   billingLabel: string;
   ctaLabel: string;
   ctaVariant: "outline" | "coral";
@@ -367,11 +382,19 @@ function Tier({
         <p style={{ fontSize: 13.5, color: "#6c6a60", lineHeight: 1.5, margin: "0 0 24px", minHeight: 40 }}>{desc}</p>
         <p style={{ fontSize: 13.5, lineHeight: 1.5, color: featTextColor, margin: "0 0 12px" }}>Best for: {bestFor}</p>
         <p style={{ fontSize: 13.5, color: featTextColor, margin: "0 0 24px" }}>Brands included: {brands}</p>
-        <div className={`pricing-card-price${dark ? " pricing-card-price-dark" : ""}`}>
-          <s>{price}{billingLabel}</s>
-          <div><strong>{founding}</strong><span>{billingLabel}</span></div>
+        {foundingFull ? (
+          <div className={`pricing-card-price${dark ? " pricing-card-price-dark" : ""}`}>
+            <div><strong>{price}</strong><span>{billingLabel}</span></div>
+          </div>
+        ) : (
+          <div className={`pricing-card-price${dark ? " pricing-card-price-dark" : ""}`}>
+            <s style={{ color: dark ? "#6c6a60" : "#9B9690" }}>{price}{billingLabel}</s>
+            <div><strong>{founding}</strong><span>{billingLabel}</span></div>
+          </div>
+        )}
+        <div style={{ ...mono, fontSize: 10.5, color: CORAL, letterSpacing: "0.1em", marginBottom: 22 }}>
+          {foundingFull ? "STANDARD PRICE" : `FOUNDING PRICE · SEAT ${nextSeat ?? ""} OF 100`}
         </div>
-        <div style={{ ...mono, fontSize: 10.5, color: CORAL, letterSpacing: "0.1em", marginBottom: 22 }}>FOUNDING PRICE</div>
         {ctaVariant === "outline" && (
           <Button asChild variant="ghost" className="h-auto whitespace-normal"><a href={ctaHref || "/founding"} className="mo-foundation-cta" style={{ display: "block", textAlign: "center", background: CREAM, color: INK, fontWeight: 600, fontSize: 14, padding: "13px 18px", borderRadius: 8, textDecoration: "none", border: `1.5px solid ${INK}` }}>{ctaLabel}</a></Button>
         )}

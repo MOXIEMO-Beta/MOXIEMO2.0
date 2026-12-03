@@ -64,7 +64,8 @@ type Lane = "lane1" | "lane2" | "offer_gtm";
 type OfferStage = "gate" | "intake" | "chat" | "done";
 
 // Strip the hidden mode-tracking tag from assistant messages before displaying.
-const MODE_TAG_RE = /\n?\[MODE:(standard|coaching|placeholder)\]\s*\[Q:\d+\]\s*$/i;
+// Tags can appear anywhere (start, middle, end) depending on how Claude orders them.
+const MODE_TAG_RE = /\n?\[MODE:(standard|coaching|placeholder)\]\s*\[Q:\d+\]\s*/gi;
 const stripModeTag = (text: string) => text.replace(MODE_TAG_RE, "").trimEnd();
 
 type UserContext = { firstName?: string; role?: string; businessName?: string };
@@ -736,6 +737,29 @@ export default function Discovery() {
       });
 
       if (!response.ok || !response.body) {
+        if (response.status === 409) {
+          // Duplicate in-flight — a synthesis for this session is already running.
+          // Poll DB until it completes (up to 8 min) rather than showing a failure screen.
+          console.log("[synthesize] 409 duplicate in-flight — polling for completion");
+          for (let i = 0; i < 48; i++) {
+            await new Promise((r) => setTimeout(r, 10_000));
+            const { data: poll } = await supabase
+              .from("discovery_sessions")
+              .select("synthesis_status")
+              .eq("id", sessionId!)
+              .maybeSingle();
+            const st = (poll as any)?.synthesis_status;
+            if (st === "completed") {
+              refreshProgress();
+              setStrategyReady(true);
+              return;
+            }
+            if (st === "failed") {
+              throw new Error("Strategy generation failed. Please retry.");
+            }
+          }
+          throw new Error("Strategy generation timed out waiting for in-flight run.");
+        }
         throw new Error(`synthesize-strategy returned ${response.status}`);
       }
 
@@ -770,22 +794,49 @@ export default function Discovery() {
         await new Promise((r) => setTimeout(r, 1500));
         const { data: stratCheck } = await supabase
           .from("discovery_sessions")
-          .select("synthesis_status")
+          .select("synthesis_status, synthesis_last_error")
           .eq("id", sessionId!)
           .maybeSingle();
-        if ((stratCheck as any)?.synthesis_status === "completed") {
-          // Strategy saved — treat as success
+        const synthStatus = (stratCheck as any)?.synthesis_status;
+        const synthError = (stratCheck as any)?.synthesis_last_error;
+        console.log("[synthesize] stream ended without complete — DB synthesis_status:", synthStatus, "last_error:", synthError);
+        if (synthStatus === "completed") {
           refreshProgress();
           setStrategyReady(true);
           return;
         }
-        throw new Error("Stream ended without completion");
+        throw new Error(synthError || "Stream ended without completion");
       }
 
       refreshProgress();
       setStrategyReady(true);
     } catch (e: any) {
       console.error("synthesize error:", e);
+      // Don't show a failure screen — stay on the interstitial and poll DB.
+      // Synthesis may have succeeded in the background even if the SSE connection dropped.
+      // Poll every 10s for up to 10 minutes; auto-retry once if still failed.
+      let retried = false;
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 10_000));
+        const { data: poll } = await supabase
+          .from("discovery_sessions")
+          .select("synthesis_status")
+          .eq("id", sessionId!)
+          .maybeSingle();
+        const st = (poll as any)?.synthesis_status;
+        if (st === "completed") {
+          refreshProgress();
+          setStrategyReady(true);
+          return;
+        }
+        if ((st === "failed" || st === null || st === undefined) && !retried) {
+          retried = true;
+          // Auto-retry once silently — edge function will be in a new 5-min idempotency window
+          synthesize(lastSynthHistoryRef.current ?? messages);
+          return;
+        }
+      }
+      // 10 minutes passed with no result — only now show something went wrong
       setSynthFailed(true);
       setSynthesizing(false);
     }
@@ -818,20 +869,6 @@ export default function Discovery() {
         done={strategyReady}
         onFadedOut={() => navigate("/app/strategy")}
       />
-      {synthFailed && !synthesizing && !strategyReady && (
-        <div className="fixed inset-0 z-[101] flex flex-col items-center justify-center gap-4" style={{ background: "radial-gradient(ellipse at center, #181B22 0%, #0B0C10 100%)" }}>
-          <p style={{ color: "#fff", fontSize: 20, fontWeight: 700 }}>Strategy build failed</p>
-          <p style={{ color: "rgba(255,255,255,0.6)", fontSize: 14, maxWidth: 360, textAlign: "center" }}>
-            MOXIEMO hit a timeout. This happens on long conversations. One tap retries.
-          </p>
-          <button
-            onClick={() => { setSynthFailed(false); synthesize(lastSynthHistoryRef.current ?? messages); }}
-            style={{ background: "#FF6B5C", color: "#fff", border: "none", borderRadius: 8, padding: "12px 24px", fontSize: 15, fontWeight: 600, cursor: "pointer" }}
-          >
-            Retry now
-          </button>
-        </div>
-      )}
       {showHangTight && !synthesizing && !strategyReady && (
         <div
           className="fixed inset-0 z-[90] flex items-center justify-center px-6"
@@ -843,10 +880,10 @@ export default function Discovery() {
               <span className="text-xs font-semibold uppercase tracking-wider text-accent">MOXIEMO</span>
             </div>
             <h2 className="text-2xl font-semibold text-foreground" style={{ letterSpacing: "-0.01em" }}>
-              That is everything we need.
+              That is everything I need.
             </h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              We are about to build your strategy now. Hang tight.
+              I am about to build your strategy now. Hang tight.
             </p>
           </div>
         </div>
@@ -866,7 +903,7 @@ export default function Discovery() {
               {suggestedLane && !showOtherDetector && (
                 <div className="mb-4 rounded-xl border border-accent bg-accent/5 px-4 py-4">
                   <p className="text-sm font-medium mb-0.5">
-                    Based on your onboarding answers, we have pre-selected:
+                    Based on your onboarding answers, I have pre-selected:
                   </p>
                   <p className="text-base font-semibold text-accent mb-3">
                     {suggestedLane === "lane1" && "I sell my expertise directly"}
@@ -938,7 +975,7 @@ export default function Discovery() {
                     <Textarea
                       value={otherDetectorText}
                       onChange={(e) => setOtherDetectorText(e.target.value)}
-                      placeholder="e.g. We're a 10-person agency delivering branding for retail clients…"
+                      placeholder="e.g. A 10-person agency delivering branding for retail clients…"
                       className="min-h-[110px]"
                     />
                     <div className="flex items-center gap-2">
@@ -1011,7 +1048,7 @@ export default function Discovery() {
             <div className="flex-1">
               <p className="font-medium">Welcome to MOXIEMO{welcomeName ? `, ${welcomeName}` : ""}!</p>
               <p className="text-sm text-muted-foreground mt-1">
-                Your account is ready. The best place to start is your marketing strategy, everything in MOXIEMO flows from here. Let's build it together.
+                Your account is ready. Your best place to start is your marketing strategy. Everything in MOXIEMO flows from here.
               </p>
             </div>
             <button onClick={dismissWelcome} className="text-muted-foreground hover:text-foreground" aria-label="Dismiss">
@@ -1146,22 +1183,11 @@ export default function Discovery() {
               </span>
             </div>
           )}
-          {completed && !synthesizing && (
+          {completed && !synthesizing && !synthFailed && (
             <div className="flex items-center justify-center pt-4">
-              {synthFailed ? (
-                <div className="flex flex-col items-center gap-3">
-                  <p className="text-sm text-muted-foreground text-center max-w-md">
-                    Strategy generation hit a snag, your answers are saved. Click below to try again.
-                  </p>
-                  <Button onClick={retrySynthesize} className="bg-foreground text-background hover:bg-foreground/90 h-11 rounded-lg">
-                    <Sparkles className="mr-2 h-4 w-4 text-accent" /> Generate Strategy
-                  </Button>
-                </div>
-              ) : (
-                <Button onClick={() => navigate("/app/strategy")} className="bg-foreground text-background hover:bg-foreground/90 h-11 rounded-lg">
-                  <CheckCircle2 className="mr-2 h-4 w-4 text-accent" /> View your strategy
-                </Button>
-              )}
+              <Button onClick={() => navigate("/app/strategy")} className="bg-foreground text-background hover:bg-foreground/90 h-11 rounded-lg">
+                <CheckCircle2 className="mr-2 h-4 w-4 text-accent" /> View your strategy
+              </Button>
             </div>
           )}
         </div>

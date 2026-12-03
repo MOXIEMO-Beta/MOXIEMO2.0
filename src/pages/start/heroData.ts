@@ -4,11 +4,11 @@ export const fixedHeadline = "You built an app, a business, a course, an offer, 
 export const initialMessage = "Hi, I am MOXIE. Tell me what you built and I will help you find your next growth move. Where do you want to start?";
 export const messages = {
   assessment: "Good place to start. Share your website and I will show you where your next growth opportunity might be hiding. It is free.",
-  seat: "Great call! We want you to be a part of what we are building. Here is what founding members get.",
+  seat: "Good choice. I am opening 100 founding seats at 50% off for life. Here is what you get.",
   questions: "Ask away. Here is what people ask me most.",
   how: initialMessage,
 };
-export const benefits = ["Product updates as we build", "Invitations to upcoming releases", "Founding-member information as it becomes available", "50% off for life, as long as you keep your founding membership. Only 100 seats."];
+export const benefits = ["Your founding price locks at checkout — 50% off for life", "1 of only 100 founding seats", "Full strategy, 30-day plan, Brand Hub and publishing", "14-day money-back guarantee on your first payment", "LinkedIn, Facebook and Instagram at launch"];
 export const questions = [
   ["What can I do today?", "Run your free growth assessment. It is the first part of MOXIEMO to open, and it shows you where your next growth opportunity might be hiding. The rest opens release by release, and founding members get an invitation to each one."],
   ["What does it cost?", "The growth assessment is free. When the full platform opens there are three plans: Clarity at $99, Momentum at $149 and Multiply at $249 a month. Every plan publishes the posts you approve and shows you what is working. Founding members get 50% off for life, as long as they keep their founding membership."],

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { MoxieLogo } from "@/components/MoxieLogo";
 
 const TASKS = [
-  "Analyzing your answers",
-  "Mapping your audience",
-  "Synthesizing your positioning",
-  "Generating quarterly themes",
-  "Drafting your content pillars",
-  "Compiling your strategy",
+  "Reading your answers",
+  "Writing where you stand",
+  "Finding your position",
+  "Shaping your voice and pillars",
+  "Planning your 90 days and first two tests",
+  "Drafting your first week",
 ];
 
 type Props = {
@@ -119,8 +120,7 @@ export function StrategyEngineInterstitial({ active, done, perTaskMs = 4500, onF
     <div
       className="fixed inset-0 z-[100] flex flex-col"
       style={{
-        background:
-          "radial-gradient(ellipse at center, #181B22 0%, #0B0C10 100%)",
+        background: "#F7F5F1",
         opacity: fading ? 0 : 1,
         transition: "opacity 300ms ease",
       }}
@@ -131,14 +131,15 @@ export function StrategyEngineInterstitial({ active, done, perTaskMs = 4500, onF
         className="absolute inset-0 pointer-events-none"
         style={{
           backgroundImage:
-            "linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px)",
+            "linear-gradient(rgba(0,0,0,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(0,0,0,0.04) 1px, transparent 1px)",
           backgroundSize: "48px 48px",
         }}
       />
 
       <div className="relative flex-1 flex flex-col px-6 sm:px-10 lg:px-16 py-8 sm:py-12 max-w-3xl w-full mx-auto">
-        {/* Header pill */}
-        <div className="flex">
+        {/* Logo + engine pill */}
+        <div className="flex flex-col gap-3">
+          <MoxieLogo variant="dark" size="md" />
           <span
             style={{
               fontFamily:
@@ -152,9 +153,10 @@ export function StrategyEngineInterstitial({ active, done, perTaskMs = 4500, onF
               padding: "5px 11px",
               textTransform: "uppercase",
               fontWeight: 600,
+              width: "fit-content",
             }}
           >
-            ◈ MOXIEMO · STRATEGY ENGINE
+            ◈ STRATEGY ENGINE
           </span>
         </div>
 
@@ -162,7 +164,7 @@ export function StrategyEngineInterstitial({ active, done, perTaskMs = 4500, onF
         <h1
           className="mt-6"
           style={{
-            color: "#fff",
+            color: "#15171C",
             fontWeight: 800,
             fontSize: "24px",
             lineHeight: 1.2,
@@ -170,13 +172,13 @@ export function StrategyEngineInterstitial({ active, done, perTaskMs = 4500, onF
             maxWidth: "420px",
           }}
         >
-          {isReentry ? "Still building your strategy..." : "Turning your answers into a year of content."}
+          {isReentry ? "Still building your strategy..." : "Building your strategy and your first 30 days."}
         </h1>
         {isReentry && (
           <p
             className="mt-3"
             style={{
-              color: "rgba(255,255,255,0.65)",
+              color: "#6B6860",
               fontSize: "14px",
               lineHeight: 1.6,
               maxWidth: "420px",
@@ -211,7 +213,7 @@ export function StrategyEngineInterstitial({ active, done, perTaskMs = 4500, onF
                   style={{
                     height: 10,
                     width: 10,
-                    backgroundColor: complete || active ? "#FF6B5C" : "rgba(255,255,255,0.12)",
+                    backgroundColor: complete || active ? "#FF6B5C" : "rgba(0,0,0,0.12)",
                     boxShadow: complete ? "0 0 8px #FF6B5C" : "none",
                     animation: showIndeterminate || shimmer ? "moxie-pulse 1.6s ease-in-out infinite" : undefined,
                   }}
@@ -221,7 +223,7 @@ export function StrategyEngineInterstitial({ active, done, perTaskMs = 4500, onF
                     <span
                       className="truncate"
                       style={{
-                        color: complete ? "#fff" : (isReentry && i === 5 ? "rgba(255,255,255,0.40)" : "rgba(255,255,255,0.70)"),
+                        color: complete ? "#15171C" : (isReentry && i === 5 ? "#B0ABA3" : "#6B6860"),
                         fontSize: "14px",
                         fontWeight: 500,
                         letterSpacing: "-0.01em",
@@ -235,7 +237,7 @@ export function StrategyEngineInterstitial({ active, done, perTaskMs = 4500, onF
                           fontFamily:
                             "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
                           fontSize: "10px",
-                          color: "rgba(255,255,255,0.55)",
+                          color: "#9B9690",
                           flexShrink: 0,
                         }}
                       >
@@ -245,7 +247,7 @@ export function StrategyEngineInterstitial({ active, done, perTaskMs = 4500, onF
                   </div>
                   <div
                     className="mt-2 w-full overflow-hidden rounded-full"
-                    style={{ height: 3, backgroundColor: "rgba(255,255,255,0.08)" }}
+                    style={{ height: 3, backgroundColor: "rgba(0,0,0,0.08)" }}
                   >
                     <div
                       style={{
@@ -273,7 +275,7 @@ export function StrategyEngineInterstitial({ active, done, perTaskMs = 4500, onF
                 "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
               fontSize: "9px",
               letterSpacing: "0.12em",
-              color: "rgba(255,255,255,0.55)",
+              color: "#9B9690",
               textTransform: "uppercase",
             }}
           >
@@ -284,7 +286,7 @@ export function StrategyEngineInterstitial({ active, done, perTaskMs = 4500, onF
               fontFamily:
                 "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
               fontSize: "9px",
-              color: "rgba(255,255,255,0.55)",
+              color: "#9B9690",
             }}
           >
             {masterPct}%
@@ -292,7 +294,7 @@ export function StrategyEngineInterstitial({ active, done, perTaskMs = 4500, onF
         </div>
         <div
           className="w-full overflow-hidden"
-          style={{ height: 2, backgroundColor: "rgba(255,255,255,0.08)" }}
+          style={{ height: 2, backgroundColor: "rgba(0,0,0,0.08)" }}
         >
           <div
             style={{

@@ -1141,9 +1141,10 @@ Deno.serve(async (req) => {
       onProgress: (bytes: number) => void;
     }): Promise<{ ok: true; toolJson: string } | { ok: false; status: number; detail: string }> {
       const controller = new AbortController();
-      // Leave 40s buffer for DB writes + possible retry. Each attempt gets up to 160s.
-      // SSE path keeps connection alive via heartbeat — 160s is safe.
-      const abortMs = Math.min(remainingMs() - 40_000, 160_000);
+      // Leave 40s buffer for DB writes + possible retry. Each attempt gets up to 240s.
+      // SSE path keeps connection alive via heartbeat — 240s is safe (Supabase isolate max ~400s).
+      // Claude can take 2-4 min for large outputs (24K-32K tokens for Lane 2/3).
+      const abortMs = Math.min(remainingMs() - 40_000, 240_000);
       const timer = setTimeout(() => controller.abort(), abortMs);
       const startedAt = Date.now();
       try {
@@ -1264,15 +1265,13 @@ Deno.serve(async (req) => {
         : ({ ok: false, reason: `upstream ${attempt.status}: ${attempt.detail.slice(0, 200)}` } as const);
 
       // Attempt 2 — only for recoverable failures (bad JSON, truncated output, transient 5xx).
+      // Also retry when Claude returned 200 but toolJson failed validation (incomplete stream).
       // Skip retry on timeout (no time left), 429 (rate limit — retrying immediately makes it worse),
       // 402 (billing — retrying won't help).
       const shouldRetry =
         !validation.ok &&
-        attempt.ok === false &&
-        attempt.status !== 408 &&
-        attempt.status !== 429 &&
-        attempt.status !== 402 &&
-        remainingMs() > 50_000; // need at least 50s left for a retry + DB writes
+        (attempt.ok === false ? attempt.status !== 408 && attempt.status !== 429 && attempt.status !== 402 : true) &&
+        remainingMs() > 80_000; // need at least 80s left for a full retry + DB writes
 
       if (!shouldRetry && !validation.ok) {
         // Attempt 1 failed with no-retry condition

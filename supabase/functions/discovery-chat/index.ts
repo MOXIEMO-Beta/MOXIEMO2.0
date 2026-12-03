@@ -7,7 +7,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const MODE_TAG_RE = /\[MODE:[^\]]+\]\s*\[Q:\d+\]\s*$/m;
+const MODE_TAG_RE = /\n?\[MODE:[^\]]+\]\s*\[Q:\d+\]\s*/gm;
 
 function stripModeTag(text: string): string {
   return text.replace(MODE_TAG_RE, "").trimEnd();
