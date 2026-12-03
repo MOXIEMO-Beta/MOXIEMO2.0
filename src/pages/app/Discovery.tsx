@@ -1118,7 +1118,7 @@ export default function Discovery() {
               </span>
             </div>
           )}
-          {messages.map((m, i) => {
+          {messages.filter((m, i) => m.role === "user" || m.content || (i === messages.length - 1 && !completed)).map((m, i) => {
             const isUser = m.role === "user";
             const isEmpty = !m.content;
             return (
