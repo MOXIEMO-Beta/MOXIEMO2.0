@@ -179,7 +179,7 @@ function buildVoice(s: any, ef: any, raw: any) {
 }
 
 function extractVoiceQuote(sample: string | undefined) {
-  if (!sample) return "You've built the business. You've proven the model. Now let's build the bridge to your audience.";
+  if (!sample) return "You have built the business. You have proven the model. Now I will build the bridge to your audience.";
   const sentences = sample.match(/[^.!?]+[.!?]+/g) ?? [];
   return sentences.slice(0, 2).join(' ').trim() || sample.slice(0, 140);
 }

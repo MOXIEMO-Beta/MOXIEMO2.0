@@ -295,8 +295,8 @@ export default function Pricing() {
             <svg width="30" height="30" viewBox="0 0 30 30" fill="none"><path d="M15 3L4 8.5v8c0 7 5 12.5 11 14 6-1.5 11-7 11-14v-8L15 3z" stroke={CORAL} strokeWidth="1.5" strokeLinejoin="round" fill="none" /><path d="M10 15.5l3.5 3.5 7.5-8" stroke={CORAL} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </div>
           <div style={{ ...mono, fontSize: 11, letterSpacing: "0.2em", textTransform: "uppercase", color: "#6c6a60", marginBottom: 24 }}>{pricingOffer.refundDays}-DAY GUARANTEE</div>
-          <h2 style={{ ...serif, fontWeight: 600, fontSize: "clamp(38px,5vw,66px)", lineHeight: 1.07, letterSpacing: "-0.025em", margin: "0 0 28px", color: CREAM }}>14-day money-back guarantee.</h2>
-          <p style={{ fontSize: 17, lineHeight: 1.75, color: "#8a877a", margin: "0 0 20px" }}>Complete discovery. Approve your first content. If MOXIEMO does not give you a strategy that sounds like you and a clear next step, ask for a full refund within 14 days of your first payment. Your strategy is yours to keep either way.</p>
+          <h2 style={{ ...serif, fontWeight: 600, fontSize: "clamp(38px,5vw,66px)", lineHeight: 1.07, letterSpacing: "-0.025em", margin: "0 0 28px", color: CREAM }}>30-day money-back guarantee.</h2>
+          <p style={{ fontSize: 17, lineHeight: 1.75, color: "#8a877a", margin: "0 0 20px" }}>Complete discovery. Approve your first content. If MOXIEMO does not give you a strategy that sounds like you and a clear next step, ask for a full refund within 30 days of your first payment. Your strategy is yours to keep either way.</p>
 
         </div>
       </section>

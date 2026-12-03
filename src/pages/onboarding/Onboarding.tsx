@@ -318,14 +318,13 @@ export default function Onboarding() {
       const profileUpsert = (supabase.from("profiles") as ReturnType<typeof supabase.from>)
         .upsert({ id: user.id, email: user.email, ...update }, { onConflict: "id" });
 
-      // Also ensure brands.name is set to the real business name at finalize time
-      // in case the step-1 write was missed (e.g. returning user who signed up before this change).
-      const brandUpdate = name
-        ? (supabase.from("brands") as ReturnType<typeof supabase.from>)
-            .update({ name } as Record<string, unknown>)
-            .eq("owner_id", user.id)
-            .eq("is_primary", true)
-        : Promise.resolve({ error: null });
+      // Also ensure brands.name and business_type are set at finalize time.
+      const brandPatch: Record<string, unknown> = { business_type: businessType };
+      if (name) brandPatch.name = name;
+      const brandUpdate = (supabase.from("brands") as ReturnType<typeof supabase.from>)
+        .update(brandPatch)
+        .eq("owner_id", user.id)
+        .eq("is_primary", true);
 
       const [{ error }, { error: brandErr }] = await Promise.all([profileUpsert, brandUpdate]);
 
@@ -698,10 +697,10 @@ function StepGate({
   return (
     <div>
       <h1 className="text-3xl font-semibold tracking-tight">
-        Before we build your strategy, let us check three things.
+        Before I build your strategy, I need to check three things.
       </h1>
       <p className="text-muted-foreground mt-2">
-        All three must be true before we can build you a useful plan.
+        All three must be true before I can build you a useful plan.
       </p>
 
       <div className="mt-8 flex flex-col gap-6">

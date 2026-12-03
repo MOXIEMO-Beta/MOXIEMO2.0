@@ -271,9 +271,8 @@ export default function Beta20Founding() {
                 Plan pricing at founding rate
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 9, marginBottom: 18 }}>
-                <TierRow name="Foundation" founding="$49.50" standard="$99/mo" />
-                <TierRow name="Growth · Most Popular" founding="$74.50" standard="$149/mo" highlight />
-                <TierRow name="Scale" founding="$124.50" standard="$249/mo" />
+                <TierRow name="Clarity" founding="$49.50" standard="$99/mo" />
+                <TierRow name="Momentum · Most Popular" founding="$74.50" standard="$149/mo" highlight />
               </div>
 
               <div
@@ -399,9 +398,8 @@ export default function Beta20Founding() {
                     <label style={labelStyle}>Which plan are you interested in?</label>
                     <select style={inputStyle} required value={form.plan} onChange={update("plan")}>
                       <option value="">Select a plan...</option>
-                      <option value="foundation">Foundation — $49.50/mo (reg. $99)</option>
-                      <option value="growth">Growth — $74.50/mo (reg. $149)</option>
-                      <option value="scale">Scale — $124.50/mo (reg. $249)</option>
+                      <option value="clarity">Clarity — $49.50/mo (reg. $99)</option>
+                      <option value="momentum">Momentum — $74.50/mo (reg. $149)</option>
                       <option value="unsure">Not sure yet</option>
                     </select>
                   </div>

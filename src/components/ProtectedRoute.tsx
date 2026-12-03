@@ -1,5 +1,5 @@
 import { Navigate, useLocation } from "react-router-dom";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { PageLoader } from "@/components/ui/PageLoader";
@@ -23,10 +23,19 @@ export function ProtectedRoute({
   const location = useLocation();
   const checkedRef = useRef(false);
 
-  // Fire-and-forget: when a logged-in user doesn't have the cache set yet,
-  // fetch once from DB and write the cache. Never blocks rendering.
+  // null = not checked yet, true = done, false = not done
+  const [dbOnboardingDone, setDbOnboardingDone] = useState<boolean | null>(null);
+
   useEffect(() => {
-    if (!requireOnboarding || !user || isOnboardingDone(user.id) || checkedRef.current) return;
+    if (!requireOnboarding || !user || checkedRef.current) return;
+
+    // If localStorage already confirms onboarding, no need to hit DB.
+    if (isOnboardingDone(user.id)) {
+      setDbOnboardingDone(true);
+      return;
+    }
+
+    // No localStorage signal — must check DB before deciding to redirect.
     checkedRef.current = true;
     supabase
       .from("profiles")
@@ -34,8 +43,14 @@ export function ProtectedRoute({
       .eq("id", user.id)
       .maybeSingle()
       .then(({ data }) => {
-        if (!data) return;
-        if (data.onboarding_completed) { markOnboardingDone(user.id); return; }
+        if (!data) { setDbOnboardingDone(false); return; }
+
+        if (data.onboarding_completed) {
+          markOnboardingDone(user.id);
+          setDbOnboardingDone(true);
+          return;
+        }
+
         // Existing-user bypass: account pre-dates today and has a strategy.
         const created = data.created_at ? new Date(data.created_at) : null;
         const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
@@ -45,16 +60,30 @@ export function ProtectedRoute({
               if (s) {
                 supabase.from("profiles").update({ onboarding_completed: true }).eq("id", user.id).then(() => {
                   markOnboardingDone(user.id);
+                  setDbOnboardingDone(true);
                 });
+              } else {
+                setDbOnboardingDone(false);
               }
             });
+        } else {
+          setDbOnboardingDone(false);
         }
       });
   }, [user, requireOnboarding]);
 
-  // --- Render decision (synchronous — zero DB wait) ---
+  // --- Render decision ---
   if (loading) return <PageLoader />;
   if (!user) return <Navigate to="/auth" state={{ from: location }} replace />;
-  if (requireOnboarding && !isOnboardingDone(user.id)) return <Navigate to="/onboarding" replace />;
+
+  if (requireOnboarding) {
+    // localStorage hit — no flicker, no DB wait
+    if (isOnboardingDone(user.id)) return <>{children}</>;
+    // DB check still in flight — show loader instead of redirecting
+    if (dbOnboardingDone === null) return <PageLoader />;
+    // DB confirmed not done
+    if (!dbOnboardingDone) return <Navigate to="/onboarding" replace />;
+  }
+
   return <>{children}</>;
 }

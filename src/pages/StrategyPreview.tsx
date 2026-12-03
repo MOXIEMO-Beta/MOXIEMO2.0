@@ -67,12 +67,75 @@ const LOCKED_SECTIONS = [
     label: "How you grow",
     teaser: "Channels, your 90-day plan, first two tests and your first week of content.",
   },
-  {
-    key: "first_30_days",
-    label: "Your first 30 days",
-    teaser: "The month grid with week names. Your posts are waiting.",
-  },
 ];
+
+const WEEK_NAMES = ["Week 1 — Get visible", "Week 2 — Build trust", "Week 3 — Make the ask", "Week 4 — Close the loop"];
+
+// Locked month grid: week names visible, day cells locked.
+function LockedMonthGrid() {
+  return (
+    <div style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 16, padding: 28, marginBottom: 16 }}>
+      <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, color: C.muted, marginBottom: 16 }}>
+        Your first 30 days
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10 }}>
+        {WEEK_NAMES.map((name, wi) => (
+          <div key={wi}>
+            <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, color: C.ink, marginBottom: 8, lineHeight: 1.3 }}>
+              {name}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column" as const, gap: 6 }}>
+              {[0, 1, 2].map((di) => (
+                <div key={di} style={{ height: 36, borderRadius: 8, background: C.paper, border: `1.5px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <Lock size={11} color={C.taupe} />
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div style={{ marginTop: 16, display: "inline-flex", alignItems: "center", gap: 8, background: C.paper, border: `1.5px solid ${C.border}`, borderRadius: 24, padding: "6px 14px" }}>
+        <Lock size={13} color={C.muted} />
+        <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 600, color: C.muted }}>
+          Unlock with Clarity or Momentum
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// Locked week 1 post cards — shows posts exist, content locked.
+function LockedWeek1Posts() {
+  const platforms = ["LinkedIn", "Instagram", "Facebook"];
+  return (
+    <div style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 16, padding: 28, marginBottom: 16 }}>
+      <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, color: C.muted, marginBottom: 4 }}>
+        Week 1 — Your posts are ready
+      </div>
+      <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted, margin: "0 0 16px", lineHeight: 1.5 }}>
+        I have written your first week of content. Unlock to read, approve and publish.
+      </p>
+      <div style={{ display: "flex", flexDirection: "column" as const, gap: 10 }}>
+        {platforms.map((platform) => (
+          <div key={platform} style={{ borderRadius: 10, border: `1.5px solid ${C.border}`, padding: "14px 16px", display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{ width: 32, height: 32, borderRadius: 8, background: C.paper, border: `1.5px solid ${C.border}`, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <Lock size={12} color={C.taupe} />
+            </div>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, color: C.muted, marginBottom: 4 }}>{platform}</div>
+              <div style={{ height: 10, borderRadius: 4, background: C.paper, width: "80%" }} />
+              <div style={{ height: 10, borderRadius: 4, background: C.paper, width: "60%", marginTop: 5 }} />
+            </div>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: C.paper, border: `1.5px solid ${C.border}`, borderRadius: 20, padding: "4px 12px", flexShrink: 0 }}>
+              <Lock size={11} color={C.muted} />
+              <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 600, color: C.muted }}>Locked</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function StrategyPreview() {
   const { user } = useAuth();
@@ -388,10 +451,25 @@ export default function StrategyPreview() {
                 .filter((s) => s.is_paid)
                 .map((s) => {
                   const label = SECTION_LABELS[s.section_key] ?? s.section_key;
-                  // Flatten content to a readable string for display.
+                  // Flatten content — handles strings, arrays, and nested objects.
+                  function flattenValue(v: unknown): string {
+                    if (!v) return "";
+                    if (typeof v === "string") return v;
+                    if (Array.isArray(v)) return v.map((item) => flattenValue(item)).filter(Boolean).join("\n");
+                    if (typeof v === "object") {
+                      return Object.entries(v as Record<string, unknown>)
+                        .map(([k, val]) => {
+                          const flat = flattenValue(val);
+                          return flat ? `${k}: ${flat}` : "";
+                        })
+                        .filter(Boolean)
+                        .join("\n");
+                    }
+                    return String(v);
+                  }
                   const contentStr = Object.entries(s.content)
-                    .filter(([, v]) => v && typeof v === "string")
-                    .map(([k, v]) => `${k}: ${v}`)
+                    .map(([k, v]) => { const flat = flattenValue(v); return flat ? `${k}: ${flat}` : ""; })
+                    .filter(Boolean)
                     .join("\n\n");
                   if (!contentStr) return null;
                   return <StratCard key={s.section_key} label={label} value={contentStr} />;
@@ -427,6 +505,12 @@ export default function StrategyPreview() {
                   </div>
                 </div>
               ))}
+
+              {/* First 30 days — actual locked month grid with week names visible */}
+              <LockedMonthGrid />
+
+              {/* Week 1 — locked post cards showing posts exist */}
+              <LockedWeek1Posts />
 
               {/* Paywall — Plan Picker */}
               <div style={{ marginTop: 40 }}>

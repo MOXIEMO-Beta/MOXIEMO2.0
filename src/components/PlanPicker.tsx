@@ -37,6 +37,8 @@ const PLANS: {
     tagline: "Best for: Solo owners with one brand.",
     features: [
       "1 brand",
+      "3 social accounts",
+      "2 tests per month",
       "Brand discovery and diagnosis",
       "Positioning and content pillars",
       "Strategy-linked action plan",
@@ -45,7 +47,7 @@ const PLANS: {
       "Basic optimization and testing",
       "Performance reporting",
       "MOXIE check-ins (texting coming soon)",
-      "14-day money-back guarantee",
+      "30-day money-back guarantee",
     ],
     recommended: false,
   },
@@ -58,13 +60,15 @@ const PLANS: {
     tagline: "Best for: Growing operators with more on the go.",
     features: [
       "2 brands",
+      "Up to 6 social accounts",
+      "4 tests per month",
       "Everything in Clarity, plus:",
       "Expanded action plan",
       "Expanded content creation",
       "Expanded publishing and workflows",
       "Enhanced optimization and testing",
       "Expanded performance reporting",
-      "14-day money-back guarantee",
+      "30-day money-back guarantee",
     ],
     recommended: true,
   },
@@ -279,7 +283,7 @@ export function PlanPicker({ defaultSelected = "momentum", recommendedPlan, onSu
       </div>
 
       <p style={{ fontSize: 12, color: C.muted, textAlign: "center", marginTop: 20 }}>
-        14-day money-back guarantee on your first payment · Billed monthly · Cancel anytime
+        30-day money-back guarantee on your first payment · Billed monthly · Cancel anytime
       </p>
     </>
   );

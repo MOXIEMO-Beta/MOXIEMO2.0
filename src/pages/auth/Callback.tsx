@@ -65,14 +65,14 @@ export default function AuthCallback() {
           return;
         }
 
-        // Ensure profile exists with founding_member plan.
+        // Ensure profile row exists (created by DB trigger on signup).
+        // Do NOT write plan here — the trigger and Stripe webhook own that field.
         const { error: upsertError } = await supabase
           .from("profiles")
           .upsert(
             {
               id: session.user.id,
               email: session.user.email,
-              plan: "founding_member",
             },
             { onConflict: "id" }
           );

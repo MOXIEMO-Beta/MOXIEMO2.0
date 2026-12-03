@@ -86,7 +86,7 @@ function TopBar({ name }: { name: string }) {
 
 /* ---------- Scene 1: Discovery ---------- */
 const DISCOVERY_MSGS = [
-  { from: "moxie", text: "Hi Karee — let's build your strategy together. Who do you serve best?" },
+  { from: "moxie", text: "Hi Karee — I am building your strategy now. Who do you serve best?" },
   { from: "user", text: "Female founders scaling past $250K who feel scattered." },
   { from: "moxie", text: "Love that. What's the transformation they get with you?" },
   { from: "user", text: "They go from chaos to a calm, repeatable marketing engine." },

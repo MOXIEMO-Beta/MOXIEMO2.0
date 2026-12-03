@@ -8,7 +8,7 @@ export const messages = {
   questions: "Ask away. Here is what people ask me most.",
   how: initialMessage,
 };
-export const benefits = ["Your founding price locks at checkout — 50% off for life", "1 of only 100 founding seats", "Full strategy, 30-day plan, Brand Hub and publishing", "14-day money-back guarantee on your first payment", "LinkedIn, Facebook and Instagram at launch"];
+export const benefits = ["Your founding price locks at checkout — 50% off for life", "1 of only 100 founding seats", "Full strategy, 30-day plan, Brand Hub and publishing", "30-day money-back guarantee on your first payment", "LinkedIn, Facebook and Instagram at launch"];
 export const questions = [
   ["What can I do today?", "Run your free growth assessment. It is the first part of MOXIEMO to open, and it shows you where your next growth opportunity might be hiding. The rest opens release by release, and founding members get an invitation to each one."],
   ["What does it cost?", "The growth assessment is free. When the full platform opens there are three plans: Clarity at $99, Momentum at $149 and Multiply at $249 a month. Every plan publishes the posts you approve and shows you what is working. Founding members get 50% off for life, as long as they keep their founding membership."],

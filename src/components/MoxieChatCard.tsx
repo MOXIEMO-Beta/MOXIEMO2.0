@@ -34,11 +34,11 @@ type Bubble = {
 
 const BUBBLES: Bubble[] = [
   // 1 — audit (hidden until block 3 ships)
-  { id: 1, text: "Run a free brand audit", reply: "Let's take a look at how your brand is coming across right now.", action: undefined, hidden: true },
+  { id: 1, text: "Run a free brand audit", reply: "I will take a look at how your brand is coming across right now.", action: undefined, hidden: true },
   // 2 — hold a spot
   { id: 2, text: "Hold a spot for me", reply: "Of course. Let me grab a few details so I can get you into a session.", action: "hold-spot" },
   // 3 — pick up where I left off (hidden pre-launch)
-  { id: 3, text: "Pick up where I left off", reply: "Welcome back. Let's keep going.", action: undefined, hidden: true },
+  { id: 3, text: "Pick up where I left off", reply: "Welcome back. I am ready to continue.", action: undefined, hidden: true },
   // 4 — what happens next
   { id: 4, text: "What happens after I reserve?", reply: "You'll get a confirmation email with the session details. We'll walk through your business together on Zoom. No card needed — the session is free.", action: "hold-spot" },
   // 5 — FAQ

@@ -681,6 +681,39 @@ Deno.serve(async (req) => {
         console.warn("strategy_sections upsert failed (non-fatal):", sectRes.status, errBody);
       }
 
+      // Back-fill brands.website_url from transcript if not already set (non-blocking).
+      if (supabaseUrl && serviceKey && effectiveBrandId) {
+        try {
+          const urlMatch = /https?:\/\/[^\s"'<>)\],]+/i.exec(transcript);
+          if (urlMatch) {
+            const detectedUrl = urlMatch[0].replace(/[.,;]+$/, "");
+            // Only write if the brand row doesn't already have a website_url.
+            const brandCheck = await fetch(
+              `${supabaseUrl}/rest/v1/brands?id=eq.${effectiveBrandId}&select=website_url&limit=1`,
+              { headers: { apikey: serviceKey!, Authorization: `Bearer ${serviceKey}` } },
+            );
+            if (brandCheck.ok) {
+              const rows = await brandCheck.json().catch(() => []);
+              const existing = Array.isArray(rows) ? rows[0]?.website_url : null;
+              if (!existing) {
+                await fetch(`${supabaseUrl}/rest/v1/brands?id=eq.${effectiveBrandId}`, {
+                  method: "PATCH",
+                  headers: {
+                    apikey: serviceKey!,
+                    Authorization: `Bearer ${serviceKey}`,
+                    "Content-Type": "application/json",
+                    Prefer: "return=minimal",
+                  },
+                  body: JSON.stringify({ website_url: detectedUrl }),
+                });
+              }
+            }
+          }
+        } catch (e) {
+          console.warn("[synthesize-strategy] brands.website_url back-fill failed (non-blocking):", e);
+        }
+      }
+
       // Update the generation_jobs row to completed
       const jobId = (globalThis as Record<string, unknown>).__currentJobId as string | undefined;
       if (jobId && supabaseUrl && serviceKey) {

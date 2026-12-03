@@ -117,7 +117,7 @@ export function OfferReadinessGate({
             Three quick questions before we build the go to market
           </h2>
           <p className="text-sm text-muted-foreground mb-5">
-            The launch plan is only as strong as the offer underneath it. Let us make sure the offer is ready.
+            The launch plan is only as strong as the offer underneath it. I need to confirm the offer is ready before we build.
           </p>
 
           <div className="space-y-5">
@@ -179,7 +179,7 @@ export function OfferReadinessGate({
             <div className="mt-6 flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm text-foreground">
                 <CheckCircle2 className="h-4 w-4 text-accent" />
-                <span>The offer is ready. Let us capture the details.</span>
+                <span>The offer is ready. I will capture the details now.</span>
               </div>
               <Button onClick={onProceed} className="bg-foreground text-background hover:bg-foreground/90">
                 Continue
