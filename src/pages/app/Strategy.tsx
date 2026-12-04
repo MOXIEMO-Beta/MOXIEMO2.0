@@ -333,12 +333,150 @@ export default function Strategy() {
     };
   }, [user, brandId, fetchStrategy]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const buildPdfData = (s: any) => {
+    const ef = s?.enhanced_foundation || {};
+    const vg = ef.voiceGuidelines || {};
+    const arch = ef.brandArchetype || {};
+    const cp = ef.competitivePositioning || {};
+    const sm = ef.successMetrics || {};
+    const ap = ef.actionPlan || {};
+    const cs = ef.channelStrategy || {};
+    const qt = ef.quarterlyThemes || [];
+    const cal = ef.contentCalendar || [];
+    const mv = ef.messagingVariations || {};
+
+    // weeks from actionPlan (week1..week4 objects)
+    const weeks = [1, 2, 3, 4].map((n) => {
+      const w = ap[`week${n}`] || {};
+      return { week: `WEEK ${n}`, label: w.title, theme: w.title, tasks: w.tasks || [] };
+    }).filter((w) => w.theme);
+
+    // channels
+    const mapChannel = (c: any) => !c ? null : ({
+      name: c.platform || c.name,
+      fullName: c.platform,
+      freq: c.contentStrategy?.frequency,
+      tone: c.contentStrategy?.tone,
+      rationale: c.rationale,
+      contentTypes: c.contentStrategy?.types,
+      schedule: (c.postingSchedule || []).map((p: any) => ({ day: p.day, time: p.time, type: p.type, example: p.example })),
+      metrics: c.successMetrics,
+      hrs: c.timeAllocation?.total,
+      timeBreakdown: c.timeAllocation?.breakdown || {},
+    });
+
+    return {
+      meta: {
+        preparedFor: s?.full_name || s?.business_name || "Founder",
+        date: new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
+      },
+      positioning: {
+        statement: s?.positioning_statement,
+        breakdown: {
+          who: ef.positioningBreakdown?.idealClient || s?.ideal_client,
+          problem: ef.positioningBreakdown?.painPoint || s?.pain_point,
+          solution: ef.positioningBreakdown?.uniqueApproach,
+          result: ef.positioningBreakdown?.outcome || s?.transformation,
+          method: ef.positioningBreakdown?.method,
+          transformation: ef.positioningBreakdown?.transformation || s?.transformation,
+        },
+      },
+      archetype: {
+        primary: arch.name || arch.primary,
+        secondary: arch.secondary,
+        description: arch.description,
+        whyThisFits: arch.whyThisFits || [],
+        howToApply: arch.howToApply || [],
+        brandInspiration: arch.brandInspiration || [],
+        values: arch.coreValues || [],
+        contentApproach: arch.contentApproach,
+      },
+      coreValues: ef.coreValues || [],
+      voice: {
+        attributes: Array.isArray(vg.attributes)
+          ? vg.attributes.map((a: any) => (typeof a === "string" ? a : a?.trait || a?.name || ""))
+          : (s?.voice_attributes || []),
+        attributesRich: Array.isArray(vg.attributes)
+          ? vg.attributes.filter((a: any) => typeof a === "object")
+          : [],
+        sentenceStructure: Array.isArray(vg.sentenceStructure?.rules)
+          ? vg.sentenceStructure.rules
+          : typeof vg.sentenceStructure === "string"
+          ? [vg.sentenceStructure]
+          : [],
+        fullExample: vg.sentenceStructure?.example || "",
+        wordsToUse: Array.isArray(vg.vocabulary?.use) ? vg.vocabulary.use : [],
+        wordsToAvoid: Array.isArray(vg.vocabulary?.avoid) ? vg.vocabulary.avoid : (s?.avoid_phrases || []),
+        toneByPlatform: vg.toneByPlatform || {},
+        voiceExamples: vg.voiceExamples || {},
+        neverSoundLikeRich: vg.neverSoundLike || [],
+      },
+      contentStrategy: {
+        pillars: s?.content_pillars || [],
+        quarters: qt.map((q: any) => ({
+          label: q.quarter,
+          theme: q.theme,
+          arc: q.overview,
+          rationale: q.strategicRationale,
+          contentTopics: q.contentTopics || [],
+          metric: q.successMetric,
+          cta: q.cta,
+          businessGoal: q.businessGoal,
+        })),
+      },
+      calendar: cal.map((e: any) => ({
+        date: e.date,
+        dayName: e.day,
+        channel: e.platform,
+        type: e.contentType,
+        title: e.topic,
+      })),
+      channels: {
+        primary: mapChannel(cs.primary),
+        secondary: mapChannel(cs.secondary),
+        tertiary: mapChannel(cs.tertiary),
+      },
+      metrics: {
+        businessGoals: [
+          sm.businessGoals?.revenueGrowth && { label: "Revenue Growth", value: sm.businessGoals.revenueGrowth },
+          sm.businessGoals?.scalingPlan && { label: "Scaling Plan", value: sm.businessGoals.scalingPlan },
+        ].filter(Boolean),
+        leadSources: sm.primary?.leadSources || [],
+        qualification: sm.primary?.qualification || {},
+        contentPerformance: sm.contentPerformance || {},
+        brandHealth: {
+          archetypeAlignment: sm.brandHealth?.archetypeAlignment ?? 0,
+          voiceConsistency: sm.brandHealth?.voiceConsistencyScore ?? 0,
+          notes: sm.brandHealth?.notes,
+        },
+      },
+      competitive: {
+        headline: cp.yourPosition,
+        landscape: cp.marketGap,
+        differentiators: cp.differentiators || [],
+        competitiveAdvantages: cp.competitiveAdvantages || [],
+        doNotCompeteOn: cp.doNotCompeteOn || [],
+        antiClient: s?.anti_positioning,
+        whyYouWin: cp.whyYouWin,
+      },
+      messagingFormats: {
+        oneLiner: mv.oneliner || mv.oneLiner,
+        short: mv.short,
+        elevator: mv.elevator,
+      },
+      actionPlan: {
+        weeks,
+        ongoingRoutine: ap.ongoingRoutine || {},
+      },
+    };
+  };
+
   const handleDownload = async () => {
     if (!strategy) return;
     setExporting(true);
     try {
       const { downloadStrategyPdf } = await import("@/lib/strategyPdf");
-      await downloadStrategyPdf(strategy, "MOXIEMO-Strategy.pdf");
+      await downloadStrategyPdf(buildPdfData(strategy), "MOXIEMO-Strategy.pdf");
     } catch {
       toast.error("PDF export failed");
     } finally {

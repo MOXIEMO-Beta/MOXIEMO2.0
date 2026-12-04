@@ -14,7 +14,11 @@ export function VoiceTab() {
     : [];
 
   const toneByPlatform: Record<string, string> = vg.toneByPlatform || {};
-  const vocabulary: string[] = Array.isArray(vg.vocabulary) ? vg.vocabulary : [];
+  const vocabulary: string[] = Array.isArray(vg.vocabulary?.use)
+    ? vg.vocabulary.use
+    : Array.isArray(vg.vocabulary)
+    ? vg.vocabulary
+    : [];
   const sentenceStructure: string = vg.sentenceStructure || "";
   const avoidPhrases: string[] = Array.isArray(strategy?.avoid_phrases)
     ? strategy.avoid_phrases
