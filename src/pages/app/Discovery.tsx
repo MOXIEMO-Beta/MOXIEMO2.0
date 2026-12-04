@@ -343,18 +343,20 @@ export default function Discovery() {
     return () => { streamAbortRef.current?.abort(); };
   }, [userId, brandId]);
 
-  // When chat begins, prefill the input with the matching extracted answer
-  // whenever MOXIEMO asks a question we have a prefill for. The assistant's
-  // raw content includes a hidden [Q:N] tag we use to map to the prefill id.
+  // Prefill the input with the extracted answer only on STANDARD (new question) turns.
+  // Coaching and placeholder turns carry the same [Q:N] but must never overwrite input.
   useEffect(() => {
     if (uploadStage !== "chat") return;
     if (loading) return;
     if (input.trim()) return;
     const last = [...messages].reverse().find((m) => m.role === "assistant" && m.content);
     if (!last) return;
-    const match = Q_TAG_RE.exec(last.content);
-    if (!match) return;
-    const qn = parseInt(match[1], 10);
+    // Only prefill on standard mode — coaching turns ask a follow-up on the same Q.
+    const modeMatch = /\[MODE:(standard)\]/i.exec(last.content);
+    if (!modeMatch) return;
+    const qMatch = Q_TAG_RE.exec(last.content);
+    if (!qMatch) return;
+    const qn = parseInt(qMatch[1], 10);
     if (!qn || lastPrefilledQRef.current === qn) return;
     const value = prefillByQRef.current[qn];
     if (value) {
