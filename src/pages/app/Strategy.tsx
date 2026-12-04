@@ -367,7 +367,7 @@ export default function Strategy() {
 
     return {
       meta: {
-        preparedFor: s?.full_name || s?.business_name || "Founder",
+        preparedFor: s?.full_name || s?.business_name || user?.email?.split("@")[0] || "Founder",
         date: new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
       },
       positioning: {

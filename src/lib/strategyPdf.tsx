@@ -382,6 +382,7 @@ const Content = ({ data }: any) => {
 // ─── 03B Calendar ────────────────────────────────────────────────
 const Calendar = ({ data }: any) => {
   const entries: any[] = data?.calendar || [];
+  if (!entries.length) return null;
   const colorFor = (t: string = "") => {
     const x = t.toLowerCase();
     if (x.includes("email")) return C.navy;
