@@ -38,8 +38,19 @@ export default function AppLayout() {
     plan !== "founding_member" &&
     ["active", "trialing"].includes(subscriptionStatus);
 
+  // After Stripe payment, StrategyPreview sets this flag before navigating here.
+  // It lets us skip the payment gate for one render while usePlan re-fetches,
+  // preventing the 1-2s flicker back to /strategy/preview.
+  const justPaid = (() => {
+    try {
+      const v = sessionStorage.getItem("moxie_just_paid");
+      if (v) { sessionStorage.removeItem("moxie_just_paid"); return true; }
+    } catch { /* ignore */ }
+    return false;
+  })();
+
   // Funnel gate — only for non-admins on non-allowed routes.
-  if (!knownAdmin && !onAllowedRoute) {
+  if (!knownAdmin && !onAllowedRoute && !justPaid) {
     if (!discoveryComplete) return <Navigate to="/discovery" replace />;
     if (!strategyExists) return <Navigate to="/strategy/preview" replace />;
     if (!isActivePaid) return <Navigate to="/strategy/preview" replace />;

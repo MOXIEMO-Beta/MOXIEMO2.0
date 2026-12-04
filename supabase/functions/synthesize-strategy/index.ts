@@ -655,7 +655,7 @@ Deno.serve(async (req) => {
         { section_key: "plan", sort_order: 5, is_paid: true, content: {
           successDefinition: strategy.success_definition,
           businessGoal: strategy.business_goal,
-          actionPlan: ef.action_plan,
+          actionPlan: ef.actionPlan ?? ef.action_plan ?? null,
         }},
       ];
 

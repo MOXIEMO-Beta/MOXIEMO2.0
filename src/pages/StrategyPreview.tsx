@@ -178,14 +178,17 @@ export default function StrategyPreview() {
         if (strat?.id) await fetchSections(strat.id);
         await refreshPlan();
         await advance("paid");
-        toast.success("Your full strategy is now unlocked. Taking you to your dashboard…");
-        setTimeout(() => navigate("/app", { replace: true }), 2500);
+        // Signal AppLayout to skip the payment gate on the next render.
+        try { sessionStorage.setItem("moxie_just_paid", "1"); } catch { /* ignore */ }
+        toast.success("Your full strategy is now unlocked. Taking you there…");
+        setTimeout(() => navigate("/app/strategy", { replace: true }), 2500);
       } else if (attempts >= MAX) {
-        // Webhook timed out — redirect to app anyway, plan will sync eventually
+        // Webhook timed out — redirect to strategy anyway, plan will sync eventually
         await refreshPlan();
         await advance("paid");
-        toast.success("Payment confirmed. Redirecting to your dashboard…");
-        setTimeout(() => navigate("/app", { replace: true }), 1500);
+        try { sessionStorage.setItem("moxie_just_paid", "1"); } catch { /* ignore */ }
+        toast.success("Payment confirmed. Opening your strategy…");
+        setTimeout(() => navigate("/app/strategy", { replace: true }), 1500);
       } else {
         setTimeout(poll, 1500);
       }
@@ -476,7 +479,7 @@ export default function StrategyPreview() {
                 })}
               <div style={{ marginTop: 32, textAlign: "center" as const }}>
                 <button
-                  onClick={() => navigate("/app")}
+                  onClick={() => navigate("/app/strategy")}
                   style={{ background: C.coral, color: "#fff", border: "none", borderRadius: 12, padding: "14px 40px", fontFamily: "'DM Sans Variable',sans-serif", fontWeight: 700, fontSize: 15, cursor: "pointer" }}
                 >
                   Go to Dashboard
