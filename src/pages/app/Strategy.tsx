@@ -431,7 +431,7 @@ export default function Strategy() {
       calendar: cal.map((e: any) => ({
         date: e.date,
         dayName: e.day,
-        channel: e.platform,
+        channel: e.channel || e.platform,
         type: e.contentType,
         title: e.topic,
       })),
@@ -441,16 +441,18 @@ export default function Strategy() {
         tertiary: mapChannel(cs.tertiary),
       },
       metrics: {
-        businessGoals: [
-          sm.businessGoals?.revenueGrowth && { label: "Revenue Growth", value: sm.businessGoals.revenueGrowth },
-          sm.businessGoals?.scalingPlan && { label: "Scaling Plan", value: sm.businessGoals.scalingPlan },
-        ].filter(Boolean),
+        businessGoals: Array.isArray(sm.businessGoalMetrics) && sm.businessGoalMetrics.length > 0
+          ? sm.businessGoalMetrics
+          : [
+              sm.businessGoals?.revenueGrowth && { label: "Revenue Growth", value: sm.businessGoals.revenueGrowth },
+              sm.businessGoals?.scalingPlan && { label: "Scaling Plan", value: sm.businessGoals.scalingPlan },
+            ].filter(Boolean),
         leadSources: sm.primary?.leadSources || [],
         qualification: sm.primary?.qualification || {},
         contentPerformance: sm.contentPerformance || {},
         brandHealth: {
           archetypeAlignment: sm.brandHealth?.archetypeAlignment ?? 0,
-          voiceConsistency: sm.brandHealth?.voiceConsistencyScore ?? 0,
+          voiceConsistency: sm.brandHealth?.voiceConsistency ?? sm.brandHealth?.voiceConsistencyScore ?? 0,
           notes: sm.brandHealth?.notes,
         },
       },

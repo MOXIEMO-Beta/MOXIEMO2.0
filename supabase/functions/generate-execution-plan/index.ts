@@ -21,15 +21,20 @@ SUCCESS METRICS COMPLETENESS — ALL SUBSECTIONS REQUIRED:
 successMetrics MUST include, all populated, all grounded in THIS founder's foundation (never sample copy, never blank):
 - primary.name, primary.target (weekly + monthly for recurring; or a single sell string for launches), primary.leadSources (3-5 items with source + percentage), primary.qualification.highFit / .mediumFit / .lowFit (each with percentage + definition).
 - contentPerformance.linkedin (engagementTarget, profileViewsTarget, postsPerWeek) AND contentPerformance.email (openRateTarget, clickRateTarget, sendsPerMonth). Include BOTH channels' targets even if email is secondary; use realistic starter values, never leave empty.
-- businessGoals.revenueGrowth AND businessGoals.scalingPlan — one sentence each, specific to this founder's stated goals.
-- businessGoals.scalingPlan and businessGoals.revenueGrowth prose MUST be relative and date-free. Never use calendar quarter labels ("Q1 2027", "Q4 2026") or bare month/year references for future periods. Phrase post-launch moves as relative ("After a successful launch, ...", "Once the first cohort closes, ...").
-- brandHealth.voiceConsistencyScore, brandHealth.archetypeAlignment, brandHealth.notes (short baseline note).
+- businessGoals.revenueGrowth AND businessGoals.scalingPlan — one sentence each, specific to this founder's stated goals. MUST be relative and date-free.
+- businessGoalMetrics: REQUIRED array of exactly 4 structured goal metrics in table format. e.g. [{label:"Monthly Revenue",value:"$50,000/mo"},{label:"New Clients / Month",value:"3"},{label:"Discovery Calls / Week",value:"3–4"},{label:"Podcast Appearances",value:"1 / month"}]. Ground these in the founder's actual business goal — do NOT use the examples verbatim, derive real values from the foundation.
+- brandHealth.voiceConsistency (NOT voiceConsistencyScore), brandHealth.archetypeAlignment, brandHealth.notes (short baseline note). Both scores out of 10, e.g. 8.0, 9.7.
 
 ACTION PLAN FORMAT — STRICT:
 Each of week1, week2, week3, week4 MUST be a structured OBJECT with:
   - "title": a short 2-6 word thematic phrase specific to this founder's strategy (e.g. "Foundation & Strategy Lock-in", "Launch & Initial Engagement", "Building Momentum & Conversations", "Analysis & Optimization"). Do NOT prefix with "Week N", "Task:", or any date range. Do NOT include time estimates like "(Est. 10 hours)" in the title. Time estimates belong on individual task lines.
   - "tasks": an array of task objects.
-Never return a week as a plain string, markdown block, or without a title.`;
+Never return a week as a plain string, markdown block, or without a title.
+
+ongoingRoutine MUST use ARRAYS for daily/weekly/monthly — NOT single objects. Each tier needs multiple tasks:
+- daily: array of 2+ task objects [{task:"...",time:"30 min"},{task:"...",time:"30 min"}]
+- weekly: array of 3+ task objects [{task:"...",time:"4 hrs"},{task:"...",time:"1.5 hrs"},{task:"...",time:"30 min"}]
+- monthly: array of 2+ task objects [{task:"...",time:"2 hrs"},{task:"...",time:"1.5 hrs"}]`;
 
 const SYSTEM_LAUNCH = `You are MOXIEMO's execution-plan synthesizer for a FOUNDER LAUNCHING ONE SPECIFIC OFFER by a HARD TARGET DATE. The plan is a LAUNCH SPRINT, not an evergreen content program.
 
@@ -274,8 +279,9 @@ Today's date: ${today}${launchContext}`;
                       },
                       successMetric: { type: "string" },
                       cta: { type: "string" },
+                      businessGoal: { type: "string", description: "One sentence: how this quarter advances the founder's stated business goal." },
                     },
-                    required: ["quarter", "theme", "overview", "strategicRationale", "contentTopics", "successMetric"],
+                    required: ["quarter", "theme", "overview", "strategicRationale", "contentTopics", "successMetric", "businessGoal"],
                   },
                 },
                 contentCalendar: {
@@ -286,6 +292,7 @@ Today's date: ${today}${launchContext}`;
                     properties: {
                       date: { type: "string", description: "YYYY-MM-DD" },
                       day: { type: "string" },
+                      channel: { type: "string", description: "Platform name e.g. LinkedIn, Email, Google Business Profile" },
                       platform: { type: "string" },
                       contentType: { type: "string" },
                       topic: { type: "string" },
@@ -523,11 +530,23 @@ Today's date: ${today}${launchContext}`;
                         scalingPlan: { type: "string" },
                       },
                     },
+                    businessGoalMetrics: {
+                      type: "array",
+                      description: "Exactly 4 key business goal metrics in a table format, grounded in the founder's stated goals. e.g. Monthly Revenue/$50,000/mo, New Clients/Month/3, Discovery Calls/Week/3-4, Podcast Appearances/1 per month.",
+                      items: {
+                        type: "object",
+                        properties: {
+                          label: { type: "string", description: "e.g. Monthly Revenue, New Clients / Month" },
+                          value: { type: "string", description: "e.g. $50,000/mo, 3, 3-4" },
+                        },
+                        required: ["label", "value"],
+                      },
+                    },
                     brandHealth: {
                       type: "object",
                       properties: {
-                        voiceConsistencyScore: { type: "number" },
-                        archetypeAlignment: { type: "number" },
+                        voiceConsistency: { type: "number", description: "Score out of 10 e.g. 8.0" },
+                        archetypeAlignment: { type: "number", description: "Score out of 10 e.g. 9.7" },
                         notes: { type: "string" },
                       },
                     },
@@ -543,13 +562,12 @@ Today's date: ${today}${launchContext}`;
                     week4: { type: "object", properties: { title: { type: "string" }, tasks: { type: "array", items: { type: "object", properties: { id: { type: "string" }, task: { type: "string" }, estimatedTime: { type: "string" }, linkedContent: { type: "string" } }, required: ["id", "task", "estimatedTime"] } } }, required: ["title", "tasks"] },
                     ongoingRoutine: {
                       type: "object",
+                      description: "Each tier is an ARRAY of task objects — daily must have 2+ tasks, weekly 3+ tasks, monthly 2+ tasks.",
                       properties: {
-                        daily: { type: "object", properties: { task: { type: "string" }, time: { type: "string" } } },
-                        weekly: { type: "object", properties: { task: { type: "string" }, time: { type: "string" } } },
-                        biweekly: { type: "object", properties: { task: { type: "string" }, time: { type: "string" } } },
-                        monthly: { type: "object", properties: { task: { type: "string" }, time: { type: "string" } } },
+                        daily: { type: "array", items: { type: "object", properties: { task: { type: "string" }, time: { type: "string" } }, required: ["task", "time"] } },
+                        weekly: { type: "array", items: { type: "object", properties: { task: { type: "string" }, time: { type: "string" } }, required: ["task", "time"] } },
+                        monthly: { type: "array", items: { type: "object", properties: { task: { type: "string" }, time: { type: "string" } }, required: ["task", "time"] } },
                         totalTimePerWeek: { type: "string" },
-                        comparison: { type: "string" },
                       },
                     },
                   },
@@ -850,16 +868,28 @@ Today's date: ${today}${launchContext}`;
                         },
                         required: ["revenueGrowth", "scalingPlan"],
                       },
+                      businessGoalMetrics: {
+                        type: "array",
+                        description: "Exactly 4 key business goal metrics in table format, grounded in the founder's stated goals.",
+                        items: {
+                          type: "object",
+                          properties: {
+                            label: { type: "string" },
+                            value: { type: "string" },
+                          },
+                          required: ["label", "value"],
+                        },
+                      },
                       brandHealth: {
                         type: "object",
                         properties: {
-                          voiceConsistencyScore: { type: "number" },
-                          archetypeAlignment: { type: "number" },
+                          voiceConsistency: { type: "number", description: "Score out of 10 e.g. 8.0" },
+                          archetypeAlignment: { type: "number", description: "Score out of 10 e.g. 9.7" },
                           notes: { type: "string" },
                         },
                       },
                     },
-                    required: ["primary", "contentPerformance", "businessGoals", "brandHealth"],
+                    required: ["primary", "contentPerformance", "businessGoals", "businessGoalMetrics", "brandHealth"],
                   },
                 },
                 required: ["successMetrics"],
