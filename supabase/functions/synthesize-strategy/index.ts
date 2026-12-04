@@ -712,6 +712,44 @@ Deno.serve(async (req) => {
         } catch (e) {
           console.warn("[synthesize-strategy] brands.website_url back-fill failed (non-blocking):", e);
         }
+
+        // Back-fill brands.location from transcript Q6 geographic answer if not already set.
+        try {
+          const GEO_PATTERNS: Array<[RegExp, string]> = [
+            [/\blocal\b|\bsingle city\b/i, "Local"],
+            [/\bregional\b|\bmulti.?city\b/i, "Regional"],
+            [/\bnational\b/i, "National"],
+            [/\bonline\b|\bno geography\b/i, "Online"],
+          ];
+          let detectedLocation: string | null = null;
+          for (const [re, label] of GEO_PATTERNS) {
+            if (re.test(transcript)) { detectedLocation = label; break; }
+          }
+          if (detectedLocation) {
+            const locCheck = await fetch(
+              `${supabaseUrl}/rest/v1/brands?id=eq.${effectiveBrandId}&select=location&limit=1`,
+              { headers: { apikey: serviceKey!, Authorization: `Bearer ${serviceKey}` } },
+            );
+            if (locCheck.ok) {
+              const rows = await locCheck.json().catch(() => []);
+              const existing = Array.isArray(rows) ? rows[0]?.location : null;
+              if (!existing) {
+                await fetch(`${supabaseUrl}/rest/v1/brands?id=eq.${effectiveBrandId}`, {
+                  method: "PATCH",
+                  headers: {
+                    apikey: serviceKey!,
+                    Authorization: `Bearer ${serviceKey}`,
+                    "Content-Type": "application/json",
+                    Prefer: "return=minimal",
+                  },
+                  body: JSON.stringify({ location: detectedLocation }),
+                });
+              }
+            }
+          }
+        } catch (e) {
+          console.warn("[synthesize-strategy] brands.location back-fill failed (non-blocking):", e);
+        }
       }
 
       // Update the generation_jobs row to completed

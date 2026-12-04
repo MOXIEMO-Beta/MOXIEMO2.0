@@ -112,12 +112,10 @@ Open with this exact message and then ask your first sharpening question: "${ope
 }
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const authUser = await requireAuth(req);
   if (!authUser) return unauthorizedResponse();
-  }
 
   try {
     const { messages, userContext, offerIntake } = await req.json();

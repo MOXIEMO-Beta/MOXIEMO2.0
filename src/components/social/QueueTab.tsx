@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import {
   GripVertical, Linkedin, Instagram, Facebook, Twitter, Pencil, Image as ImageIcon,
   Trash2, CloudUpload, Check, Video, Sparkles, CalendarPlus, Lightbulb, CalendarDays, RefreshCw,
-  RotateCcw, X, Loader2, ImagePlus, Search, MessageCircle,
+  RotateCcw, X, Loader2, ImagePlus, Search, MessageCircle, Copy as CopyIcon,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useFileDrop } from "@/hooks/useFileDrop";
@@ -390,6 +390,41 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
     else toast.success("Post deleted");
   }
 
+  async function handleApprove(post: SocialPost) {
+    const { data: { user } } = await supabase.auth.getUser();
+    const now = new Date().toISOString();
+    setPosts((arr) => arr.map((p) => (p.id === post.id ? { ...p, status: "draft" } : p)));
+    const { error } = await supabase
+      .from("social_posts")
+      .update({ status: "draft", approved_at: now, approved_by: user?.id ?? null } as any)
+      .eq("id", post.id);
+    if (error) {
+      setPosts((arr) => arr.map((p) => (p.id === post.id ? { ...p, status: "pending_approval" } : p)));
+      toast.error("Could not approve post. Please try again.");
+    } else {
+      toast.success("Post approved and moved to queue.");
+    }
+  }
+
+  async function handleMarkPosted(post: SocialPost) {
+    const content = previewText(post);
+    if (content) {
+      await navigator.clipboard.writeText(content).catch(() => null);
+    }
+    const now = new Date().toISOString();
+    setPosts((arr) => arr.map((p) => (p.id === post.id ? { ...p, status: "published", published_at: now } : p)));
+    const { error } = await supabase
+      .from("social_posts")
+      .update({ status: "published", published_at: now } as any)
+      .eq("id", post.id);
+    if (error) {
+      setPosts((arr) => arr.map((p) => (p.id === post.id ? { ...p, status: post.status, published_at: post.published_at } : p)));
+      toast.error("Could not mark as posted. Please try again.");
+    } else {
+      toast.success(content ? "Copied and marked as posted." : "Marked as posted.");
+    }
+  }
+
   async function publishToConnection(post: SocialPost, connectionId?: string) {
     try {
       const { data, error } = await invokeWithAuth<any>("publish-social-post", {
@@ -773,6 +808,24 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
                       Retry
                     </button>
                   )}
+                  {status === "pending_approval" && (
+                    <>
+                      <button
+                        onClick={() => handleApprove(post)}
+                        title="Approve this post"
+                        style={{ background: "#3B6D11", color: "#fff", borderRadius: 8, height: 28, padding: "0 12px", fontSize: 11, fontWeight: 700, border: "none", display: "flex", alignItems: "center", gap: 4 }}
+                      >
+                        <Check size={12} /> Approve
+                      </button>
+                      <button
+                        onClick={() => handleMarkPosted(post)}
+                        title="Copy text and mark as posted"
+                        style={{ background: "#fff", border: "1px solid #ECEAE5", color: "#6B6860", borderRadius: 8, height: 28, padding: "0 10px", fontSize: 11, fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}
+                      >
+                        <CopyIcon size={12} /> Copy &amp; posted
+                      </button>
+                    </>
+                  )}
                   <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition">
                     <button title="Edit" onClick={() => setEditingId(editingId === post.id ? null : post.id)}>
                       <Pencil size={13} color={editingId === post.id ? "#E85A46" : "#6B6860"} /></button>
@@ -781,13 +834,13 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
                     <button title="Delete" onClick={() => handleDelete(post)}>
                       <Trash2 size={13} color="#6B6860" /></button>
                   </div>
-                  {isConnected && (
+                  {status !== "pending_approval" && isConnected && (
                     <button onClick={() => handlePublish(post)}
                       style={{ background: "#E85A46", color: "#fff", borderRadius: 8, height: 28, padding: "0 12px", fontSize: 11, fontWeight: 700, border: "none" }}>
                       Publish now
                     </button>
                   )}
-                  {!isConnected && (
+                  {status !== "pending_approval" && !isConnected && (
                     <button
                       onClick={() => setShowPublishBanner(true)}
                       title={`Connect ${meta.label} to publish`}

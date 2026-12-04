@@ -8,12 +8,10 @@ const corsHeaders = {
 };
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const authUser = await requireAuth(req);
   if (!authUser) return unauthorizedResponse();
-  }
 
   try {
     const { strategy } = await req.json();

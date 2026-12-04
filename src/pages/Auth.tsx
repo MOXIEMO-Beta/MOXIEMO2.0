@@ -270,30 +270,6 @@ export default function Auth() {
               </p>
             )}
 
-            {/* Not ready box */}
-            <div style={{ marginTop: 20, border: "1.5px solid #ECEAE5", borderRadius: 12, padding: "16px 20px", display: "flex", gap: 14, alignItems: "flex-start" }}>
-              <div style={{ width: 36, height: 36, borderRadius: "50%", background: CREAM, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                <Sparkles size={16} color={CORAL} />
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: INK, marginBottom: 4 }}>Not ready for an account?</div>
-                <div style={{ fontSize: 12, color: "#6B6860", lineHeight: 1.5, marginBottom: 12 }}>
-                  Start with your free growth assessment. Share your website and I will show you where your next growth opportunity might be hiding.
-                </div>
-                <Link
-                  to="/brand-audit"
-                  style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600, color: INK, textDecoration: "none", border: "1.5px solid #ECEAE5", borderRadius: 8, padding: "8px 16px" }}
-                >
-                  Get my free growth assessment <ArrowRight size={13} />
-                </Link>
-              </div>
-            </div>
-
-            <p style={{ marginTop: 12, fontSize: 12, color: "#9A9890", textAlign: "center" }}>
-              Want in at launch?{" "}
-              <Link to="/beta20-founding" style={{ color: INK, fontWeight: 700, textDecoration: "none" }}>See the founding offer</Link>
-            </p>
-
             <p style={{ marginTop: 16, fontSize: 11, color: "#9A9890", textAlign: "center" }}>
               © {new Date().getFullYear()} KLMG US Ltd, LLC ·{" "}
               <Link to="/terms" style={{ color: "#9A9890" }}>Terms</Link> ·{" "}

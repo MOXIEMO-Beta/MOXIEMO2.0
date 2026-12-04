@@ -318,9 +318,12 @@ export default function Onboarding() {
       const profileUpsert = (supabase.from("profiles") as ReturnType<typeof supabase.from>)
         .upsert({ id: user.id, email: user.email, ...update }, { onConflict: "id" });
 
-      // Also ensure brands.name and business_type are set at finalize time.
+      // Also ensure brands.name, business_type, and slug are set at finalize time.
       const brandPatch: Record<string, unknown> = { business_type: businessType };
-      if (name) brandPatch.name = name;
+      if (name) {
+        brandPatch.name = name;
+        brandPatch.slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      }
       const brandUpdate = (supabase.from("brands") as ReturnType<typeof supabase.from>)
         .update(brandPatch)
         .eq("owner_id", user.id)
