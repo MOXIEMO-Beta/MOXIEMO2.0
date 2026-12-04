@@ -396,17 +396,9 @@ export function DiscoveryPrefillSummary({ result, onContinue, onSkip }: SummaryP
         )}
 
         <p className="mt-6 text-sm" style={{ color: "rgba(21,23,28,0.50)" }}>
-          Review and confirm your answers — tap the pencil icon or any answer to edit.
+          Tap the pencil icon or click any answer to edit it. When you are ready, use the button at the bottom of the screen.
         </p>
-        <div id="prefill-continue" className="mt-4 flex flex-col sm:flex-row gap-3">
-          <Button
-            onClick={() => onContinue(editedAnswers)}
-            id="prefill-continue-button"
-            className="h-12 px-6 rounded-xl text-[15px] font-medium"
-            style={{ backgroundColor: "#FF6B5C", color: "white" }}
-          >
-            Continue to Discovery →
-          </Button>
+        <div className="mt-4">
           <button
             onClick={onSkip}
             className="text-sm underline-offset-4 hover:underline"
@@ -425,26 +417,18 @@ export function DiscoveryPrefillSummary({ result, onContinue, onSkip }: SummaryP
             <>
               <div className="flex-1 min-w-0 text-white">
                 <p style={{ fontSize: 15, fontWeight: 700 }}>
-                  We found answers to {filled.length} question{filled.length === 1 ? "" : "s"}. Scroll down to review and keep going.
+                  I found answers to {filled.length} of {result.questions.length} questions. Review below, edit anything, then continue.
                 </p>
                 <p style={{ fontSize: 13, opacity: 0.9 }}>
-                  Edit anything before continuing. Your answers are yours.
+                  Tap the pencil icon on any answer to change it.
                 </p>
               </div>
               <button
-                onClick={() => {
-                  const el = document.getElementById("prefill-continue-button");
-                  if (!el) return;
-                  el.scrollIntoView({ behavior: "smooth", block: "center" });
-                  window.setTimeout(() => {
-                    el.classList.add("moxie-coral-pulse");
-                    window.setTimeout(() => el.classList.remove("moxie-coral-pulse"), 1000);
-                  }, 300);
-                }}
+                onClick={() => onContinue(editedAnswers)}
                 className="h-10 px-4 rounded-lg font-semibold whitespace-nowrap"
                 style={{ backgroundColor: "white", color: "#FF6B5C", fontSize: 14 }}
               >
-                Review and continue →
+                Continue to Discovery →
               </button>
             </>
           ) : (
