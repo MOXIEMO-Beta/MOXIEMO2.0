@@ -257,7 +257,11 @@ export default function BrandHub() {
 
   const pillars = normalisePillars(strategy.content_pillars);
   const avoidPhrases = normaliseToStringArray(strategy.avoid_phrases);
-  const brandVoice = strategy.brand_voice ?? strategy.tone_guidelines ?? "";
+  const ef = (strategy.enhanced_foundation || {}) as any;
+  const vgAttrs = Array.isArray(ef.voiceGuidelines?.attributes)
+    ? ef.voiceGuidelines.attributes.map((a: any) => typeof a === "string" ? a : (a?.trait || a?.name || "")).filter(Boolean).join(", ")
+    : "";
+  const brandVoice = strategy.brand_voice || strategy.tone_guidelines || vgAttrs || (Array.isArray(strategy.voice_attributes) ? strategy.voice_attributes.map((a: any) => typeof a === "string" ? a : (a?.trait || a?.name || "")).filter(Boolean).join(", ") : "") || "";
 
   const channelPlatforms = ["linkedin", "instagram", "facebook"] as const;
   const channelLabels: Record<string, string> = { linkedin: "💼 LinkedIn", instagram: "📸 Instagram", facebook: "📘 Facebook" };
@@ -266,10 +270,10 @@ export default function BrandHub() {
     connections.find((c) => c.platform === platform) ?? null;
 
   const businessDetails = [
-    { label: "Business type", value: profile?.business_type ?? "—" },
-    { label: "Primary goal", value: strategy.primary_goal ?? "—" },
-    { label: "Customer type", value: strategy.target_audience ? String(strategy.target_audience).slice(0, 40) : "—" },
-    { label: "Geography", value: profile?.location ?? "Not set" },
+    { label: "Business type", value: profile?.business_type || strategy.business_type || strategy.industry || "—" },
+    { label: "Primary goal", value: strategy.primary_goal || strategy.business_goal || "—" },
+    { label: "Customer type", value: strategy.target_audience || strategy.ideal_client ? String(strategy.target_audience || strategy.ideal_client).slice(0, 60) : "—" },
+    { label: "Geography", value: profile?.location || strategy.location || strategy.geography || "Not set" },
   ];
 
   return (
