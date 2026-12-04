@@ -1,5 +1,3 @@
-import { requireAuth, unauthorizedResponse } from "../_shared/auth-guard.ts";
-import { precheckGeneration, commitGeneration, limitErrorResponse } from "../_shared/usage.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -8,6 +6,37 @@ const corsHeaders = {
 };
 
 function todayISO() { return new Date().toISOString().slice(0, 10); }
+
+function clientFromReq(req: Request) {
+  return createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_ANON_KEY")!,
+    { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } }, auth: { persistSession: false } },
+  );
+}
+
+async function getAuthUser(req: Request): Promise<{ id: string; email: string | undefined } | null> {
+  const authHeader = req.headers.get("authorization");
+  if (!authHeader?.startsWith("Bearer ")) return null;
+  const sb = clientFromReq(req);
+  const { data: { user }, error } = await sb.auth.getUser();
+  if (error || !user) return null;
+  return { id: user.id, email: user.email };
+}
+
+async function precheckGeneration(req: Request): Promise<{ allowed: boolean; error?: string; plan?: string; used?: number; limit?: number | null }> {
+  const sb = clientFromReq(req);
+  const { data, error } = await sb.rpc("consume_generation", { p_platform: "precheck", p_campaign_id: null, p_preview: null, p_dry_run: true });
+  if (error) return { allowed: false, error: error.message };
+  return data as any;
+}
+
+async function commitGeneration(req: Request, opts: { platform: string; campaignId?: string | null; preview?: string | null }) {
+  try {
+    const sb = clientFromReq(req);
+    await sb.rpc("consume_generation", { p_platform: opts.platform, p_campaign_id: opts.campaignId ?? null, p_preview: (opts.preview ?? "").slice(0, 100), p_dry_run: false });
+  } catch { /* ignore — usage commit is best-effort */ }
+}
 
 function coerceActionPlan(ap: any): any {
   if (!ap || typeof ap !== "object") return ap;
@@ -50,16 +79,17 @@ ACTION PLAN: week1-week4 each with title (2-5 words) and tasks (4 items each, {i
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
-  const authUser = await requireAuth(req);
-  if (!authUser) return unauthorizedResponse();
+  const authUser = await getAuthUser(req);
+  if (!authUser) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
 
   const pre = await precheckGeneration(req);
   if (!pre.allowed) {
-    if (pre.error === "unauthorized") return unauthorizedResponse();
-    if (pre.error === "limit_reached") return limitErrorResponse(corsHeaders, pre);
-    return new Response(JSON.stringify({ error: pre.error ?? "limit_check_failed" }), {
-      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    if (pre.error === "limit_reached") {
+      return new Response(JSON.stringify({ limit_reached: true, error: "limit_reached", plan: pre.plan, used: pre.used, limit: pre.limit, message: "Monthly generation limit reached. Upgrade to keep creating." }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ error: pre.error ?? "limit_check_failed" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
 
   const tStart = Date.now();
@@ -78,8 +108,6 @@ Deno.serve(async (req) => {
     const dist = ef.distribution || {};
     const recChannels = (dist.recommendedChannels || []).slice(0, 3).map((c: any) => c.name || "").filter(Boolean);
 
-    const today = todayISO();
-
     const userBrief = `STRATEGY FOUNDATION
 Positioning: ${strategy?.positioning_statement || "—"}
 Ideal client: ${strategy?.ideal_client || "—"}
@@ -93,17 +121,13 @@ Posting frequency: ${strategy?.posting_frequency || "—"}
 Time capacity: ${strategy?.time_capacity || "—"}
 Success metric: ${strategy?.success_definition || "—"}
 Business goal: ${strategy?.business_goal || "—"}
-Today's date: ${today}`;
+Today's date: ${todayISO()}`;
 
     console.log("execution-plan: calling haiku", { strategyId });
 
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
-      headers: {
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-        "Content-Type": "application/json",
-      },
+      headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
       body: JSON.stringify({
         model: "claude-haiku-4-5-20251001",
         max_tokens: 4000,
@@ -143,31 +167,35 @@ Today's date: ${today}`;
 
     try { parsed.actionPlan = coerceActionPlan(parsed?.actionPlan); } catch { /* ignore */ }
 
-    // ── Write to DB immediately — before HTTP response so 546 doesn't lose data ──
+    // ── Single-query JSONB merge — no SELECT round trip ──
     try {
       const svcKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
       const supabaseUrl = Deno.env.get("SUPABASE_URL");
       if (svcKey && supabaseUrl && strategyId !== "unknown") {
         const admin = createClient(supabaseUrl, svcKey, { auth: { persistSession: false } });
-        const { data: row } = await admin.from("strategies").select("enhanced_foundation").eq("id", strategyId).single();
-        const existing = (row?.enhanced_foundation as Record<string, unknown>) || {};
-        const merged = {
-          ...existing,
+        const patch = JSON.stringify({
           quarterlyThemes: parsed.quarterlyThemes,
           contentCalendar: parsed.contentCalendar,
           channelStrategy: parsed.channelStrategy,
           successMetrics: parsed.successMetrics,
           actionPlan: parsed.actionPlan,
-        };
-        const { error: dbErr } = await admin.from("strategies").update({ enhanced_foundation: merged, updated_at: new Date().toISOString() }).eq("id", strategyId);
-        if (dbErr) console.error("execution-plan: DB write failed", dbErr.message);
-        else console.log("execution-plan: DB write OK", { strategyId, totalMs: Date.now() - tStart });
+        });
+        const { error: dbErr } = await admin.rpc("merge_enhanced_foundation", { strategy_id: strategyId, patch });
+        if (dbErr) {
+          console.warn("execution-plan: rpc failed, fallback update", dbErr.message);
+          await admin.from("strategies").update({ enhanced_foundation: JSON.parse(patch), updated_at: new Date().toISOString() }).eq("id", strategyId);
+        } else {
+          console.log("execution-plan: DB write OK", { strategyId, totalMs: Date.now() - tStart });
+        }
       }
     } catch (dbE) {
       console.error("execution-plan: DB write threw", String(dbE));
     }
 
-    await commitGeneration(req, { platform: "execution-plan", campaignId: strategyId !== "unknown" ? strategyId : null, preview: "execution plan generated" });
+    // Fire-and-forget usage commit
+    const commitPromise = commitGeneration(req, { platform: "execution-plan", campaignId: strategyId !== "unknown" ? strategyId : null, preview: "execution plan generated" });
+    // deno-lint-ignore no-explicit-any
+    (globalThis as any).EdgeRuntime?.waitUntil?.(commitPromise);
 
     return new Response(JSON.stringify(parsed), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
 

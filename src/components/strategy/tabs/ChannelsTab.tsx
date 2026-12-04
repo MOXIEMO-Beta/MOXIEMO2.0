@@ -123,7 +123,7 @@ export function ChannelsTab() {
     try {
       const { data, error } = await supabase.functions.invoke("generate-execution-plan", { body: { strategy } });
 
-      // Clean response — apply immediately.
+      // Clean success response — apply immediately and stop.
       if (!error && data && !data?.error && data?.channelStrategy) {
         if (user?.id) {
           try { await clearOverridesForUser(user.id); } catch (e) { console.warn(e); }
@@ -133,12 +133,17 @@ export function ChannelsTab() {
         return;
       }
 
-      // HTTP timed out (546) — edge function writes to DB before returning.
-      // Poll DB every 5s for up to 90s to pick up the saved data.
-      toast.info("Generation is taking longer than usual — checking for saved data…", { duration: 10000 });
+      // Hard error from edge function (non-546) — don't poll, just fail.
+      if (data?.error && !error?.message?.includes("546")) {
+        throw new Error(data.error);
+      }
 
+      // 546 timeout — edge function writes to DB before being killed.
+      // Poll DB every 5s for up to 90s.
       const stratId = strategy?.id;
-      if (!stratId) throw new Error(data?.error || error?.message || "Generation failed");
+      if (!stratId) throw new Error(error?.message || "Generation failed");
+
+      toast.info("Generation is taking longer than usual — checking for saved data…", { duration: 10000 });
 
       let found = false;
       for (let attempt = 0; attempt < 18; attempt++) {
