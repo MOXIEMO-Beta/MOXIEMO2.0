@@ -1,39 +1,68 @@
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Mic, MessageSquare, Volume2, Ban } from "lucide-react";
+import { Mic, MessageSquare, Volume2, Ban, ThumbsUp, ThumbsDown, Sparkles } from "lucide-react";
 import { useStrategyEditor } from "@/hooks/useStrategyEditor";
 
 export function VoiceTab() {
   const { strategy } = useStrategyEditor();
   const ef = (strategy?.enhanced_foundation || {}) as any;
   const vg = ef.voiceGuidelines || {};
-  const attrs: string[] = (Array.isArray(strategy?.voice_attributes)
-    ? strategy.voice_attributes
-    : typeof strategy?.voice_attributes === "string"
-    ? [strategy.voice_attributes]
-    : []
-  ).map((a: any) => typeof a === "string" ? a : (a?.trait || a?.name || a?.label || String(a || ""))).filter(Boolean);
 
-  const toneByPlatform: Record<string, string> = vg.toneByPlatform || {};
-  const vocabulary: string[] = Array.isArray(vg.vocabulary?.use)
+  // Voice attributes — handle both rich objects and plain strings
+  const attrsRich: any[] = Array.isArray(vg.attributes)
+    ? vg.attributes.filter((a: any) => typeof a === "object" && a !== null)
+    : [];
+  const attrsSimple: string[] = attrsRich.length === 0
+    ? (Array.isArray(strategy?.voice_attributes)
+        ? strategy.voice_attributes
+        : typeof strategy?.voice_attributes === "string"
+        ? [strategy.voice_attributes]
+        : []
+      ).map((a: any) => typeof a === "string" ? a : (a?.trait || a?.name || a?.label || String(a || ""))).filter(Boolean)
+    : [];
+
+  // Sentence structure
+  const sentenceRules: string[] = Array.isArray(vg.sentenceStructure?.rules)
+    ? vg.sentenceStructure.rules
+    : typeof vg.sentenceStructure === "string"
+    ? [vg.sentenceStructure]
+    : [];
+  const fullExample: string = vg.sentenceStructure?.example || "";
+
+  // Vocabulary
+  const wordsToUse: string[] = Array.isArray(vg.vocabulary?.use)
     ? vg.vocabulary.use
     : Array.isArray(vg.vocabulary)
     ? vg.vocabulary
     : [];
-  const sentenceStructure: string = typeof vg.sentenceStructure === "string"
-    ? vg.sentenceStructure
-    : Array.isArray(vg.sentenceStructure?.rules)
-    ? vg.sentenceStructure.rules.join(" ")
-    : typeof vg.sentenceStructure === "object" && vg.sentenceStructure !== null
-    ? (vg.sentenceStructure.example || vg.sentenceStructure.rule || "")
-    : "";
-  const avoidPhrases: string[] = Array.isArray(strategy?.avoid_phrases)
+  const wordsToAvoid: string[] = Array.isArray(vg.vocabulary?.avoid)
+    ? vg.vocabulary.avoid
+    : Array.isArray(strategy?.avoid_phrases)
     ? strategy.avoid_phrases
     : typeof strategy?.avoid_phrases === "string" && strategy.avoid_phrases
     ? [strategy.avoid_phrases]
     : [];
 
-  const hasData = attrs.length > 0 || sentenceStructure || vocabulary.length > 0 || Object.keys(toneByPlatform).length > 0;
+  // Tone by platform — handle both string and {tone, mode, example} shapes
+  const toneByPlatform: Record<string, any> = vg.toneByPlatform || {};
+
+  // Voice examples: { openingHook: { good, bad, why }, ... }
+  const voiceExamples: Record<string, any> = vg.voiceExamples || {};
+
+  // Never sound like
+  const neverSoundLike: any[] = Array.isArray(vg.neverSoundLike)
+    ? vg.neverSoundLike
+    : typeof vg.neverSoundLike === "string" && vg.neverSoundLike
+    ? [{ style: vg.neverSoundLike }]
+    : [];
+
+  const hasData =
+    attrsRich.length > 0 || attrsSimple.length > 0 ||
+    sentenceRules.length > 0 || fullExample ||
+    wordsToUse.length > 0 || wordsToAvoid.length > 0 ||
+    Object.keys(toneByPlatform).length > 0 ||
+    Object.keys(voiceExamples).length > 0 ||
+    neverSoundLike.length > 0;
 
   if (!hasData) {
     return (
@@ -47,74 +76,177 @@ export function VoiceTab() {
 
   return (
     <div className="space-y-5">
-      {attrs.length > 0 && (
+
+      {/* Rich voice attributes (with trait/meaning/inPractice/example) */}
+      {attrsRich.length > 0 && (
         <Card className="p-5">
           <div className="flex items-center gap-2 mb-4">
             <Mic className="h-4 w-4 text-primary" />
             <h3 className="font-semibold text-sm">Voice Attributes</h3>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {attrs.map((a, i) => (
-              <Badge key={i} variant="secondary" className="text-xs">{a}</Badge>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {sentenceStructure && (
-        <Card className="p-5">
-          <div className="flex items-center gap-2 mb-3">
-            <MessageSquare className="h-4 w-4 text-primary" />
-            <h3 className="font-semibold text-sm">Sentence Structure</h3>
-          </div>
-          <p className="text-sm text-muted-foreground leading-relaxed">{sentenceStructure}</p>
-        </Card>
-      )}
-
-      {vocabulary.length > 0 && (
-        <Card className="p-5">
-          <div className="flex items-center gap-2 mb-4">
-            <Volume2 className="h-4 w-4 text-primary" />
-            <h3 className="font-semibold text-sm">Vocabulary</h3>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {vocabulary.map((v, i) => (
-              <Badge key={i} variant="outline" className="text-xs">{v}</Badge>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {Object.keys(toneByPlatform).length > 0 && (
-        <Card className="p-5">
-          <div className="flex items-center gap-2 mb-4">
-            <Volume2 className="h-4 w-4 text-primary" />
-            <h3 className="font-semibold text-sm">Tone by Platform</h3>
-          </div>
-          <div className="space-y-3">
-            {Object.entries(toneByPlatform).map(([platform, tone]) => (
-              <div key={platform} className="flex gap-3">
-                <span className="text-xs font-medium text-foreground capitalize w-24 shrink-0 pt-0.5">{platform}</span>
-                <span className="text-xs text-muted-foreground leading-relaxed">{String(tone)}</span>
+          <div className="space-y-4">
+            {attrsRich.map((a, i) => (
+              <div key={i} className="border-l-2 border-primary/40 pl-4">
+                <p className="font-semibold text-sm text-foreground mb-0.5">{a.trait || a.name}</p>
+                {a.meaning && <p className="text-sm text-muted-foreground leading-relaxed">{a.meaning}</p>}
+                {a.inPractice && <p className="text-xs text-muted-foreground mt-1">In practice: {a.inPractice}</p>}
+                {a.example && <p className="text-xs italic text-foreground mt-1">"{a.example}"</p>}
               </div>
             ))}
           </div>
         </Card>
       )}
 
-      {avoidPhrases.length > 0 && (
+      {/* Simple badge-style attributes */}
+      {attrsSimple.length > 0 && (
         <Card className="p-5">
           <div className="flex items-center gap-2 mb-4">
-            <Ban className="h-4 w-4 text-destructive" />
-            <h3 className="font-semibold text-sm">Phrases to Avoid</h3>
+            <Mic className="h-4 w-4 text-primary" />
+            <h3 className="font-semibold text-sm">Voice Attributes</h3>
           </div>
           <div className="flex flex-wrap gap-2">
-            {avoidPhrases.map((p, i) => (
-              <Badge key={i} variant="destructive" className="text-xs opacity-80">{p}</Badge>
+            {attrsSimple.map((a, i) => (
+              <Badge key={i} variant="secondary" className="text-xs">{a}</Badge>
             ))}
           </div>
         </Card>
       )}
+
+      {/* Sentence structure */}
+      {(sentenceRules.length > 0 || fullExample) && (
+        <Card className="p-5">
+          <div className="flex items-center gap-2 mb-3">
+            <MessageSquare className="h-4 w-4 text-primary" />
+            <h3 className="font-semibold text-sm">Sentence Structure</h3>
+          </div>
+          {sentenceRules.length > 0 && (
+            <ul className="space-y-1 mb-3">
+              {sentenceRules.map((r, i) => (
+                <li key={i} className="text-sm text-muted-foreground leading-relaxed flex gap-2">
+                  <span className="text-primary mt-1">•</span><span>{r}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {fullExample && (
+            <p className="text-sm italic text-foreground border-l-2 border-primary/40 pl-3">"{fullExample}"</p>
+          )}
+        </Card>
+      )}
+
+      {/* Words to use / avoid */}
+      {(wordsToUse.length > 0 || wordsToAvoid.length > 0) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {wordsToUse.length > 0 && (
+            <Card className="p-5">
+              <div className="flex items-center gap-2 mb-3">
+                <ThumbsUp className="h-4 w-4 text-green-600" />
+                <h3 className="font-semibold text-sm">Words to Use</h3>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {wordsToUse.map((w, i) => (
+                  <Badge key={i} variant="outline" className="text-xs border-green-300 text-green-700 bg-green-50">{w}</Badge>
+                ))}
+              </div>
+            </Card>
+          )}
+          {wordsToAvoid.length > 0 && (
+            <Card className="p-5">
+              <div className="flex items-center gap-2 mb-3">
+                <ThumbsDown className="h-4 w-4 text-muted-foreground" />
+                <h3 className="font-semibold text-sm">Words to Avoid</h3>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {wordsToAvoid.map((w, i) => (
+                  <Badge key={i} variant="secondary" className="text-xs line-through opacity-60">{w}</Badge>
+                ))}
+              </div>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {/* Tone by platform */}
+      {Object.keys(toneByPlatform).length > 0 && (
+        <Card className="p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <Volume2 className="h-4 w-4 text-primary" />
+            <h3 className="font-semibold text-sm">Tone by Platform</h3>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {Object.entries(toneByPlatform).map(([platform, t]) => {
+              const tone = typeof t === "string" ? t : ((t as any)?.tone ?? (t as any)?.mode ?? "");
+              const mode = typeof t === "object" ? (t as any)?.mode : "";
+              const ex   = typeof t === "object" ? (t as any)?.example : "";
+              return (
+                <div key={platform} className="border border-border rounded-lg p-4">
+                  <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-1">{platform}</p>
+                  <p className="font-semibold text-sm text-foreground">{tone}</p>
+                  {mode && tone !== mode && <p className="text-xs text-muted-foreground mt-0.5">{mode}</p>}
+                  {ex && <p className="text-xs italic text-muted-foreground mt-2">"{ex}"</p>}
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
+
+      {/* Voice examples (good / bad / why) */}
+      {Object.keys(voiceExamples).length > 0 && (
+        <Card className="p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <Sparkles className="h-4 w-4 text-primary" />
+            <h3 className="font-semibold text-sm">Voice Examples</h3>
+          </div>
+          <div className="space-y-5">
+            {Object.entries(voiceExamples).map(([key, ex]: [string, any]) => (
+              <div key={key}>
+                <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">
+                  {key.replace(/([A-Z])/g, " $1").replace(/^./, c => c.toUpperCase())}
+                </p>
+                {ex?.good && (
+                  <div className="flex gap-3 mb-2">
+                    <span className="text-[10px] font-bold text-green-600 uppercase tracking-widest mt-1 w-10 shrink-0">Good</span>
+                    <p className="text-sm italic text-foreground">"{ex.good}"</p>
+                  </div>
+                )}
+                {ex?.bad && (
+                  <div className="flex gap-3 mb-2">
+                    <span className="text-[10px] font-bold text-destructive uppercase tracking-widest mt-1 w-10 shrink-0">Bad</span>
+                    <p className="text-sm italic text-muted-foreground line-through">"{ex.bad}"</p>
+                  </div>
+                )}
+                {ex?.why && (
+                  <p className="text-xs text-muted-foreground mt-1 pl-14 leading-relaxed">{ex.why}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {/* Never sound like */}
+      {neverSoundLike.length > 0 && (
+        <Card className="p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <Ban className="h-4 w-4 text-destructive" />
+            <h3 className="font-semibold text-sm">Never Sound Like</h3>
+          </div>
+          <div className="space-y-4">
+            {neverSoundLike.map((n: any, i: number) => (
+              <div key={i} className="border-l-2 border-destructive/40 pl-4">
+                {(n.style || n.name) && (
+                  <p className="font-semibold text-sm text-foreground mb-0.5">{n.style || n.name}</p>
+                )}
+                {n.example && <p className="text-xs italic text-muted-foreground">"{n.example}"</p>}
+                {n.why && <p className="text-xs text-muted-foreground mt-1">{n.why}</p>}
+                {typeof n === "string" && <p className="text-sm text-muted-foreground">{n}</p>}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
     </div>
   );
 }
