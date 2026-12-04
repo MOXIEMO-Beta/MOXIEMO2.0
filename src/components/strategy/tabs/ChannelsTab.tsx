@@ -98,42 +98,44 @@ function ChannelSection({ channel, level, defaultOpen }: { channel: any; level: 
 }
 
 export function ChannelsTab() {
-  const { strategy, setEnhanced, saveNow } = useStrategyEditor();
+  const { strategy, applyServerPatch } = useStrategyEditor();
   const { user } = useAuth();
   const [regenerating, setRegenerating] = useState(false);
   const ef = (strategy?.enhanced_foundation || {}) as any;
   const cs = ef.channelStrategy;
+
+  const applyPlan = (freshEf: any) => {
+    // Merge new execution plan keys into enhanced_foundation without queuing a re-save.
+    applyServerPatch({
+      enhanced_foundation: {
+        ...ef,
+        quarterlyThemes: freshEf.quarterlyThemes ?? ef.quarterlyThemes,
+        contentCalendar: freshEf.contentCalendar ?? ef.contentCalendar,
+        channelStrategy: freshEf.channelStrategy ?? ef.channelStrategy,
+        successMetrics: freshEf.successMetrics ?? ef.successMetrics,
+        actionPlan: freshEf.actionPlan ?? ef.actionPlan,
+      },
+    });
+  };
 
   const handleRegenerate = async () => {
     setRegenerating(true);
     try {
       const { data, error } = await supabase.functions.invoke("generate-execution-plan", { body: { strategy } });
 
-      // If we got a clean response, use it directly.
+      // Clean response — apply immediately.
       if (!error && data && !data?.error && data?.channelStrategy) {
         if (user?.id) {
           try { await clearOverridesForUser(user.id); } catch (e) { console.warn(e); }
         }
-        const merged = {
-          ...ef,
-          quarterlyThemes: data.quarterlyThemes,
-          contentCalendar: data.contentCalendar,
-          channelStrategy: data.channelStrategy,
-          successMetrics: data.successMetrics,
-          actionPlan: data.actionPlan,
-        };
-        setEnhanced([], merged);
-        await saveNow();
-        toast.success("Execution plan generated");
+        applyPlan(data);
+        toast.success("Execution plan generated", { description: "Channels, Action Plan and Metrics are ready." });
         return;
       }
 
-      // HTTP timed out (546) or network error — the edge function writes to DB
-      // before returning, so poll DB for up to 90s to pick up the saved data.
-      const isTimeout = error || data?.error;
-      if (isTimeout) {
-        toast.info("Generation is taking longer than usual — checking for saved data…", { duration: 8000 });
-      }
+      // HTTP timed out (546) — edge function writes to DB before returning.
+      // Poll DB every 5s for up to 90s to pick up the saved data.
+      toast.info("Generation is taking longer than usual — checking for saved data…", { duration: 10000 });
 
       const stratId = strategy?.id;
       if (!stratId) throw new Error(data?.error || error?.message || "Generation failed");
@@ -151,8 +153,8 @@ export function ChannelsTab() {
           if (user?.id) {
             try { await clearOverridesForUser(user.id); } catch (e) { console.warn(e); }
           }
-          setEnhanced([], { ...ef, ...freshEf });
-          toast.success("Execution plan ready", { description: "Data loaded from server." });
+          applyPlan(freshEf);
+          toast.success("Execution plan ready", { description: "Channels, Action Plan and Metrics updated." });
           found = true;
           break;
         }
