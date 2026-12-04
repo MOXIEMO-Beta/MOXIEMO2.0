@@ -13,6 +13,7 @@ import { ChannelsTab } from "@/components/strategy/tabs/ChannelsTab";
 import { ActionPlanTab } from "@/components/strategy/tabs/ActionPlanTab";
 import { ContentTab } from "@/components/strategy/tabs/ContentTab";
 import { MetricsTab } from "@/components/strategy/tabs/MetricsTab";
+import { VoiceTab } from "@/components/strategy/tabs/VoiceTab";
 
 const C = {
   coral: "#FF6B5C", navy: "#14243D", paper: "#F7F5F1",
@@ -32,11 +33,12 @@ const btnSm: React.CSSProperties = {
   cursor: "pointer", display: "flex", alignItems: "center", gap: 4,
 };
 
-type RailSection = "positioning" | "messaging" | "channels" | "content" | "plan" | "metrics";
+type RailSection = "positioning" | "messaging" | "voice" | "channels" | "content" | "plan" | "metrics";
 
 const RAIL_ITEMS: { key: RailSection; label: string; paidOnly: boolean }[] = [
   { key: "positioning", label: "Positioning", paidOnly: false },
   { key: "messaging",   label: "Messaging",   paidOnly: true },
+  { key: "voice",       label: "Voice",        paidOnly: true },
   { key: "channels",    label: "Channels",     paidOnly: true },
   { key: "content",     label: "Content plan", paidOnly: true },
   { key: "plan",        label: "Action plan",  paidOnly: true },
@@ -471,6 +473,12 @@ export default function Strategy() {
               isLocked
                 ? <PaywallSection onUpgrade={handleUpgrade} upgrading={upgrading} />
                 : <CompetitiveAndMessagingSections />
+            )}
+
+            {activeSection === "voice" && (
+              isLocked
+                ? <PaywallSection onUpgrade={handleUpgrade} upgrading={upgrading} />
+                : <VoiceTab />
             )}
 
             {activeSection === "channels" && (
