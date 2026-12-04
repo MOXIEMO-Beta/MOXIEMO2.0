@@ -351,6 +351,7 @@ export default function Strategy() {
     const qt = ef.quarterlyThemes || [];
     const cal = ef.contentCalendar || [];
     const mv = ef.messagingVariations || {};
+    const dist = ef.distribution || {};
 
     // weeks from actionPlan (week1..week4 objects)
     const weeks = [1, 2, 3, 4].map((n) => {
@@ -358,19 +359,101 @@ export default function Strategy() {
       return { week: `WEEK ${n}`, label: w.title, theme: w.title, tasks: w.tasks || [] };
     }).filter((w) => w.theme);
 
-    // channels
+    // ── Fallback weeks derived from base strategy when execution plan not yet generated ──
+    const fallbackWeeks = weeks.length > 0 ? weeks : (() => {
+      const primary = s?.primary_channel || (dist.recommendedChannels?.[0]?.name) || "your primary channel";
+      const pillars = (s?.content_pillars || []).map((p: any) => typeof p === "string" ? p : p?.name).filter(Boolean);
+      return [
+        { week: "WEEK 1", theme: "Foundation & Visibility", tasks: [
+          { task: `Optimise your ${primary} profile with updated positioning statement`, estimatedTime: "2 hrs" },
+          { task: "Write and schedule your first 3 posts using your top content pillar", estimatedTime: "3 hrs" },
+          { task: "Send a re-engagement message to your top 10 past clients", estimatedTime: "1 hr" },
+          { task: "Set up a simple referral ask template for warm contacts", estimatedTime: "1 hr" },
+        ]},
+        { week: "WEEK 2", theme: "Build Momentum", tasks: [
+          { task: "Publish 3 posts focused on client outcomes and proof", estimatedTime: "2 hrs" },
+          { task: "Start daily 30-min engagement on comments and DMs", estimatedTime: "3.5 hrs" },
+          { task: `Reach out to 5 target decision-makers on ${primary}`, estimatedTime: "1.5 hrs" },
+          { task: "Draft your monthly email newsletter and send to list", estimatedTime: "2 hrs" },
+        ]},
+        { week: "WEEK 3", theme: "Activate Outreach", tasks: [
+          { task: `Publish ${pillars[1] || "educational"} content — behind-the-scenes or case study`, estimatedTime: "2 hrs" },
+          { task: "Follow up on Week 1–2 DM conversations", estimatedTime: "1 hr" },
+          { task: "Collect one testimonial or client win and post it", estimatedTime: "1.5 hrs" },
+          { task: "Research and pitch 3 podcast or collaboration opportunities", estimatedTime: "2 hrs" },
+        ]},
+        { week: "WEEK 4", theme: "Review & Optimise", tasks: [
+          { task: "Review Week 1–3 engagement metrics and note top-performing content", estimatedTime: "1 hr" },
+          { task: "Adjust messaging based on what resonated most", estimatedTime: "1 hr" },
+          { task: "Plan next month content calendar using winning formats", estimatedTime: "1.5 hrs" },
+          { task: "Re-activate referral outreach with updated client win", estimatedTime: "1 hr" },
+        ]},
+      ];
+    })();
+
+    const fallbackOngoingRoutine = Object.keys(ap.ongoingRoutine || {}).length > 0 ? ap.ongoingRoutine : {
+      daily: [
+        { task: "Proactive engagement (comments, reactions)", time: "30 min" },
+        { task: "DM nurturing & outreach", time: "30 min" },
+      ],
+      weekly: [
+        { task: `Batch-create posts for ${s?.primary_channel || "primary channel"}`, time: "3 hrs" },
+        { task: "Write & send newsletter or email update", time: "1.5 hrs" },
+        { task: "Review success metrics and adjust", time: "30 min" },
+      ],
+      monthly: [
+        { task: "Content performance review", time: "2 hrs" },
+        { task: "Referral outreach to past clients", time: "1 hr" },
+      ],
+    };
+
+    // channels — use generated channelStrategy or fall back to distribution.recommendedChannels
     const mapChannel = (c: any) => !c ? null : ({
       name: c.platform || c.name,
-      fullName: c.platform,
+      fullName: c.platform || c.name,
       freq: c.contentStrategy?.frequency,
       tone: c.contentStrategy?.tone,
-      rationale: c.rationale,
+      rationale: Array.isArray(c.rationale) ? c.rationale : c.why ? [c.why] : [],
       contentTypes: c.contentStrategy?.types,
       schedule: (c.postingSchedule || []).map((p: any) => ({ day: p.day, time: p.time, type: p.type, example: p.example })),
       metrics: c.successMetrics,
       hrs: c.timeAllocation?.total,
       timeBreakdown: c.timeAllocation?.breakdown || {},
     });
+
+    // Fallback channels from distribution.recommendedChannels
+    const recChannels: any[] = Array.isArray(dist.recommendedChannels) ? dist.recommendedChannels : [];
+    const fallbackChannels = {
+      primary: cs.primary ? mapChannel(cs.primary) : recChannels[0] ? mapChannel({ platform: recChannels[0].name, rationale: [recChannels[0].why], contentStrategy: { frequency: s?.posting_frequency } }) : null,
+      secondary: cs.secondary ? mapChannel(cs.secondary) : recChannels[1] ? mapChannel({ platform: recChannels[1].name, rationale: [recChannels[1].why] }) : null,
+      tertiary: cs.tertiary ? mapChannel(cs.tertiary) : recChannels[2] ? mapChannel({ platform: recChannels[2].name, rationale: [recChannels[2].why] }) : null,
+    };
+
+    // Fallback metrics from base strategy fields
+    const fallbackMetrics = {
+      businessGoals: Array.isArray(sm.businessGoalMetrics) && sm.businessGoalMetrics.length > 0
+        ? sm.businessGoalMetrics
+        : sm.businessGoals?.revenueGrowth
+        ? [
+            { label: "Revenue Goal", value: sm.businessGoals.revenueGrowth },
+            { label: "Scaling Plan", value: sm.businessGoals.scalingPlan || "" },
+          ].filter((g) => g.value)
+        : s?.business_goal
+        ? [{ label: "Business Goal", value: s.business_goal }]
+        : [],
+      leadSources: sm.primary?.leadSources || recChannels.map((c: any, i: number) => ({
+        source: c.name,
+        percentage: i === 0 ? 50 : i === 1 ? 30 : 20,
+        perWeek: i === 0 ? "2–3 leads" : "1–2 leads",
+      })).slice(0, 3),
+      qualification: sm.primary?.qualification || {},
+      contentPerformance: sm.contentPerformance || {},
+      brandHealth: {
+        archetypeAlignment: sm.brandHealth?.archetypeAlignment ?? 0,
+        voiceConsistency: sm.brandHealth?.voiceConsistency ?? sm.brandHealth?.voiceConsistencyScore ?? 0,
+        notes: sm.brandHealth?.notes,
+      },
+    };
 
     return {
       meta: {
@@ -438,27 +521,8 @@ export default function Strategy() {
         type: e.contentType,
         title: e.topic,
       })),
-      channels: {
-        primary: mapChannel(cs.primary),
-        secondary: mapChannel(cs.secondary),
-        tertiary: mapChannel(cs.tertiary),
-      },
-      metrics: {
-        businessGoals: Array.isArray(sm.businessGoalMetrics) && sm.businessGoalMetrics.length > 0
-          ? sm.businessGoalMetrics
-          : [
-              sm.businessGoals?.revenueGrowth && { label: "Revenue Growth", value: sm.businessGoals.revenueGrowth },
-              sm.businessGoals?.scalingPlan && { label: "Scaling Plan", value: sm.businessGoals.scalingPlan },
-            ].filter(Boolean),
-        leadSources: sm.primary?.leadSources || [],
-        qualification: sm.primary?.qualification || {},
-        contentPerformance: sm.contentPerformance || {},
-        brandHealth: {
-          archetypeAlignment: sm.brandHealth?.archetypeAlignment ?? 0,
-          voiceConsistency: sm.brandHealth?.voiceConsistency ?? sm.brandHealth?.voiceConsistencyScore ?? 0,
-          notes: sm.brandHealth?.notes,
-        },
-      },
+      channels: fallbackChannels,
+      metrics: fallbackMetrics,
       competitive: {
         headline: cp.yourPosition,
         landscape: cp.marketGap,
@@ -474,8 +538,8 @@ export default function Strategy() {
         elevator: mv.elevator,
       },
       actionPlan: {
-        weeks,
-        ongoingRoutine: ap.ongoingRoutine || {},
+        weeks: fallbackWeeks,
+        ongoingRoutine: fallbackOngoingRoutine,
       },
     };
   };
