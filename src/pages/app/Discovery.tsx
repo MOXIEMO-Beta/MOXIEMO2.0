@@ -1025,7 +1025,16 @@ export default function Discovery() {
       {lane !== null && lane !== "offer_gtm" && uploadStage === "summary" && prefillResult && (
         <DiscoveryPrefillSummary
           result={prefillResult}
-          onContinue={beginChat}
+          onContinue={(edited) => {
+            // Merge user edits back into prefillByQRef before chat starts
+            const map: Record<number, string> = {};
+            for (const [id, ans] of Object.entries(edited)) {
+              const q = (PREFILL_ID_TO_Q as Record<string, number>)[id];
+              if (q && ans) map[q] = ans;
+            }
+            prefillByQRef.current = map;
+            beginChat();
+          }}
           onSkip={beginChat}
         />
       )}

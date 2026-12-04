@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ArrowUp, FileText, Loader2, Upload, X, CheckCircle2 } from "lucide-react";
+import { ArrowUp, FileText, Loader2, Upload, X, CheckCircle2, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -300,13 +300,21 @@ export function DiscoveryUploadGate({ onSkip, onComplete }: Props) {
 
 type SummaryProps = {
   result: PrefillResult;
-  onContinue: () => void;
+  onContinue: (edited: Record<string, string>) => void;
   onSkip: () => void;
 };
 
 export function DiscoveryPrefillSummary({ result, onContinue, onSkip }: SummaryProps) {
   const filled = result.questions.filter((q) => result.answers[q.id]);
   const empty = result.questions.length - filled.length;
+  const [editedAnswers, setEditedAnswers] = useState<Record<string, string>>(
+    () => Object.fromEntries(filled.map((q) => [q.id, result.answers[q.id]]))
+  );
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  function handleEdit(id: string, value: string) {
+    setEditedAnswers((prev) => ({ ...prev, [id]: value }));
+  }
 
   return (
     <div className="flex-1 overflow-y-auto px-4 lg:px-10 py-8 pb-32 relative" style={{ backgroundColor: "#FAFAF8" }}>
@@ -328,7 +336,7 @@ export function DiscoveryPrefillSummary({ result, onContinue, onSkip }: SummaryP
         </h1>
         <p className="mt-2" style={{ color: "rgba(21,23,28,0.50)", fontSize: 14 }}>
           {filled.length} of {result.questions.length} answers pre-filled
-          {empty > 0 ? ` · ${empty} you'll fill in during Discovery` : ""}.
+          {empty > 0 ? ` · ${empty} you'll fill in during Discovery` : ""}. Tap any answer to edit it.
         </p>
 
         {filled.length === 0 ? (
@@ -340,16 +348,46 @@ export function DiscoveryPrefillSummary({ result, onContinue, onSkip }: SummaryP
         ) : (
           <ul className="mt-6 space-y-3">
             {filled.map((q) => (
-              <li key={q.id} className="rounded-xl bg-white p-4" style={{ border: "1px solid rgba(21,23,28,0.08)" }}>
+              <li key={q.id} className="rounded-xl bg-white p-4" style={{ border: `1px solid ${editingId === q.id ? "#FF6B5C" : "rgba(21,23,28,0.08)"}`, transition: "border-color 150ms" }}>
                 <div className="flex items-start gap-3">
                   <CheckCircle2 className="h-4 w-4 mt-0.5 flex-shrink-0" style={{ color: "#FF6B5C" }} />
                   <div className="flex-1 min-w-0">
-                    <p style={{ color: "rgba(21,23,28,0.55)", fontSize: 11, letterSpacing: "0.04em", textTransform: "uppercase", fontWeight: 600 }}>
-                      {q.label}
-                    </p>
-                    <p className="mt-1" style={{ color: "#15171C", fontSize: 14, lineHeight: 1.5 }}>
-                      {result.answers[q.id]}
-                    </p>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <p style={{ color: "rgba(21,23,28,0.55)", fontSize: 11, letterSpacing: "0.04em", textTransform: "uppercase", fontWeight: 600 }}>
+                        {q.label}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(editingId === q.id ? null : q.id)}
+                        style={{ color: editingId === q.id ? "#FF6B5C" : "rgba(21,23,28,0.35)", flexShrink: 0 }}
+                        title={editingId === q.id ? "Done editing" : "Edit this answer"}
+                      >
+                        <Pencil size={13} />
+                      </button>
+                    </div>
+                    {editingId === q.id ? (
+                      <textarea
+                        autoFocus
+                        value={editedAnswers[q.id] ?? ""}
+                        onChange={(e) => handleEdit(q.id, e.target.value)}
+                        onBlur={() => setEditingId(null)}
+                        rows={3}
+                        style={{
+                          width: "100%", fontSize: 14, lineHeight: 1.5, color: "#15171C",
+                          border: "none", outline: "none", resize: "vertical",
+                          background: "transparent", fontFamily: "inherit", padding: 0,
+                        }}
+                      />
+                    ) : (
+                      <p
+                        className="mt-0.5 cursor-text"
+                        style={{ color: "#15171C", fontSize: 14, lineHeight: 1.5 }}
+                        onClick={() => setEditingId(q.id)}
+                        title="Click to edit"
+                      >
+                        {editedAnswers[q.id] || <span style={{ color: "rgba(21,23,28,0.35)", fontStyle: "italic" }}>Empty — click to add</span>}
+                      </p>
+                    )}
                   </div>
                 </div>
               </li>
@@ -358,11 +396,11 @@ export function DiscoveryPrefillSummary({ result, onContinue, onSkip }: SummaryP
         )}
 
         <p className="mt-6 text-sm" style={{ color: "rgba(21,23,28,0.50)" }}>
-          Review and confirm your answers — you can edit anything.
+          Review and confirm your answers — tap the pencil icon or any answer to edit.
         </p>
         <div id="prefill-continue" className="mt-4 flex flex-col sm:flex-row gap-3">
           <Button
-            onClick={onContinue}
+            onClick={() => onContinue(editedAnswers)}
             id="prefill-continue-button"
             className="h-12 px-6 rounded-xl text-[15px] font-medium"
             style={{ backgroundColor: "#FF6B5C", color: "white" }}
