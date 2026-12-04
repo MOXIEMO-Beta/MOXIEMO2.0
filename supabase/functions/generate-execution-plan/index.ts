@@ -918,6 +918,44 @@ Today's date: ${today}${launchContext}`;
       actionPlanEmpty,
     };
 
+    // ── Persist directly to DB before returning ──────────────────────
+    // This ensures data is saved even if the HTTP response times out (546).
+    // The client will refetch from DB if the response body is lost.
+    try {
+      const svcKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      const supabaseUrl = Deno.env.get("SUPABASE_URL");
+      if (svcKey && supabaseUrl && strategyId !== "unknown") {
+        const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2.45.0");
+        const admin = createClient(supabaseUrl, svcKey, { auth: { persistSession: false } });
+        // Fetch current enhanced_foundation to merge (not overwrite unrelated keys).
+        const { data: row } = await admin
+          .from("strategies")
+          .select("enhanced_foundation")
+          .eq("id", strategyId)
+          .single();
+        const existing = (row?.enhanced_foundation as Record<string, unknown>) || {};
+        const merged = {
+          ...existing,
+          quarterlyThemes: parsed.quarterlyThemes,
+          contentCalendar: parsed.contentCalendar,
+          channelStrategy: parsed.channelStrategy,
+          successMetrics: parsed.successMetrics,
+          actionPlan: parsed.actionPlan,
+        };
+        const { error: dbErr } = await admin
+          .from("strategies")
+          .update({ enhanced_foundation: merged, updated_at: new Date().toISOString() })
+          .eq("id", strategyId);
+        if (dbErr) {
+          console.error("execution-plan: DB persist failed", { strategyId, error: dbErr.message });
+        } else {
+          console.log("execution-plan: DB persist OK", { strategyId });
+        }
+      }
+    } catch (dbE) {
+      console.error("execution-plan: DB persist threw", String(dbE));
+    }
+
     await commitGeneration(req, { platform: "execution-plan", campaignId: strategyId !== "unknown" ? strategyId : null, preview: "execution plan generated" });
 
     console.log(`execution-plan: TOTAL ${Date.now() - tStart}ms`, { requestId, strategyId });

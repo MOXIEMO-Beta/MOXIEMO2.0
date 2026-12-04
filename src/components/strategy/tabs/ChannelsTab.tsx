@@ -108,25 +108,59 @@ export function ChannelsTab() {
     setRegenerating(true);
     try {
       const { data, error } = await supabase.functions.invoke("generate-execution-plan", { body: { strategy } });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-      if (user?.id) {
-        try { await clearOverridesForUser(user.id); } catch (e) { console.warn(e); }
+
+      // If we got a clean response, use it directly.
+      if (!error && data && !data?.error && data?.channelStrategy) {
+        if (user?.id) {
+          try { await clearOverridesForUser(user.id); } catch (e) { console.warn(e); }
+        }
+        const merged = {
+          ...ef,
+          quarterlyThemes: data.quarterlyThemes,
+          contentCalendar: data.contentCalendar,
+          channelStrategy: data.channelStrategy,
+          successMetrics: data.successMetrics,
+          actionPlan: data.actionPlan,
+        };
+        setEnhanced([], merged);
+        await saveNow();
+        toast.success("Execution plan generated");
+        return;
       }
-      const merged = {
-        ...ef,
-        quarterlyThemes: data.quarterlyThemes,
-        contentCalendar: data.contentCalendar,
-        channelStrategy: data.channelStrategy,
-        successMetrics: data.successMetrics,
-        actionPlan: data.actionPlan,
-      };
-      setEnhanced([], merged);
-      await saveNow();
-      toast.success("Channels regenerated", { description: "Channel strategy has been rebuilt with structured data." });
+
+      // HTTP timed out (546) or network error — the edge function writes to DB
+      // before returning, so poll DB for up to 90s to pick up the saved data.
+      const isTimeout = error || data?.error;
+      if (isTimeout) {
+        toast.info("Generation is taking longer than usual — checking for saved data…", { duration: 8000 });
+      }
+
+      const stratId = strategy?.id;
+      if (!stratId) throw new Error(data?.error || error?.message || "Generation failed");
+
+      let found = false;
+      for (let attempt = 0; attempt < 18; attempt++) {
+        await new Promise((r) => setTimeout(r, 5000));
+        const { data: row } = await supabase
+          .from("strategies")
+          .select("enhanced_foundation")
+          .eq("id", stratId)
+          .maybeSingle();
+        const freshEf = row?.enhanced_foundation as any;
+        if (freshEf?.channelStrategy?.primary?.platform) {
+          if (user?.id) {
+            try { await clearOverridesForUser(user.id); } catch (e) { console.warn(e); }
+          }
+          setEnhanced([], { ...ef, ...freshEf });
+          toast.success("Execution plan ready", { description: "Data loaded from server." });
+          found = true;
+          break;
+        }
+      }
+      if (!found) throw new Error("Generation timed out. Please try again.");
     } catch (e: any) {
       console.error(e);
-      toast.error("Couldn't regenerate channels", { description: e?.message || "Try again in a moment." });
+      toast.error("Couldn't generate execution plan", { description: e?.message || "Try again in a moment." });
     } finally {
       setRegenerating(false);
     }
