@@ -34,7 +34,7 @@ function buildAccountRow(overrides: Partial<MockRow> = {}): MockRow {
   return {
     id: "acct-1",
     owner_id: "user-A",
-    plan: "founding_member",
+    plan: "clarity",
     subscription_status: "inactive",
     stripe_customer_id: null,
     ...overrides,
@@ -128,8 +128,8 @@ describe("paid strategy gate — strategy_sections RLS contract", () => {
   ): StrategySection[] {
     // Mirrors the two RLS policies in 20261108000002_pipeline_safety.sql:
     // Policy 1: free sections visible to owner
-    // Policy 2: paid sections visible only if active + not founding_member
-    const isPaid = subscriptionStatus === "active" && plan !== "founding_member";
+    // Policy 2: paid sections visible only if subscription is active
+    const isPaid = subscriptionStatus === "active";
     return sections.filter(s =>
       s.user_id === callerUserId && (!s.is_paid || isPaid)
     );
@@ -143,29 +143,29 @@ describe("paid strategy gate — strategy_sections RLS contract", () => {
     { id: "s5", strategy_id: "strat-1", user_id: "user-A", section_key: "plan",        is_paid: true,  content: {} },
   ];
 
-  it("founding_member sees only 1 free section (positioning)", () => {
-    const visible = filterVisibleSections(allSections, "user-A", "inactive", "founding_member");
+  it("inactive subscription sees only 1 free section (positioning)", () => {
+    const visible = filterVisibleSections(allSections, "user-A", "inactive", "clarity");
     expect(visible).toHaveLength(1);
     expect(visible[0].section_key).toBe("positioning");
   });
 
-  it("active foundation subscriber sees all 5 sections", () => {
-    const visible = filterVisibleSections(allSections, "user-A", "active", "foundation");
+  it("active clarity subscriber sees all 5 sections", () => {
+    const visible = filterVisibleSections(allSections, "user-A", "active", "clarity");
     expect(visible).toHaveLength(5);
   });
 
-  it("active growth subscriber sees all 5 sections", () => {
-    const visible = filterVisibleSections(allSections, "user-A", "active", "growth");
+  it("active momentum subscriber sees all 5 sections", () => {
+    const visible = filterVisibleSections(allSections, "user-A", "active", "momentum");
     expect(visible).toHaveLength(5);
   });
 
   it("user-B cannot see user-A's sections at all", () => {
-    const visible = filterVisibleSections(allSections, "user-B", "active", "foundation");
+    const visible = filterVisibleSections(allSections, "user-B", "active", "clarity");
     expect(visible).toHaveLength(0);
   });
 
   it("past_due subscription loses access to paid sections", () => {
-    const visible = filterVisibleSections(allSections, "user-A", "past_due", "foundation");
+    const visible = filterVisibleSections(allSections, "user-A", "past_due", "clarity");
     expect(visible).toHaveLength(1); // only free positioning section
   });
 });

@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const VALID_PLANS = ["founding_member", "pro", "enterprise"];
+const VALID_PLANS = ["clarity", "momentum"];
 
 Deno.serve(async (req) => {
   try {

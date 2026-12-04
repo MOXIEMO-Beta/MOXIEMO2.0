@@ -4,9 +4,11 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { ChevronDown, Calendar as CalendarIcon, Download, FileText, Mail, Mic } from "lucide-react";
+import { ChevronDown, Calendar as CalendarIcon, Download, FileText, Mail, Mic, Loader2, Zap } from "lucide-react";
 import { useStrategyEditor } from "@/hooks/useStrategyEditor";
 import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 import { formatDateUS } from "@/lib/utils";
 import {
   ensureItemIds,
@@ -46,8 +48,27 @@ function groupByWeek(items: any[]) {
 }
 
 export function ContentTab() {
-  const { strategy } = useStrategyEditor();
+  const { strategy, setEnhanced, saveNow } = useStrategyEditor();
   const navigate = useNavigate();
+  const [generating, setGenerating] = useState(false);
+
+  const handleGenerate = async () => {
+    setGenerating(true);
+    try {
+      const ef = (strategy?.enhanced_foundation || {}) as any;
+      const { data, error } = await supabase.functions.invoke("generate-execution-plan", { body: { strategy } });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      const merged = { ...ef, quarterlyThemes: data.quarterlyThemes, contentCalendar: data.contentCalendar, channelStrategy: data.channelStrategy, successMetrics: data.successMetrics, actionPlan: data.actionPlan };
+      setEnhanced([], merged);
+      await saveNow();
+      toast.success("Content plan generated");
+    } catch (e: any) {
+      toast.error("Could not generate content plan", { description: e?.message || "Try again in a moment." });
+    } finally {
+      setGenerating(false);
+    }
+  };
   const { user } = useAuth();
   const ef = (strategy?.enhanced_foundation || {}) as any;
   const themes: any[] = ef.quarterlyThemes || [];
@@ -77,7 +98,15 @@ export function ContentTab() {
     return (
       <Card className="report-card p-10 border-dashed border-border bg-background text-center">
         <h3 className="font-display text-2xl mb-2">No content plan yet</h3>
-        <p className="text-sm text-muted-foreground max-w-md mx-auto">Generate your execution plan from the button at the top of this page to populate quarterly themes and a 30-day calendar.</p>
+        <p className="text-sm text-muted-foreground max-w-md mx-auto mb-6">Generate your execution plan to populate quarterly themes and a 30-day content calendar.</p>
+        <button
+          onClick={handleGenerate}
+          disabled={generating}
+          style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "#FF6B5C", color: "#fff", border: "none", borderRadius: 10, padding: "12px 24px", fontWeight: 700, fontSize: 14, cursor: generating ? "not-allowed" : "pointer", opacity: generating ? 0.7 : 1 }}
+        >
+          {generating ? <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> : <Zap size={14} />}
+          {generating ? "Generating…" : "Generate execution plan"}
+        </button>
       </Card>
     );
   }

@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
         {
           id: data.user.id,
           email: data.user.email,
-          plan: "founding_member",
+          plan: "clarity",
         },
         { onConflict: "id" },
       );

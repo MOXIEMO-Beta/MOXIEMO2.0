@@ -1,23 +1,52 @@
+import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { Target, TrendingUp, Heart, Sparkles } from "lucide-react";
+import { Target, TrendingUp, Heart, Sparkles, Loader2, Zap } from "lucide-react";
 import { useStrategyEditor } from "@/hooks/useStrategyEditor";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
 function NoDataNote({ children }: { children: React.ReactNode }) {
   return <p className="text-xs text-muted-foreground italic mt-2">{children}</p>;
 }
 
 export function MetricsTab() {
-  const { strategy } = useStrategyEditor();
+  const { strategy, setEnhanced, saveNow } = useStrategyEditor();
+  const [generating, setGenerating] = useState(false);
   const ef = (strategy?.enhanced_foundation || {}) as any;
   const sm = ef.successMetrics;
+
+  const handleGenerate = async () => {
+    setGenerating(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("generate-execution-plan", { body: { strategy } });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      const merged = { ...ef, quarterlyThemes: data.quarterlyThemes, contentCalendar: data.contentCalendar, channelStrategy: data.channelStrategy, successMetrics: data.successMetrics, actionPlan: data.actionPlan };
+      setEnhanced([], merged);
+      await saveNow();
+      toast.success("Metrics dashboard generated");
+    } catch (e: any) {
+      toast.error("Could not generate metrics", { description: e?.message || "Try again in a moment." });
+    } finally {
+      setGenerating(false);
+    }
+  };
 
   if (!sm?.primary) {
     return (
       <Card className="report-card p-10 border-dashed border-border bg-background text-center">
         <h3 className="font-display text-2xl mb-2">No metrics dashboard yet</h3>
-        <p className="text-sm text-muted-foreground max-w-md mx-auto">Generate your execution plan to set targets, lead source projections, and brand health baselines.</p>
+        <p className="text-sm text-muted-foreground max-w-md mx-auto mb-6">Generate your execution plan to set targets, lead source projections, and brand health baselines.</p>
+        <button
+          onClick={handleGenerate}
+          disabled={generating}
+          style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "#FF6B5C", color: "#fff", border: "none", borderRadius: 10, padding: "12px 24px", fontWeight: 700, fontSize: 14, cursor: generating ? "not-allowed" : "pointer", opacity: generating ? 0.7 : 1 }}
+        >
+          {generating ? <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> : <Zap size={14} />}
+          {generating ? "Generating…" : "Generate execution plan"}
+        </button>
       </Card>
     );
   }

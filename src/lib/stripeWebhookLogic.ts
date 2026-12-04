@@ -19,7 +19,7 @@ export type SupabaseClientLike = {
 
 export function planFromMetadata(metadata: Record<string, string>): string {
   const p = metadata?.plan ?? "";
-  return ["foundation", "growth", "scale", "founding_annual"].includes(p) ? p : "foundation";
+  return ["clarity", "momentum"].includes(p) ? p : "clarity";
 }
 
 export async function syncBilling(

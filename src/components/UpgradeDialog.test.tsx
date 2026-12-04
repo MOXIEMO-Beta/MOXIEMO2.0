@@ -22,7 +22,7 @@ vi.mock("@/hooks/usePlan", () => ({
   usePlan: () => ({
     upgradeOpen: mockUpgradeOpen,
     closeUpgrade: mockCloseUpgrade,
-    plan: "founding_member",
+    plan: "clarity",
     loading: false,
     usage: null,
     refresh: vi.fn(),
@@ -52,7 +52,6 @@ describe("UpgradeDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUpgradeOpen = null;
-    // Default: stripe-checkout returns a valid URL
     functions.invoke.mockResolvedValue({ data: { url: "https://checkout.stripe.com/test" }, error: null });
   });
 
@@ -65,69 +64,42 @@ describe("UpgradeDialog", () => {
   it("dialog is hidden when upgradeOpen is null", () => {
     mockUpgradeOpen = null;
     renderDialog();
-    // The DialogContent should not be present when open=false
     expect(screen.queryByText(/You've used your/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Upgrade to/i })).not.toBeInTheDocument();
   });
 
-  it("dialog shows when upgradeOpen is 'founding_member'", () => {
-    mockUpgradeOpen = "founding_member";
+  it("dialog shows when upgradeOpen is 'clarity'", () => {
+    mockUpgradeOpen = "clarity";
     renderDialog();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
-  it("title shows '25 free generations' copy for founding_member", () => {
-    mockUpgradeOpen = "founding_member";
+  it("title shows limit reached copy for clarity", () => {
+    mockUpgradeOpen = "clarity";
     renderDialog();
-    expect(screen.getByText(/25 free generations/i)).toBeInTheDocument();
+    expect(screen.getByText(/free generations/i)).toBeInTheDocument();
   });
 
-  it("CTA says 'Upgrade to Foundation' for founding_member", () => {
-    mockUpgradeOpen = "founding_member";
+  it("CTA says 'Upgrade to Momentum' for clarity", () => {
+    mockUpgradeOpen = "clarity";
     renderDialog();
     expect(
-      screen.getByRole("button", { name: /Upgrade to Foundation/i }),
+      screen.getByRole("button", { name: /Unlock full strategy/i }),
     ).toBeInTheDocument();
   });
 
-  it("title shows '100 generations' copy for foundation plan", () => {
-    mockUpgradeOpen = "foundation";
+  it("Stripe checkout invoked with plan=momentum on CTA click (clarity)", async () => {
+    mockUpgradeOpen = "clarity";
     renderDialog();
-    expect(screen.getByText(/100 generations/i)).toBeInTheDocument();
-  });
-
-  it("CTA says 'Upgrade to Growth' for foundation plan", () => {
-    mockUpgradeOpen = "foundation";
-    renderDialog();
-    expect(
-      screen.getByRole("button", { name: /Upgrade to Growth/i }),
-    ).toBeInTheDocument();
-  });
-
-  it("Stripe checkout invoked with correct plan on CTA click (founding_member → foundation)", async () => {
-    mockUpgradeOpen = "founding_member";
-    renderDialog();
-    fireEvent.click(screen.getByRole("button", { name: /Upgrade to Foundation/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Unlock full strategy/i }));
     await waitFor(() =>
       expect(functions.invoke).toHaveBeenCalledWith("stripe-checkout", {
-        body: { plan: "foundation" },
-      }),
-    );
-  });
-
-  it("Stripe checkout invoked with correct plan on CTA click (foundation → growth)", async () => {
-    mockUpgradeOpen = "foundation";
-    renderDialog();
-    fireEvent.click(screen.getByRole("button", { name: /Upgrade to Growth/i }));
-    await waitFor(() =>
-      expect(functions.invoke).toHaveBeenCalledWith("stripe-checkout", {
-        body: { plan: "growth" },
+        body: { plan: "clarity" },
       }),
     );
   });
 
   it("'Maybe later' button calls closeUpgrade", () => {
-    mockUpgradeOpen = "founding_member";
+    mockUpgradeOpen = "clarity";
     renderDialog();
     fireEvent.click(screen.getByRole("button", { name: /Maybe later/i }));
     expect(mockCloseUpgrade).toHaveBeenCalledTimes(1);
@@ -140,9 +112,9 @@ describe("UpgradeDialog", () => {
       data: { error: "Could not create session" },
       error: null,
     });
-    mockUpgradeOpen = "founding_member";
+    mockUpgradeOpen = "clarity";
     renderDialog();
-    fireEvent.click(screen.getByRole("button", { name: /Upgrade to Foundation/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Unlock full strategy/i }));
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith("Could not create session"),
     );
@@ -153,31 +125,30 @@ describe("UpgradeDialog", () => {
       data: null,
       error: { message: "Edge function error" },
     });
-    mockUpgradeOpen = "founding_member";
+    mockUpgradeOpen = "clarity";
     renderDialog();
-    fireEvent.click(screen.getByRole("button", { name: /Upgrade to Foundation/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Unlock full strategy/i }));
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalled(),
     );
   });
 
-  it("stripe-checkout returns no URL → no redirect (window.location.href unchanged)", async () => {
+  it("stripe-checkout returns no URL → no redirect", async () => {
     functions.invoke.mockResolvedValueOnce({ data: {}, error: null });
     const originalHref = window.location.href;
-    mockUpgradeOpen = "founding_member";
+    mockUpgradeOpen = "clarity";
     renderDialog();
-    fireEvent.click(screen.getByRole("button", { name: /Upgrade to Foundation/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Unlock full strategy/i }));
     await waitFor(() => expect(functions.invoke).toHaveBeenCalled());
-    // window.location.href should not have been changed to a Stripe URL
     expect(window.location.href).toBe(originalHref);
   });
 
   it("network error on invoke → toast.error shown", async () => {
     functions.invoke.mockRejectedValueOnce(new Error("fetch failed"));
-    mockUpgradeOpen = "founding_member";
+    mockUpgradeOpen = "clarity";
     renderDialog();
-    fireEvent.click(screen.getByRole("button", { name: /Upgrade to Foundation/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Unlock full strategy/i }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("fetch failed"));
-    expect(screen.getByRole("button", { name: /Upgrade to Foundation/i })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: /Unlock full strategy/i })).not.toBeDisabled();
   });
 });

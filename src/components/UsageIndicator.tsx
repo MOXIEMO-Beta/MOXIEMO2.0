@@ -27,16 +27,12 @@ export function UsageIndicator({ compact = false }: { compact?: boolean }) {
 
   const limit = GENERATION_LIMIT[plan];
   const used = usage?.generations_used ?? 0;
-  const unlimited = limit === null;
-  const remaining = unlimited ? null : Math.max(0, (limit ?? 0) - used);
-  const pct = unlimited ? 100 : Math.min(100, Math.round((used / (limit || 1)) * 100));
+  const remaining = Math.max(0, limit - used);
+  const pct = Math.min(100, Math.round((used / (limit || 1)) * 100));
+  const overEighty = pct >= 80 && pct < 100;
+  const atLimit = used >= limit;
 
-  const overEighty = !unlimited && pct >= 80 && pct < 100;
-  const atLimit = !unlimited && used >= (limit ?? 0);
-
-  const barColor = unlimited
-    ? "bg-[#C9A96E]" // gold for unlimited
-    : atLimit
+  const barColor = atLimit
     ? "bg-brand-coral"
     : overEighty
     ? "bg-[#C9A96E]"
@@ -48,29 +44,20 @@ export function UsageIndicator({ compact = false }: { compact?: boolean }) {
         <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Plan</span>
         <span className="text-xs font-semibold text-foreground">{PLAN_LABEL[plan]}</span>
       </div>
-      {unlimited ? (
-        <>
-          <div className="mt-1.5 text-xs text-foreground font-medium">Unlimited generations</div>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-foreground/10">
-            <div className={cn("h-full", barColor)} style={{ width: "100%" }} />
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="mt-1.5 text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">{remaining}</span> AI generation{remaining === 1 ? "" : "s"} left this month
-          </div>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-foreground/10">
-            <div className={cn("h-full transition-all", barColor)} style={{ width: `${pct}%` }} />
-          </div>
-          <div className="mt-1.5 text-[10.5px] text-muted-foreground">{nextResetLabel(usage?.reset_date)}</div>
-          <Link
-            to="/pricing"
-            className="mt-1.5 inline-block text-[11px] font-medium text-brand-coral hover:underline"
-          >
-            Upgrade your plan →
-          </Link>
-        </>
+      <div className="mt-1.5 text-xs text-muted-foreground">
+        <span className="font-medium text-foreground">{remaining}</span> generation{remaining === 1 ? "" : "s"} left this month
+      </div>
+      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-foreground/10">
+        <div className={cn("h-full transition-all", barColor)} style={{ width: `${pct}%` }} />
+      </div>
+      <div className="mt-1.5 text-[10.5px] text-muted-foreground">{nextResetLabel(usage?.reset_date)}</div>
+      {plan === "clarity" && (
+        <Link
+          to="/app/upgrade"
+          className="mt-1.5 inline-block text-[11px] font-medium text-brand-coral hover:underline"
+        >
+          Upgrade to Momentum →
+        </Link>
       )}
     </div>
   );

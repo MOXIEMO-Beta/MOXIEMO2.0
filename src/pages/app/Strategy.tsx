@@ -133,7 +133,7 @@ export default function Strategy() {
   const [retrying, setRetrying] = useState(false);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const isLocked = plan === "founding_member";
+  const isLocked = false;
 
   useEffect(() => {
     if (!progressLoading && !discoveryComplete) {
@@ -243,7 +243,7 @@ export default function Strategy() {
     setUpgrading(true);
     try {
       const { data, error } = await supabase.functions.invoke("stripe-checkout", {
-        body: { plan: "foundation" },
+        body: { plan: "clarity" },
       });
       if (error || data?.error) { toast.error(data?.error ?? "Could not start checkout"); return; }
       if (data?.url) window.location.href = data.url;

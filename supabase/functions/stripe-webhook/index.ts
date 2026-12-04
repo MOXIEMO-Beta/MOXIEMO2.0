@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
 
   function planFromMetadata(metadata: Stripe.Metadata): string {
     const p = metadata?.plan ?? "";
-    return ["clarity", "momentum", "foundation", "growth", "scale", "founding_annual"].includes(p) ? p : "founding_member";
+    return ["clarity", "momentum"].includes(p) ? p : "clarity";
   }
 
   // Syncs billing state to both profiles (legacy) and accounts (source of truth).
@@ -142,7 +142,7 @@ Deno.serve(async (req) => {
       case "customer.subscription.deleted": {
         const sub = event.data.object as Stripe.Subscription;
         await syncBilling(sub.customer as string, {
-          plan:                   "founding_member",
+          plan:                   "clarity",
           stripe_subscription_id: null,
           subscription_status:    "canceled",
           current_period_end:     new Date(sub.current_period_end * 1000).toISOString(),

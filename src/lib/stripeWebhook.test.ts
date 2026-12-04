@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { planFromMetadata, syncBilling, type SupabaseClientLike } from "./stripeWebhookLogic";
 
 function makeSupabase() {
@@ -19,15 +19,14 @@ function makeSupabase() {
 
 describe("planFromMetadata", () => {
   it("returns the plan when it is a known value", () => {
-    expect(planFromMetadata({ plan: "growth" })).toBe("growth");
-    expect(planFromMetadata({ plan: "scale" })).toBe("scale");
-    expect(planFromMetadata({ plan: "foundation" })).toBe("foundation");
-    expect(planFromMetadata({ plan: "founding_annual" })).toBe("founding_annual");
+    expect(planFromMetadata({ plan: "clarity" })).toBe("clarity");
+    expect(planFromMetadata({ plan: "momentum" })).toBe("momentum");
+    expect(planFromMetadata({ plan: "momentum" })).toBe("momentum");
   });
 
-  it("falls back to foundation for unknown or missing plan", () => {
-    expect(planFromMetadata({ plan: "mystery" })).toBe("foundation");
-    expect(planFromMetadata({})).toBe("foundation");
+  it("falls back to clarity for unknown or missing plan", () => {
+    expect(planFromMetadata({ plan: "mystery" })).toBe("clarity");
+    expect(planFromMetadata({})).toBe("clarity");
   });
 });
 
@@ -36,7 +35,7 @@ describe("syncBilling — checkout.session.completed (active subscription)", () 
     const { client, profilesUpdate, profilesEq, accountsUpdate, accountsEq } = makeSupabase();
 
     await syncBilling(client, "cus_123", {
-      plan: "foundation",
+      plan: "clarity",
       stripe_subscription_id: "sub_abc",
       subscription_status: "active",
       current_period_end: "2027-01-01T00:00:00Z",
@@ -44,14 +43,14 @@ describe("syncBilling — checkout.session.completed (active subscription)", () 
 
     expect(profilesUpdate).toHaveBeenCalledWith(expect.objectContaining({
       subscription_status: "active",
-      plan: "foundation",
+      plan: "clarity",
       stripe_subscription_id: "sub_abc",
     }));
     expect(profilesEq).toHaveBeenCalledWith("stripe_customer_id", "cus_123");
 
     expect(accountsUpdate).toHaveBeenCalledWith(expect.objectContaining({
       subscription_status: "active",
-      plan: "foundation",
+      plan: "clarity",
       stripe_subscription_id: "sub_abc",
     }));
     expect(accountsEq).toHaveBeenCalledWith("stripe_customer_id", "cus_123");
@@ -59,11 +58,11 @@ describe("syncBilling — checkout.session.completed (active subscription)", () 
 });
 
 describe("syncBilling — customer.subscription.deleted (cancellation)", () => {
-  it("sets subscription_status=canceled, plan=founding_member, clears sub ID on both tables", async () => {
+  it("sets subscription_status=canceled, plan=clarity, clears sub ID on both tables", async () => {
     const { client, profilesUpdate, accountsUpdate } = makeSupabase();
 
     await syncBilling(client, "cus_456", {
-      plan: "founding_member",
+      plan: "clarity",
       stripe_subscription_id: null,
       subscription_status: "canceled",
       current_period_end: "2026-12-31T00:00:00Z",
@@ -91,7 +90,6 @@ describe("syncBilling — invoice.payment_failed", () => {
     expect(profilesUpdate).toHaveBeenCalledWith(expect.objectContaining({
       subscription_status: "past_due",
     }));
-    // plan should NOT be in the patch when not provided
     const profilePatch = profilesUpdate.mock.calls[0][0] as Record<string, unknown>;
     expect(profilePatch).not.toHaveProperty("plan");
 
@@ -107,9 +105,7 @@ describe("syncBilling — idempotency (duplicate Stripe event)", () => {
   it("calls the DB twice — the webhook_events INSERT conflict prevents double processing at the caller level", async () => {
     const { client, profilesUpdate, accountsUpdate } = makeSupabase();
 
-    // syncBilling itself is called once per event — dedup happens before calling it
-    // Here we confirm it correctly writes both tables exactly once
-    await syncBilling(client, "cus_111", { subscription_status: "active", plan: "growth", stripe_subscription_id: "sub_new" });
+    await syncBilling(client, "cus_111", { subscription_status: "active", plan: "momentum", stripe_subscription_id: "sub_new" });
     expect(profilesUpdate).toHaveBeenCalledTimes(1);
     expect(accountsUpdate).toHaveBeenCalledTimes(1);
   });

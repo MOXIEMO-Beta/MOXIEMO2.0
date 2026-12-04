@@ -178,10 +178,19 @@ Deno.serve(async (req) => {
 
         if (existing?.id) {
           await admin.from("social_connections").update(row).eq("id", existing.id);
+          upserted.push({ platform: moxiePlatform, profile_name: pName });
         } else {
+          // Enforce plan limit before inserting a new connection
+          const { data: acct } = await admin.from("accounts").select("plan").eq("owner_id", userId).maybeSingle();
+          const plan = (acct as { plan?: string } | null)?.plan ?? "clarity";
+          const limit = plan === "momentum" ? 6 : 3;
+          const { count: currentCount } = await admin.from("social_connections").select("id", { count: "exact", head: true }).eq("user_id", userId);
+          if ((currentCount ?? 0) >= limit) {
+            return json(403, { error: "social_account_limit_reached", plan, limit });
+          }
           await admin.from("social_connections").insert(row);
+          upserted.push({ platform: moxiePlatform, profile_name: pName });
         }
-        upserted.push({ platform: moxiePlatform, profile_name: pName });
       }
 
       return json(200, { count: upserted.length, accounts: upserted });

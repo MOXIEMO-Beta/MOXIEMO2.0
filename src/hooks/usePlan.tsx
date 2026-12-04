@@ -44,7 +44,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
 
   const planCache = user ? readPlanCache(user.id) : null;
 
-  const [plan, setPlan] = useState<PlanId>(planCache?.plan ?? "founding_member");
+  const [plan, setPlan] = useState<PlanId>(planCache?.plan ?? "clarity");
   const [subscriptionStatus, setSubscriptionStatus] = useState<string>(planCache?.subscriptionStatus ?? "inactive");
   const [usage, setUsage] = useState<Usage>(null);
   // If cache hit, don't block rendering — refresh silently in background.
@@ -53,7 +53,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
 
   const fetchAll = useCallback(async () => {
     if (!user) {
-      setPlan("founding_member");
+      setPlan("clarity");
       setUsage(null);
       setLoading(false);
       return;
@@ -72,7 +72,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     const usageRow = usageRes.error ? null : usageRes.data;
     type UsageRow = { reset_date?: string | null };
     const usage = usageRow as (typeof usageRow & UsageRow) | null;
-    const p = ((acct as { plan?: string } | null)?.plan as PlanId) || "founding_member";
+    const p = ((acct as { plan?: string } | null)?.plan as PlanId) || "clarity";
     const status = (acct as { subscription_status?: string } | null)?.subscription_status ?? "inactive";
     setPlan(p);
     setSubscriptionStatus(status);
@@ -106,8 +106,6 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const checkGenerationLimit = useCallback(async (): Promise<boolean> => {
     if (!user) return false;
     const limit = GENERATION_LIMIT[plan];
-    if (limit === null) return true; // unlimited
-
     // Optimistic client-side check using last-known usage. The edge function
     // is the authoritative enforcer — this is only to avoid an obvious round-trip.
     const used = usage?.generations_used ?? 0;

@@ -66,6 +66,9 @@ export default function LinkedInCallback() {
         const data = await res.json().catch(() => ({} as any));
         if (!res.ok || !data?.ok) {
           const detail = data?.detail || data?.error || `http_${res.status}`;
+          if (detail.includes("social_account_limit_reached")) {
+            throw new Error("You've reached the social account limit for your plan. Upgrade to Momentum to connect more accounts.");
+          }
           throw new Error(detail);
         }
         finish(true);

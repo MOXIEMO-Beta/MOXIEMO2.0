@@ -68,14 +68,13 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Ensure profile is set to founding_member
     if (data?.user) {
       await admin.from("profiles").upsert(
         {
           id: data.user.id,
           email: data.user.email,
           full_name: full_name ?? null,
-          plan: "founding_member",
+          plan: "clarity",
         },
         { onConflict: "id" },
       );

@@ -35,7 +35,7 @@ export default function AppLayout() {
   const onAllowedRoute = ALWAYS_ALLOWED.some((p) => pathname.startsWith(p));
 
   const isActivePaid =
-    plan !== "founding_member" &&
+    ["clarity", "momentum"].includes(plan) &&
     ["active", "trialing"].includes(subscriptionStatus);
 
   // After Stripe payment, StrategyPreview sets this flag before navigating here.

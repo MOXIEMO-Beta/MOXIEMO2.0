@@ -4,7 +4,7 @@ import { PLAN_LABEL } from "@/lib/planConfig";
 
 export default function Upgrade() {
   const { plan: currentPlan } = usePlan();
-  const isPaid = currentPlan !== "founding_member";
+  const isPaid = currentPlan === "momentum";
 
   return (
     <div style={{ minHeight: "100dvh", background: "#F7F5F1", padding: "40px 20px 60px" }}>
@@ -22,7 +22,7 @@ export default function Upgrade() {
         </p>
       </div>
       <div style={{ maxWidth: 960, margin: "0 auto" }}>
-        <PlanPicker defaultSelected="growth" />
+        <PlanPicker defaultSelected="momentum" />
       </div>
     </div>
   );

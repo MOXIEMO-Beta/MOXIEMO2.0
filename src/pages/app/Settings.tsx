@@ -4,7 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { usePlan } from "@/hooks/usePlan";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { PLAN_LABEL } from "@/lib/planConfig";
+import { PLAN_LABEL, PLAN_SOCIAL_ACCOUNTS } from "@/lib/planConfig";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -185,6 +185,13 @@ export default function Settings() {
 
   const connectViaZernio = async (platform: ZernioPlatform) => {
     if (!user) return;
+    const limit = PLAN_SOCIAL_ACCOUNTS[plan];
+    const alreadyConnected = connections.filter((c) => c.platform !== platform).length;
+    if (alreadyConnected >= limit) {
+      const planLabel = PLAN_LABEL[plan];
+      toast.error(`${planLabel} allows up to ${limit} social account${limit === 1 ? "" : "s"}. Upgrade to Momentum to connect more.`);
+      return;
+    }
     setConnecting(platform);
     try {
       const { data, error } = await supabase.functions.invoke("zernio-connect", {
@@ -270,53 +277,38 @@ export default function Settings() {
             <div className="mt-2 p-4 rounded-xl border border-border bg-muted/40">
               <div className="flex items-center justify-between mb-1">
                 <span className="text-sm font-bold text-foreground">{PLAN_LABEL[plan]}</span>
-                {plan !== "founding_member" && (
-                  <span className="text-xs font-semibold text-brand-sage bg-brand-sage/10 px-2.5 py-0.5 rounded-full">Active</span>
-                )}
+                <span className="text-xs font-semibold text-brand-sage bg-brand-sage/10 px-2.5 py-0.5 rounded-full">Active</span>
               </div>
-              {plan === "founding_member" ? (
-                <div>
-                  <p className="text-xs text-muted-foreground mb-3">You're on the free plan. Upgrade to unlock unlimited access and publishing.</p>
+              <div>
+                <p className="text-xs text-muted-foreground mb-3">Upgrade, manage payment, or cancel anytime.</p>
+                <div className="flex items-center gap-2 flex-wrap">
                   <Button
                     size="sm"
-                    onClick={() => window.location.href = "/strategy/preview"}
+                    onClick={() => navigate("/app/upgrade")}
                     className="bg-accent text-white hover:bg-accent/90 h-8 text-xs"
                   >
-                    View plans →
+                    Upgrade plan →
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={openPortal}
+                    disabled={portalLoading}
+                    className="h-8 text-xs"
+                  >
+                    {portalLoading ? <><Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />Opening…</> : "Manage billing"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={openPortal}
+                    disabled={portalLoading}
+                    className="h-8 text-xs text-muted-foreground"
+                  >
+                    Cancel plan
                   </Button>
                 </div>
-              ) : (
-                <div>
-                  <p className="text-xs text-muted-foreground mb-3">Upgrade, manage payment, or cancel anytime.</p>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <Button
-                      size="sm"
-                      onClick={() => navigate("/app/upgrade")}
-                      className="bg-accent text-white hover:bg-accent/90 h-8 text-xs"
-                    >
-                      Upgrade plan →
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={openPortal}
-                      disabled={portalLoading}
-                      className="h-8 text-xs"
-                    >
-                      {portalLoading ? <><Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />Opening…</> : "Manage billing"}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={openPortal}
-                      disabled={portalLoading}
-                      className="h-8 text-xs text-muted-foreground"
-                    >
-                      Cancel plan
-                    </Button>
-                  </div>
-                </div>
-              )}
+              </div>
             </div>
           </div>
         </div>

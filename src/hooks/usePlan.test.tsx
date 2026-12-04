@@ -89,8 +89,8 @@ describe("usePlan", () => {
     vi.clearAllMocks();
   });
 
-  // 1. plan defaults to founding_member when no user
-  it("plan defaults to founding_member when no user", async () => {
+  // 1. plan defaults to clarity when no user
+  it("plan defaults to clarity when no user", async () => {
     currentUser.value = null;
     // from should not be called, but set up safe mocks anyway
     setupFromMocks(null, null);
@@ -101,7 +101,7 @@ describe("usePlan", () => {
       expect(result.current.loading).toBe(false);
     });
 
-    expect(result.current.plan).toBe("founding_member");
+    expect(result.current.plan).toBe("clarity");
   });
 
   // 2. loading is false when no user
@@ -134,7 +134,7 @@ describe("usePlan", () => {
     const month = currentMonthKey();
     const futureReset = new Date(Date.now() + 86400 * 1000 * 30).toISOString();
     setupFromMocks(
-      { plan: "founding_member" },
+      { plan: "clarity" },
       { generations_used: 17, month, last_reset: null, reset_date: futureReset },
     );
 
@@ -150,7 +150,7 @@ describe("usePlan", () => {
 
   // 5. usage defaults to 0 when no usage_tracking row exists
   it("usage defaults to 0 generations_used when no usage_tracking row", async () => {
-    setupFromMocks({ plan: "founding_member" }, null);
+    setupFromMocks({ plan: "clarity" }, null);
 
     const { result } = renderHook(() => usePlan(), { wrapper: makeWrapper() });
 
@@ -167,7 +167,7 @@ describe("usePlan", () => {
     const month = currentMonthKey();
     const pastReset = new Date(Date.now() - 86400 * 1000).toISOString();
     setupFromMocks(
-      { plan: "founding_member" },
+      { plan: "clarity" },
       { generations_used: 20, month, last_reset: null, reset_date: pastReset },
     );
 
@@ -180,12 +180,12 @@ describe("usePlan", () => {
     expect(result.current.usage?.generations_used).toBe(0);
   });
 
-  // 7. checkGenerationLimit returns true when under limit (founding_member with 10 used)
+  // 7. checkGenerationLimit returns true when under limit (clarity with 10 used)
   it("checkGenerationLimit returns true when under limit", async () => {
     const month = currentMonthKey();
     const futureReset = new Date(Date.now() + 86400 * 1000 * 30).toISOString();
     setupFromMocks(
-      { plan: "founding_member" },
+      { plan: "clarity" },
       { generations_used: 10, month, last_reset: null, reset_date: futureReset },
     );
 
@@ -204,12 +204,12 @@ describe("usePlan", () => {
     expect(result.current.upgradeOpen).toBeNull();
   });
 
-  // 8. checkGenerationLimit returns false + opens upgrade at limit (founding_member with 25 used)
+  // 8. checkGenerationLimit returns false + opens upgrade at limit (clarity with 25 used)
   it("checkGenerationLimit returns false and opens upgrade at limit", async () => {
     const month = currentMonthKey();
     const futureReset = new Date(Date.now() + 86400 * 1000 * 30).toISOString();
     setupFromMocks(
-      { plan: "founding_member" },
+      { plan: "clarity" },
       { generations_used: 25, month, last_reset: null, reset_date: futureReset },
     );
 
@@ -225,14 +225,14 @@ describe("usePlan", () => {
     });
 
     expect(allowed).toBe(false);
-    expect(result.current.upgradeOpen).toBe("founding_member");
+    expect(result.current.upgradeOpen).toBe("clarity");
   });
 
-  // 9. checkGenerationLimit returns true for growth plan (unlimited = null)
-  it("checkGenerationLimit returns true for growth plan (unlimited)", async () => {
+  // 9. checkGenerationLimit returns true for momentum plan (unlimited = null)
+  it("checkGenerationLimit returns true for momentum plan (unlimited)", async () => {
     const month = currentMonthKey();
     setupFromMocks(
-      { plan: "growth" },
+      { plan: "momentum" },
       { generations_used: 999, month, last_reset: null, reset_date: null },
     );
 
@@ -271,7 +271,7 @@ describe("usePlan", () => {
 
   // 11. handleGenerationResponse({ limit_reached: true, ... }) returns true
   it("handleGenerationResponse with limit_reached: true returns true", async () => {
-    setupFromMocks({ plan: "founding_member" }, null);
+    setupFromMocks({ plan: "clarity" }, null);
 
     const { result } = renderHook(() => usePlan(), { wrapper: makeWrapper() });
 
@@ -282,7 +282,7 @@ describe("usePlan", () => {
     let blocked!: boolean;
     act(() => {
       blocked = result.current.handleGenerationResponse(
-        { limit_reached: true, plan: "founding_member", used: 25 },
+        { limit_reached: true, plan: "clarity", used: 25 },
         null,
       );
     });
@@ -292,7 +292,7 @@ describe("usePlan", () => {
 
   // 12. handleGenerationResponse({ limit_reached: false }) returns false
   it("handleGenerationResponse with limit_reached: false returns false", async () => {
-    setupFromMocks({ plan: "founding_member" }, null);
+    setupFromMocks({ plan: "clarity" }, null);
 
     const { result } = renderHook(() => usePlan(), { wrapper: makeWrapper() });
 
@@ -310,7 +310,7 @@ describe("usePlan", () => {
 
   // 13. handleGenerationResponse with error message containing "limit_reached" returns true
   it("handleGenerationResponse with error message containing limit_reached returns true", async () => {
-    setupFromMocks({ plan: "founding_member" }, null);
+    setupFromMocks({ plan: "clarity" }, null);
 
     const { result } = renderHook(() => usePlan(), { wrapper: makeWrapper() });
 
@@ -327,12 +327,12 @@ describe("usePlan", () => {
     });
 
     expect(blocked).toBe(true);
-    expect(result.current.upgradeOpen).toBe("founding_member");
+    expect(result.current.upgradeOpen).toBe("clarity");
   });
 
   // 14. applyServerUsage({ used: 50, plan: "foundation", month: "2026-11" }) updates usage and plan
   it("applyServerUsage updates usage and plan from server snapshot", async () => {
-    setupFromMocks({ plan: "founding_member" }, null);
+    setupFromMocks({ plan: "clarity" }, null);
 
     const { result } = renderHook(() => usePlan(), { wrapper: makeWrapper() });
 
@@ -351,7 +351,7 @@ describe("usePlan", () => {
 
   // 15. applyServerUsage(null) does nothing
   it("applyServerUsage with null does nothing", async () => {
-    setupFromMocks({ plan: "founding_member" }, null);
+    setupFromMocks({ plan: "clarity" }, null);
 
     const { result } = renderHook(() => usePlan(), { wrapper: makeWrapper() });
 
@@ -391,7 +391,7 @@ describe("usePlan", () => {
 
   // 16b. openUpgrade(planId) sets upgradeOpen to the provided plan
   it("openUpgrade with explicit plan sets upgradeOpen to that plan", async () => {
-    setupFromMocks({ plan: "foundation" }, null);
+    setupFromMocks({ plan: "clarity" }, null);
 
     const { result } = renderHook(() => usePlan(), { wrapper: makeWrapper() });
 
@@ -400,15 +400,15 @@ describe("usePlan", () => {
     });
 
     act(() => {
-      result.current.openUpgrade("growth");
+      result.current.openUpgrade("momentum");
     });
 
-    expect(result.current.upgradeOpen).toBe("growth");
+    expect(result.current.upgradeOpen).toBe("momentum");
   });
 
   // 17. closeUpgrade() sets upgradeOpen to null
   it("closeUpgrade sets upgradeOpen to null", async () => {
-    setupFromMocks({ plan: "founding_member" }, null);
+    setupFromMocks({ plan: "clarity" }, null);
 
     const { result } = renderHook(() => usePlan(), { wrapper: makeWrapper() });
 
@@ -420,7 +420,7 @@ describe("usePlan", () => {
       result.current.openUpgrade();
     });
 
-    expect(result.current.upgradeOpen).toBe("founding_member");
+    expect(result.current.upgradeOpen).toBe("clarity");
 
     act(() => {
       result.current.closeUpgrade();

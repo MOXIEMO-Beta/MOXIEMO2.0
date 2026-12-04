@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Clock } from "lucide-react";
+import { Clock, Loader2, Zap } from "lucide-react";
 import { useStrategyEditor } from "@/hooks/useStrategyEditor";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
 // Strip simple markdown emphasis (**bold**, *italic*) from a string so task
 // text renders cleanly without literal asterisks.
@@ -171,7 +174,8 @@ function WeekCard({ week, weekNumber, completion, onToggle, isFirst }: { week: a
 }
 
 export function ActionPlanTab() {
-  const { strategy, setField } = useStrategyEditor();
+  const { strategy, setEnhanced, saveNow, setField } = useStrategyEditor();
+  const [generating, setGenerating] = useState(false);
   const ef = (strategy?.enhanced_foundation || {}) as any;
   const plan = ef.actionPlan || ef.weeklyActionPlan || ef.actionItems || null;
   const completion = (strategy?.task_completion || {}) as Record<string, boolean>;
@@ -179,6 +183,23 @@ export function ActionPlanTab() {
   const setCompletion = (id: string, v: boolean) => {
     const next = { ...completion, [id]: v };
     setField("task_completion", next);
+  };
+
+  const handleGenerate = async () => {
+    setGenerating(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("generate-execution-plan", { body: { strategy } });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      const merged = { ...ef, quarterlyThemes: data.quarterlyThemes, contentCalendar: data.contentCalendar, channelStrategy: data.channelStrategy, successMetrics: data.successMetrics, actionPlan: data.actionPlan };
+      setEnhanced([], merged);
+      await saveNow();
+      toast.success("Action plan generated");
+    } catch (e: any) {
+      toast.error("Could not generate action plan", { description: e?.message || "Try again in a moment." });
+    } finally {
+      setGenerating(false);
+    }
   };
 
   const rawWeeks = plan
@@ -191,7 +212,15 @@ export function ActionPlanTab() {
     return (
       <Card className="p-10 text-center" style={{ border: "1px dashed #ECEAE5", borderRadius: 14, background: "#FFFFFF" }}>
         <h3 className="text-[15px] font-semibold text-foreground mb-2">No action plan yet</h3>
-        <p className="text-[13px] text-[#6B6860] max-w-md mx-auto">Generate your execution plan to get a 4-week quick start guide and weekly routine.</p>
+        <p className="text-[13px] text-[#6B6860] max-w-md mx-auto mb-6">Generate your execution plan to get a 4-week quick start guide and weekly routine.</p>
+        <button
+          onClick={handleGenerate}
+          disabled={generating}
+          style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "#FF6B5C", color: "#fff", border: "none", borderRadius: 10, padding: "12px 24px", fontWeight: 700, fontSize: 14, cursor: generating ? "not-allowed" : "pointer", opacity: generating ? 0.7 : 1 }}
+        >
+          {generating ? <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> : <Zap size={14} />}
+          {generating ? "Generating…" : "Generate execution plan"}
+        </button>
       </Card>
     );
   }

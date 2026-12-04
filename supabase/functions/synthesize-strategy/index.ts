@@ -404,7 +404,7 @@ Deno.serve(async (req) => {
                 "Content-Type": "application/json",
                 Prefer: "resolution=ignore-duplicates,return=representation",
               },
-              body: JSON.stringify({ owner_id: resolvedUserId, plan: "founding_member", subscription_status: "inactive" }),
+              body: JSON.stringify({ owner_id: resolvedUserId, plan: "clarity", subscription_status: "inactive" }),
             });
             if (accInsert.ok) {
               const accRows = await accInsert.json().catch(() => []);

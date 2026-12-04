@@ -84,9 +84,7 @@ function PlanCard() {
   if (loading) return null;
   const limit = GENERATION_LIMIT[plan];
   const used = usage?.generations_used ?? 0;
-  const unlimited = limit === null;
-  const remaining = unlimited ? null : Math.max(0, (limit ?? 0) - used);
-  const isPaid = plan !== "founding_member";
+  const remaining = Math.max(0, limit - used);
   return (
     <div style={{ background: "rgba(0,0,0,0.08)", borderRadius: 8, padding: 12, color: INK }}>
       <div className="flex items-center justify-between" style={{ marginBottom: 6 }}>
@@ -96,24 +94,16 @@ function PlanCard() {
         <span style={{ fontSize: 11, fontWeight: 600, color: CORAL }}>{PLAN_LABEL[plan]}</span>
       </div>
       <div style={{ fontSize: 12, color: "rgba(0,0,0,0.7)", lineHeight: 1.35 }}>
-        {unlimited ? (
-          <>Unlimited AI generations</>
-        ) : (
-          <>
-            <span style={{ color: INK, fontWeight: 600 }}>{remaining}</span> AI generation{remaining === 1 ? "" : "s"} left this month
-          </>
-        )}
+        <span style={{ color: INK, fontWeight: 600 }}>{remaining}</span> generation{remaining === 1 ? "" : "s"} left this month
       </div>
-      {!unlimited && (
-        <div style={{ fontSize: 10.5, color: "rgba(0,0,0,0.5)", marginTop: 4 }}>
-          {resetLabel(usage?.reset_date)}
-        </div>
-      )}
+      <div style={{ fontSize: 10.5, color: "rgba(0,0,0,0.5)", marginTop: 4 }}>
+        {resetLabel(usage?.reset_date)}
+      </div>
       <Link
-        to={isPaid ? "/app/upgrade" : "/app/upgrade"}
+        to="/app/upgrade"
         style={{ marginTop: 8, display: "inline-block", fontSize: 11, fontWeight: 600, color: CORAL }}
       >
-        {isPaid ? "Upgrade plan →" : "Upgrade plan →"}
+        Upgrade plan →
       </Link>
     </div>
   );

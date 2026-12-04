@@ -24,7 +24,7 @@ vi.mock("@/hooks/useAuth", () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 vi.mock("@/hooks/usePlan", () => ({
-  usePlan: () => ({ plan: "founding_member", loading: false, checkGenerationLimit, openUpgrade, incrementUsage: vi.fn(), handleGenerationResponse }),
+  usePlan: () => ({ plan: "clarity", loading: false, checkGenerationLimit, openUpgrade, incrementUsage: vi.fn(), handleGenerationResponse }),
   PlanProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));

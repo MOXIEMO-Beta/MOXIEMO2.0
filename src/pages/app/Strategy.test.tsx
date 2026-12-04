@@ -14,7 +14,7 @@ const { from, auth, functions } = vi.hoisted(() => ({
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from, auth, functions } }));
 
 // planRef object so the vi.mock factory closure picks up updates at render time
-const planRef = { value: "founding_member" };
+const planRef = { value: "clarity" };
 vi.mock("@/hooks/usePlan", () => ({
   usePlan: () => ({
     plan: planRef.value,
@@ -66,7 +66,7 @@ const freeStrategy = {
 let StrategyPage: React.ComponentType;
 
 beforeEach(async () => {
-  planRef.value = "founding_member";
+  planRef.value = "clarity";
   const mod = await import("./Strategy");
   StrategyPage = mod.default;
   from.mockImplementation((_table: string) => makeChain(freeStrategy));
@@ -74,7 +74,7 @@ beforeEach(async () => {
 
 afterEach(() => { cleanup(); from.mockReset(); vi.clearAllMocks(); vi.resetModules(); });
 
-describe("Strategy page — founding_member (free tier)", () => {
+describe("Strategy page — clarity plan", () => {
   it("renders the positioning section nav item", async () => {
     render(<MemoryRouter><StrategyPage /></MemoryRouter>);
     await waitFor(() => {
@@ -96,13 +96,13 @@ describe("Strategy page — founding_member (free tier)", () => {
 });
 
 describe("Strategy page — active paid subscriber", () => {
-  it("does not show paywall for voice section when plan is foundation", async () => {
-    planRef.value = "foundation";
+  it("does not show paywall for voice section when plan is clarity", async () => {
+    planRef.value = "clarity";
     render(<MemoryRouter><StrategyPage /></MemoryRouter>);
     await waitFor(() => {
       expect(screen.getAllByText(/positioning/i).length).toBeGreaterThan(0);
     }, { timeout: 4000 });
-    expect(screen.queryByText(/Upgrade to Foundation/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Upgrade to Clarity/i)).not.toBeInTheDocument();
   });
 });
 

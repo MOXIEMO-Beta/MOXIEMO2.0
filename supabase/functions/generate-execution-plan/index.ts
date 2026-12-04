@@ -1,3 +1,6 @@
+import { requireAuth, unauthorizedResponse } from "../_shared/auth-guard.ts";
+import { precheckGeneration, commitGeneration, limitErrorResponse } from "../_shared/usage.ts";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
@@ -147,6 +150,17 @@ Deno.serve(async (req) => {
 
   const authUser = await requireAuth(req);
   if (!authUser) return unauthorizedResponse();
+
+  const pre = await precheckGeneration(req);
+  if (!pre.allowed) {
+    if (pre.error === "unauthorized") return unauthorizedResponse();
+    if (pre.error === "limit_reached") return limitErrorResponse(corsHeaders, pre);
+    return new Response(JSON.stringify({ error: pre.error ?? "limit_check_failed" }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
   const tStart = Date.now();
   let requestId = "unknown";
   let strategyId = "unknown";
@@ -903,6 +917,8 @@ Today's date: ${today}${launchContext}`;
       successMetricsMissing: smMiss,
       actionPlanEmpty,
     };
+
+    await commitGeneration(req, { platform: "execution-plan", campaignId: strategyId !== "unknown" ? strategyId : null, preview: "execution plan generated" });
 
     console.log(`execution-plan: TOTAL ${Date.now() - tStart}ms`, { requestId, strategyId });
     return new Response(JSON.stringify(parsed), { headers: { ...corsHeaders, "Content-Type": "application/json" } });

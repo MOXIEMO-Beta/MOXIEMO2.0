@@ -46,7 +46,7 @@ async function deriveFunnelStep(userId: string): Promise<FunnelStep> {
   const acct = accountRes.data as { plan?: string; subscription_status?: string } | null;
   const isActivePaid =
     acct?.plan &&
-    acct.plan !== "founding_member" &&
+    ["clarity", "momentum"].includes(acct.plan) &&
     ["active", "trialing"].includes(acct.subscription_status ?? "");
 
   if (isActivePaid) return "paid";

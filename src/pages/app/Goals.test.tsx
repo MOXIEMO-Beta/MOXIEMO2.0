@@ -22,7 +22,7 @@ vi.mock("@/hooks/useAuth", () => ({
 }));
 vi.mock("@/hooks/usePlan", () => ({
   usePlan: () => ({
-    plan: "founding_member",
+    plan: "clarity",
     loading: false,
     checkGenerationLimit: vi.fn().mockResolvedValue(true),
     openUpgrade: vi.fn(),

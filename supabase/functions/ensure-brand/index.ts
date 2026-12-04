@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
     } else {
       const { data: newAcct, error: acctErr } = await supabase
         .from("accounts")
-        .insert({ owner_id: user.id, plan: "founding_member", subscription_status: "inactive" })
+        .insert({ owner_id: user.id, plan: "clarity", subscription_status: "inactive" })
         .select("id")
         .single();
       if (acctErr) throw new Error(`account insert: ${acctErr.message}`);

@@ -90,10 +90,8 @@ type CoachingEditState = {
 // ─── Static label maps ────────────────────────────────────────────────────────
 
 const PLAN_LABELS: Record<string, { label: string; color: string }> = {
-  founding_member: { label: "Founding",   color: C.amber },
-  foundation:      { label: "Foundation", color: C.coral },
-  growth:          { label: "Growth",     color: C.navy  },
-  scale:           { label: "Scale",      color: "#7C3AED" },
+  clarity:  { label: "Clarity",  color: C.coral },
+  momentum: { label: "Momentum", color: C.navy  },
 };
 
 const SUB_LABELS: Record<string, { label: string; color: string }> = {
@@ -504,8 +502,9 @@ export default function Admin() {
     return m.full_name?.toLowerCase().includes(q) || m.business_name?.toLowerCase().includes(q) || m.email?.toLowerCase().includes(q);
   });
   const activeCount   = members.filter((m) => m.subscription_status === "active").length;
-  const foundingCount = members.filter((m) => m.plan === "founding_member").length;
-  const paidCount     = members.filter((m) => m.plan !== "founding_member" && m.plan !== null).length;
+  const clarityCount  = members.filter((m) => m.plan === "clarity").length;
+  const momentumCount = members.filter((m) => m.plan === "momentum").length;
+  const paidCount     = members.filter((m) => m.plan !== null).length;
 
   const coachingComplete = coachingRows.length > 0 && coachingRows.every((r) => r.body.trim().length > 0);
 
@@ -528,10 +527,10 @@ export default function Admin() {
         {/* Stats */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16, marginBottom: 32 }}>
           {[
-            { label: "Total members",    value: members.length  },
-            { label: "Active paid",      value: activeCount     },
-            { label: "Paid plans",       value: paidCount       },
-            { label: "Founding members", value: foundingCount   },
+            { label: "Total members", value: members.length  },
+            { label: "Active paid",   value: activeCount     },
+            { label: "Clarity",       value: clarityCount    },
+            { label: "Momentum",      value: momentumCount   },
           ].map((s) => (
             <div key={s.label} style={card}>
               <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.07em", textTransform: "uppercase", color: C.muted, marginBottom: 8 }}>
@@ -613,15 +612,13 @@ export default function Admin() {
                         <td style={{ ...td, color: C.muted }}>{relativeTime(m.created_at)}</td>
                         <td style={td}>
                           <select
-                            value={m.plan ?? "founding_member"}
+                            value={m.plan ?? "clarity"}
                             onChange={(e) => changePlan(m.id, e.target.value)}
                             disabled={changingPlan === m.id}
                             style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, border: `1.5px solid ${C.border}`, borderRadius: 6, padding: "5px 10px", background: C.white, cursor: "pointer" }}
                           >
-                            <option value="founding_member">Founding</option>
-                            <option value="foundation">Foundation</option>
-                            <option value="growth">Growth</option>
-                            <option value="scale">Scale</option>
+                            <option value="clarity">Clarity</option>
+                            <option value="momentum">Momentum</option>
                           </select>
                         </td>
                       </tr>

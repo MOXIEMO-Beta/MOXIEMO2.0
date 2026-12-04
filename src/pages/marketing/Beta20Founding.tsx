@@ -5,8 +5,8 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 
 
-type Tier = "foundation" | "growth" | "scale" | "unsure";
-const ALLOWED: Tier[] = ["foundation", "growth", "scale", "unsure"];
+type Tier = "clarity" | "momentum" | "unsure";
+const ALLOWED: Tier[] = ["clarity", "momentum", "unsure"];
 
 const inputStyle: React.CSSProperties = {
   width: "100%",

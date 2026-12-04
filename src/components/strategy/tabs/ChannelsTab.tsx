@@ -108,7 +108,15 @@ export function ChannelsTab() {
     return (
       <Card className="report-card p-10 border-dashed border-border bg-background text-center">
         <h3 className="font-display text-2xl mb-2">No channel strategy yet</h3>
-        <p className="text-sm text-muted-foreground max-w-md mx-auto">Generate your execution plan to map your primary, secondary and tertiary channels with rationale, schedule and time allocation.</p>
+        <p className="text-sm text-muted-foreground max-w-md mx-auto mb-6">Generate your execution plan to map your primary, secondary and tertiary channels with rationale, schedule and time allocation.</p>
+        <button
+          onClick={handleRegenerate}
+          disabled={regenerating}
+          style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "#FF6B5C", color: "#fff", border: "none", borderRadius: 10, padding: "12px 24px", fontWeight: 700, fontSize: 14, cursor: regenerating ? "not-allowed" : "pointer", opacity: regenerating ? 0.7 : 1 }}
+        >
+          {regenerating ? <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} /> : <Zap size={14} />}
+          {regenerating ? "Generating…" : "Generate execution plan"}
+        </button>
       </Card>
     );
   }

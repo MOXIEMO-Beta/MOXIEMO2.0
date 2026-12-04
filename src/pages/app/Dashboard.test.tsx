@@ -19,7 +19,7 @@ vi.mock("@/hooks/useAuth", () => ({
 }));
 vi.mock("@/hooks/usePlan", () => ({
   usePlan: () => ({
-    plan: "founding_member",
+    plan: "clarity",
     loading: false,
     checkGenerationLimit: vi.fn().mockResolvedValue(true),
     openUpgrade: vi.fn(),
@@ -103,7 +103,7 @@ function setupFromMock() {
     if (table === "goal_definitions") return makeChain(null);
     if (table === "goal_entries") return makeChain([]);
     if (table === "usage_tracking") return makeChain(null);
-    if (table === "profiles") return makeChain({ full_name: "Jane Doe", business_name: "Jane Co", role: null, plan: "founding_member", intended_use: null });
+    if (table === "profiles") return makeChain({ full_name: "Jane Doe", business_name: "Jane Co", role: null, plan: "clarity", intended_use: null });
     if (table === "content_items") return makeChain([]);
     if (table === "email_sends") return makeChain([]);
     if (table === "social_connections") return makeChain([]);

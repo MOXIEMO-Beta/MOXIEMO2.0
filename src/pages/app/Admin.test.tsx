@@ -38,8 +38,8 @@ function makeChain(data: unknown, error = null) {
 }
 
 const mockMembers = [
-  { id: "user-1", full_name: "Alice Smith", business_name: "Alice Co", plan: "foundation", subscription_status: "active", is_admin: false, created_at: new Date().toISOString(), stripe_customer_id: null, stripe_subscription_id: null, current_period_end: null },
-  { id: "user-2", full_name: "Bob Jones", business_name: "Bob LLC", plan: "founding_member", subscription_status: "inactive", is_admin: false, created_at: new Date().toISOString(), stripe_customer_id: null, stripe_subscription_id: null, current_period_end: null },
+  { id: "user-1", full_name: "Alice Smith", business_name: "Alice Co", plan: "clarity", subscription_status: "active", is_admin: false, created_at: new Date().toISOString(), stripe_customer_id: null, stripe_subscription_id: null, current_period_end: null },
+  { id: "user-2", full_name: "Bob Jones", business_name: "Bob LLC", plan: "clarity", subscription_status: "inactive", is_admin: false, created_at: new Date().toISOString(), stripe_customer_id: null, stripe_subscription_id: null, current_period_end: null },
 ];
 const mockFlags = [
   { key: "launch_mode", enabled: false, description: "Switches site to launch state" },

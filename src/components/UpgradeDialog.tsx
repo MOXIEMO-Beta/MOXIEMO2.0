@@ -7,34 +7,31 @@ import { toast } from "sonner";
 import { Sparkles, Loader2 } from "lucide-react";
 
 export function UpgradeDialog() {
-  const { upgradeOpen, closeUpgrade } = usePlan();
+  const { plan, upgradeOpen, closeUpgrade } = usePlan();
   const [loading, setLoading] = useState(false);
   const open = upgradeOpen !== null;
 
-  const isFounding  = upgradeOpen === "founding_member";
-  const isFoundation = upgradeOpen === "foundation";
+  const isClarity = plan === "clarity";
 
-  const targetPlan = isFounding ? "foundation" : "growth";
-
-  const title = isFounding
-    ? "You've used your 25 AI generations this month"
-    : isFoundation
-    ? "You've used your 100 AI generations this month"
+  const title = isClarity
+    ? "You've used your generations this month"
     : "Upgrade your plan";
 
-  const body = isFounding
-    ? "Upgrade to Foundation ($79/mo) for 100 generations per month, Facebook and Instagram publishing, and email provider sync."
-    : isFoundation
-    ? "Upgrade to Growth ($129/mo) for unlimited content creation and 5 publishing platforms."
-    : "";
+  const body = isClarity
+    ? "Upgrade to Momentum for 50 generations/month, 2 brands, and 6 social accounts."
+    : "You've reached your generation limit. Contact us to discuss your options.";
 
-  const cta = isFounding ? "Upgrade to Foundation — $79/mo" : "Upgrade to Growth — $129/mo";
+  const cta = isClarity ? "Upgrade to Momentum" : "Contact us";
 
   const handleUpgrade = async () => {
+    if (!isClarity) {
+      closeUpgrade();
+      return;
+    }
     setLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke("stripe-checkout", {
-        body: { plan: targetPlan },
+        body: { plan: "momentum" },
       });
       if (error || data?.error) {
         toast.error(data?.error ?? "Could not start checkout. Please try again.");

@@ -154,7 +154,7 @@ export default function StrategyPreview() {
   // so we don't have to wait for the context to re-render.
   const [forceUnlocked, setForceUnlocked] = useState(false);
 
-  const isPaid = forceUnlocked || plan !== "founding_member";
+  const isPaid = forceUnlocked || ["clarity", "momentum"].includes(plan);
 
   // Handle Stripe success redirect: ?upgraded=1
   // Stripe webhook is async — poll until plan upgrades (up to 20s), then show full strategy.
@@ -171,8 +171,8 @@ export default function StrategyPreview() {
         .select("plan")
         .eq("owner_id", user?.id ?? "")
         .maybeSingle();
-      const updatedPlan = (data as { plan?: string } | null)?.plan ?? "founding_member";
-      if (updatedPlan !== "founding_member") {
+      const updatedPlan = (data as { plan?: string } | null)?.plan ?? "clarity";
+      if (["clarity", "momentum"].includes(updatedPlan)) {
         setForceUnlocked(true);
         const strat = await fetchStrategy();
         if (strat?.id) await fetchSections(strat.id);

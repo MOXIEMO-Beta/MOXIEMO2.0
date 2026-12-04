@@ -225,13 +225,13 @@ describe("Input validation — XSS / unicode / oversized payloads", () => {
     expect(requiredPlanForPlatform("linkedin\x00")).toBeNull();
   });
 
-  it("27. canPublishOn('founding_member', 'linkedin\\n') → false (trailing newline makes it unknown)", () => {
+  it("27. canPublishOn('clarity', 'linkedin\\n') → false (trailing newline makes it unknown)", () => {
     // 'linkedin\n'.toLowerCase() === 'linkedin\n' — not in PUBLISH_PLATFORMS list
-    expect(canPublishOn("founding_member", "linkedin\n")).toBe(false);
+    expect(canPublishOn("clarity", "linkedin\n")).toBe(false);
   });
 
-  it("28. canPublishOn('founding_member', 'LINKEDIN') → true (case insensitive)", () => {
-    expect(canPublishOn("founding_member", "LINKEDIN")).toBe(true);
+  it("28. canPublishOn('clarity', 'LINKEDIN') → true (case insensitive)", () => {
+    expect(canPublishOn("clarity", "LINKEDIN")).toBe(true);
   });
 
   it("29. resolveGoalDefinitions with XSS in target_value — does not crash", () => {
@@ -257,15 +257,13 @@ describe("Input validation — XSS / unicode / oversized payloads", () => {
   });
 
   it("canPublishOn with empty platform string → false for all plans", () => {
-    expect(canPublishOn("scale", "")).toBe(false);
-    expect(canPublishOn("founding_member", "")).toBe(false);
+    expect(canPublishOn("momentum", "")).toBe(false);
+    expect(canPublishOn("clarity", "")).toBe(false);
   });
 
-  it("GENERATION_LIMIT values: founding_member=25, foundation=100, growth=null, scale=null", () => {
-    expect(GENERATION_LIMIT.founding_member).toBe(25);
-    expect(GENERATION_LIMIT.foundation).toBe(100);
-    expect(GENERATION_LIMIT.growth).toBeNull();
-    expect(GENERATION_LIMIT.scale).toBeNull();
+  it("GENERATION_LIMIT values: clarity=25, momentum=50", () => {
+    expect(GENERATION_LIMIT.clarity).toBe(25);
+    expect(GENERATION_LIMIT.momentum).toBe(50);
   });
 });
 
