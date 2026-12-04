@@ -62,19 +62,17 @@ function coerceActionPlan(ap: any): any {
   return ap;
 }
 
-const SYSTEM = `You are MOXIEMO's execution-plan synthesizer. Given a founder's marketing strategy, generate a complete execution plan in ONE response using the save_execution_plan tool.
+const SYSTEM = `You are MOXIEMO's execution-plan synthesizer. Generate a concise execution plan using the save_execution_plan tool. Be specific — use the founder's actual channels, pillars, and goals. No generic placeholders. Keep all text SHORT.
 
-Be CONCISE but specific — reference the founder's actual channels, pillars, and goals. Never use generic placeholders.
+CHANNEL STRATEGY: primary + secondary + tertiary — each: platform (name only), rationale (2 strings max), contentStrategy {frequency, types (3 max), tone (5 words)}, postingSchedule (2 entries), successMetrics {engagementRate, profileViews}, timeAllocation {total, breakdown{creation,engagement}}.
 
-CHANNEL STRATEGY: primary/secondary/tertiary MUST each be a structured object with platform (name only), rationale (3 bullet strings), contentStrategy {frequency, types[], tone}, postingSchedule[] {day, time, type}, successMetrics {engagementRate, profileViews, discoveryCallInquiries}, timeAllocation {total, breakdown{}}.
+CONTENT CALENDAR: exactly 12 entries. Each: date (YYYY-MM-DD), day, channel, contentType, topic (8 words max), week (1-4), status "draft_ready".
 
-CONTENT CALENDAR: exactly 20 entries from today's date, respecting posting frequency. Each: date (YYYY-MM-DD), day, channel, contentType, topic, week (1-4), status ("draft_ready").
+QUARTERLY THEMES: 2 quarters only. Each: quarter, theme (4 words), overview (15 words), strategicRationale (10 words), contentTopics (3 items: {week,topic,contentType}), successMetric (8 words), cta (5 words), businessGoal (8 words).
 
-QUARTERLY THEMES: exactly 3 quarters, each with quarter label, theme, overview, strategicRationale, 6 contentTopics (not 12 — keep concise), successMetric, cta, businessGoal.
+SUCCESS METRICS: primary {name, target {weekly, monthly}, leadSources (2 items {source,percentage}), qualification {highFit,mediumFit} each {percentage,definition (8 words)}}, contentPerformance {linkedin {engagementTarget,profileViewsTarget,postsPerWeek}}, businessGoals {revenueGrowth (10 words), scalingPlan (10 words)}, businessGoalMetrics (3 items [{label,value}]), brandHealth {voiceConsistency (0-10), archetypeAlignment (0-10), notes (10 words)}.
 
-SUCCESS METRICS: primary {name, target {weekly, monthly}, leadSources (3 items), qualification {highFit, mediumFit, lowFit}}, contentPerformance {linkedin {engagementTarget, profileViewsTarget, postsPerWeek}, email {openRateTarget, clickRateTarget, sendsPerMonth}}, businessGoals {revenueGrowth, scalingPlan}, businessGoalMetrics (4 items [{label,value}]), brandHealth {voiceConsistency (0-10), archetypeAlignment (0-10), notes}.
-
-ACTION PLAN: week1-week4 each with title (2-5 words) and tasks (4 items each, {id, task, estimatedTime}). ongoingRoutine: daily/weekly/monthly each as ARRAY of {task, time} objects (daily: 2 items, weekly: 3 items, monthly: 2 items).`;
+ACTION PLAN: week1-week4 each: title (3 words), tasks (3 items {id,task (10 words),estimatedTime}). ongoingRoutine: daily (2 items), weekly (2 items), monthly (2 items) — each {task (8 words), time}.`;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -130,7 +128,7 @@ Today's date: ${todayISO()}`;
       headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
       body: JSON.stringify({
         model: "claude-haiku-4-5-20251001",
-        max_tokens: 4000,
+        max_tokens: 2500,
         system: SYSTEM,
         messages: [{ role: "user", content: userBrief }],
         tools: [{
