@@ -230,7 +230,7 @@ Today's date: ${today}${launchContext}`;
       },
       body: JSON.stringify({
         model: "claude-sonnet-4-6",
-        max_tokens: 8192,
+        max_tokens: 5000,
         system: isLaunch ? SYSTEM_LAUNCH : SYSTEM,
         messages: [{ role: "user", content: userBrief }],
         tools: [{

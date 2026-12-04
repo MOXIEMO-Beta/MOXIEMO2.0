@@ -25,7 +25,7 @@ BEGIN
   -- Read plan from accounts (source of truth); fall back to profiles for legacy rows.
   SELECT COALESCE(a.plan, p.plan, 'clarity') INTO v_plan
     FROM public.profiles p
-    LEFT JOIN public.accounts a ON a.user_id = p.id
+    LEFT JOIN public.accounts a ON a.owner_id = p.id
     WHERE p.id = v_user;
   IF v_plan IS NULL THEN v_plan := 'clarity'; END IF;
 
