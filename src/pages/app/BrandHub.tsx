@@ -256,13 +256,13 @@ export default function BrandHub() {
   }
 
   const pillars = normalisePillars(strategy.content_pillars);
+  const ef = (strategy.enhanced_foundation || {}) as any;
   const efAvoid: string[] = Array.isArray(ef.voiceGuidelines?.vocabulary?.avoid)
     ? ef.voiceGuidelines.vocabulary.avoid.filter((a: any) => typeof a === "string")
     : [];
   const avoidPhrases = normaliseToStringArray(strategy.avoid_phrases).length > 0
     ? normaliseToStringArray(strategy.avoid_phrases)
     : efAvoid;
-  const ef = (strategy.enhanced_foundation || {}) as any;
   const vgAttrs = Array.isArray(ef.voiceGuidelines?.attributes)
     ? ef.voiceGuidelines.attributes.map((a: any) => typeof a === "string" ? a : (a?.trait || a?.name || "")).filter(Boolean).join(", ")
     : "";
