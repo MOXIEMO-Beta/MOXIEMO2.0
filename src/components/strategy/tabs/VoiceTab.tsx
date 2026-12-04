@@ -7,11 +7,12 @@ export function VoiceTab() {
   const { strategy } = useStrategyEditor();
   const ef = (strategy?.enhanced_foundation || {}) as any;
   const vg = ef.voiceGuidelines || {};
-  const attrs: string[] = Array.isArray(strategy?.voice_attributes)
+  const attrs: string[] = (Array.isArray(strategy?.voice_attributes)
     ? strategy.voice_attributes
     : typeof strategy?.voice_attributes === "string"
     ? [strategy.voice_attributes]
-    : [];
+    : []
+  ).map((a: any) => typeof a === "string" ? a : (a?.trait || a?.name || a?.label || String(a || ""))).filter(Boolean);
 
   const toneByPlatform: Record<string, string> = vg.toneByPlatform || {};
   const vocabulary: string[] = Array.isArray(vg.vocabulary?.use)
@@ -19,7 +20,13 @@ export function VoiceTab() {
     : Array.isArray(vg.vocabulary)
     ? vg.vocabulary
     : [];
-  const sentenceStructure: string = vg.sentenceStructure || "";
+  const sentenceStructure: string = typeof vg.sentenceStructure === "string"
+    ? vg.sentenceStructure
+    : Array.isArray(vg.sentenceStructure?.rules)
+    ? vg.sentenceStructure.rules.join(" ")
+    : typeof vg.sentenceStructure === "object" && vg.sentenceStructure !== null
+    ? (vg.sentenceStructure.example || vg.sentenceStructure.rule || "")
+    : "";
   const avoidPhrases: string[] = Array.isArray(strategy?.avoid_phrases)
     ? strategy.avoid_phrases
     : typeof strategy?.avoid_phrases === "string" && strategy.avoid_phrases
