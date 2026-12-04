@@ -14,6 +14,8 @@ import { ActionPlanTab } from "@/components/strategy/tabs/ActionPlanTab";
 import { ContentTab } from "@/components/strategy/tabs/ContentTab";
 import { MetricsTab } from "@/components/strategy/tabs/MetricsTab";
 import { VoiceTab } from "@/components/strategy/tabs/VoiceTab";
+import { StrategyStrengthCard } from "@/components/strategy/StrategyStrengthCard";
+import { RefineProvider } from "@/components/strategy/RefineContext";
 
 const C = {
   coral: "#FF6B5C", navy: "#14243D", paper: "#F7F5F1",
@@ -134,6 +136,7 @@ export default function Strategy() {
   const [activeSection, setActiveSection] = useState<RailSection>("positioning");
   const [exporting, setExporting] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
+  const [strengthDismissed, setStrengthDismissed] = useState(false);
   const [synthesizing, setSynthesizing] = useState(false);
   const [synthesisTimedOut, setSynthesisTimedOut] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -150,7 +153,7 @@ export default function Strategy() {
   const fetchStrategy = useCallback(async () => {
     if (!user) return;
     const q = supabase.from("strategies").select(
-      "id,user_id,updated_at,positioning_statement,target_audience,ideal_client,pain_point,transformation,brand_voice,tone_guidelines,avoid_phrases,primary_channel,posting_frequency,success_definition,business_goal,time_capacity,voice_attributes,content_pillars,anti_positioning,strategy_lane,where_you_stand,strength_score,enhanced_foundation,task_completion"
+      "id,user_id,updated_at,positioning_statement,target_audience,ideal_client,pain_point,transformation,brand_voice,tone_guidelines,avoid_phrases,primary_channel,posting_frequency,success_definition,business_goal,time_capacity,voice_attributes,content_pillars,anti_positioning,strategy_lane,where_you_stand,strength_score,weak_areas,strong_areas,enhanced_foundation,task_completion"
     );
     const { data, error } = await (brandId ? q.eq("brand_id", brandId) : q.eq("user_id", user.id)).maybeSingle();
     if (!error) setStrategy(data ?? null);
@@ -558,8 +561,14 @@ export default function Strategy() {
     ? RAIL_ITEMS.filter((i) => !i.paidOnly)
     : RAIL_ITEMS;
 
+  const handleRefineApply = async ({ patch }: { refineKey: string; newValue: string; patch: Record<string, any> }) => {
+    await supabase.from("strategies").update(patch as never).eq("id", strategy.id);
+    await fetchStrategy();
+  };
+
   return (
     <StrategyEditorProvider initial={strategy} userId={user!.id}>
+    <RefineProvider apply={handleRefineApply} defaultContext={strategy}>
       <div style={{ background: C.paper, minHeight: "100vh", padding: "40px 48px" }}>
         {/* Top bar */}
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 32 }}>
@@ -577,6 +586,19 @@ export default function Strategy() {
             <Download size={13} /> {exporting ? "Exporting…" : "Download PDF"}
           </button>
         </div>
+
+        {/* Strategy Strength Card */}
+        {!strengthDismissed && strategy?.strength_score != null && (
+          <StrategyStrengthCard
+            score={strategy.strength_score}
+            strongAreas={Array.isArray(strategy.strong_areas) ? strategy.strong_areas : []}
+            weakAreas={Array.isArray(strategy.weak_areas) ? strategy.weak_areas : []}
+            onRefine={(area) => {
+              setActiveSection("positioning");
+            }}
+            onDismiss={() => setStrengthDismissed(true)}
+          />
+        )}
 
         {/* Layout: left rail + right content */}
         <div style={{ display: "flex", gap: 32, alignItems: "flex-start" }}>
@@ -651,6 +673,7 @@ export default function Strategy() {
           </div>
         </div>
       </div>
+    </RefineProvider>
     </StrategyEditorProvider>
   );
 }
