@@ -111,8 +111,12 @@ function PositioningSection({ strategy }: { strategy: any }) {
       <InfoCard label="Who buys from you" value={strategy?.target_audience || strategy?.ideal_client || ""} />
       <InfoCard label="The pain you solve" value={strategy?.pain_point || breakdown.painPoint || ""} />
       <InfoCard label="The transformation you deliver" value={strategy?.transformation || breakdown.transformation || ""} />
-      {breakdown.uniqueApproach && <InfoCard label="Your unique approach" value={breakdown.uniqueApproach} />}
+      {(breakdown.uniqueApproach) && <InfoCard label="Solution" value={breakdown.uniqueApproach} />}
+      {(breakdown.outcome) && <InfoCard label="Result" value={breakdown.outcome} />}
+      {(breakdown.method) && <InfoCard label="Method" value={breakdown.method} />}
       {(strategy?.where_you_stand) && <InfoCard label="Where you stand today" value={strategy.where_you_stand} />}
+      {(strategy?.success_definition) && <InfoCard label="Success looks like" value={strategy.success_definition} />}
+      {(strategy?.business_goal) && <InfoCard label="Business goal" value={strategy.business_goal} />}
     </div>
   );
 }
