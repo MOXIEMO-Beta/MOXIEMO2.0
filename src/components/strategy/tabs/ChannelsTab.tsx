@@ -104,6 +104,34 @@ export function ChannelsTab() {
   const ef = (strategy?.enhanced_foundation || {}) as any;
   const cs = ef.channelStrategy;
 
+  const handleRegenerate = async () => {
+    setRegenerating(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("generate-execution-plan", { body: { strategy } });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      if (user?.id) {
+        try { await clearOverridesForUser(user.id); } catch (e) { console.warn(e); }
+      }
+      const merged = {
+        ...ef,
+        quarterlyThemes: data.quarterlyThemes,
+        contentCalendar: data.contentCalendar,
+        channelStrategy: data.channelStrategy,
+        successMetrics: data.successMetrics,
+        actionPlan: data.actionPlan,
+      };
+      setEnhanced([], merged);
+      await saveNow();
+      toast.success("Channels regenerated", { description: "Channel strategy has been rebuilt with structured data." });
+    } catch (e: any) {
+      console.error(e);
+      toast.error("Couldn't regenerate channels", { description: e?.message || "Try again in a moment." });
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
   if (!cs?.primary?.platform) {
     return (
       <Card className="report-card p-10 border-dashed border-border bg-background text-center">
@@ -140,34 +168,6 @@ export function ChannelsTab() {
     ...validateChannel(cs.secondary, "Secondary"),
     ...validateChannel(cs.tertiary, "Tertiary"),
   ];
-
-  const handleRegenerate = async () => {
-    setRegenerating(true);
-    try {
-      const { data, error } = await supabase.functions.invoke("generate-execution-plan", { body: { strategy } });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-      if (user?.id) {
-        try { await clearOverridesForUser(user.id); } catch (e) { console.warn(e); }
-      }
-      const merged = {
-        ...ef,
-        quarterlyThemes: data.quarterlyThemes,
-        contentCalendar: data.contentCalendar,
-        channelStrategy: data.channelStrategy,
-        successMetrics: data.successMetrics,
-        actionPlan: data.actionPlan,
-      };
-      setEnhanced([], merged);
-      await saveNow();
-      toast.success("Channels regenerated", { description: "Channel strategy has been rebuilt with structured data." });
-    } catch (e: any) {
-      console.error(e);
-      toast.error("Couldn't regenerate channels", { description: e?.message || "Try again in a moment." });
-    } finally {
-      setRegenerating(false);
-    }
-  };
 
   return (
     <div className="space-y-5 report-page">
