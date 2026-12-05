@@ -66,7 +66,9 @@ type OfferStage = "gate" | "intake" | "chat" | "done";
 // Strip the hidden mode-tracking tag from assistant messages before displaying.
 // Tags can appear anywhere (start, middle, end) depending on how Claude orders them.
 const MODE_TAG_RE = /\n?\[MODE:(standard|coaching|placeholder)\]\s*\[Q:\d+\]\s*/gi;
-const stripModeTag = (text: string) => text.replace(MODE_TAG_RE, "").trimEnd();
+const MD_BOLD_RE = /\*\*([^*]*)\*\*/g;
+const stripModeTag = (text: string) =>
+  text.replace(MODE_TAG_RE, "").replace(MD_BOLD_RE, "$1").trimEnd();
 
 type UserContext = { firstName?: string; role?: string; businessName?: string };
 
@@ -155,6 +157,8 @@ export default function Discovery() {
   const [synthesizing, setSynthesizing] = useState(false);
   const [strategyReady, setStrategyReady] = useState(false);
   const [showHangTight, setShowHangTight] = useState(false);
+  const [showBuildReview, setShowBuildReview] = useState(false);
+  const pendingSynthHistoryRef = useRef<Msg[] | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [completed, setCompleted] = useState(false);
   const [uploadStage, setUploadStage] = useState<"gate" | "summary" | "chat">("chat");
@@ -623,14 +627,10 @@ export default function Discovery() {
           return;
         }
 
-        // Lane 3 (offer_gtm) now flows through the same synthesis path as
-        // Lane 1 / Lane 2. The strategy synthesizer branches internally.
-        // Brief confirmation beat before the black interstitial so the jump
-        // does not feel abrupt in a live demo.
-        setShowHangTight(true);
-        await new Promise((res) => setTimeout(res, 1800));
-        setShowHangTight(false);
-        await synthesize(newHistory);
+        // PRD 3: Show a review screen and let the member choose the moment
+        // to trigger synthesis — do NOT auto-fire it.
+        pendingSynthHistoryRef.current = newHistory;
+        setShowBuildReview(true);
       }
       lastHistoryRef.current = null;
       autoRetryCountRef.current = 0; // reset on success
@@ -869,7 +869,7 @@ export default function Discovery() {
       <StrategyEngineInterstitial
         active={synthesizing || strategyReady}
         done={strategyReady}
-        onFadedOut={() => navigate(strategyPath)}
+        onFadedOut={() => { setSynthesizing(false); setStrategyReady(false); }}
       />
       {showHangTight && !synthesizing && !strategyReady && (
         <div
@@ -1074,12 +1074,17 @@ export default function Discovery() {
           <div className="flex items-center gap-3">
             <Sparkles className="h-4 w-4 text-accent" />
             <span className="text-sm font-medium">MOXIEMO Discovery</span>
-            <span className="text-xs text-muted-foreground">Section {currentSection} of {sections.length}, {sections[currentSection - 1]}</span>
+            <span className="text-xs text-muted-foreground">
+              {completed || showBuildReview
+                ? `All ${sections.length} sections complete`
+                : `Section ${currentSection} of ${sections.length}, ${sections[currentSection - 1]}`}
+            </span>
           </div>
           <div className="flex items-center gap-3">
             <span className="text-xs font-medium text-muted-foreground">
-              {answeredDisplay}/{total} answered
-              {!isLane2 && answered >= REQUIRED_QUESTIONS && answered < TOTAL_QUESTIONS && " · bonus questions"}
+              {completed || showBuildReview
+                ? `${total}/${total} answered`
+                : `${answeredDisplay}/${total} answered${!isLane2 && answered >= REQUIRED_QUESTIONS && answered < TOTAL_QUESTIONS ? " · bonus questions" : ""}`}
             </span>
             <AlertDialog>
               <AlertDialogTrigger asChild>
@@ -1103,7 +1108,7 @@ export default function Discovery() {
           </div>
         </div>
         <div className="h-1 w-full rounded-full bg-muted overflow-hidden">
-          <div className="h-full bg-accent transition-all duration-500" style={{ width: `${progress}%` }} />
+          <div className="h-full bg-accent transition-all duration-500" style={{ width: `${completed || showBuildReview ? 100 : progress}%` }} />
         </div>
       </div>
 
@@ -1161,7 +1166,7 @@ export default function Discovery() {
                     boxShadow: isUser ? "none" : "0 1px 6px rgba(0,0,0,0.07)",
                   }}
                 >
-                  {isEmpty ? (
+                  {isEmpty && !isUser ? (
                     <span className="inline-flex items-center gap-1">
                       <span
                         className="inline-block rounded-full"
@@ -1194,7 +1199,7 @@ export default function Discovery() {
               </span>
             </div>
           )}
-          {completed && !synthesizing && !synthFailed && (
+          {completed && !showBuildReview && !synthesizing && !synthFailed && (
             <div className="flex items-center justify-center pt-4">
               <Button onClick={() => navigate("/app/strategy")} className="bg-foreground text-background hover:bg-foreground/90 h-11 rounded-lg">
                 <CheckCircle2 className="mr-2 h-4 w-4 text-accent" /> View your strategy
@@ -1204,8 +1209,60 @@ export default function Discovery() {
         </div>
       </div>
 
+      {/* Review screen: shown after discovery completes, before synthesis fires */}
+      {showBuildReview && !synthesizing && (
+        <div
+          className="border-t border-border px-4 lg:px-10 py-8"
+          style={{ backgroundColor: "#FAFAF8" }}
+        >
+          <div className="max-w-3xl mx-auto flex flex-col items-center gap-4 text-center">
+            <div
+              style={{
+                width: 48, height: 48, borderRadius: "9999px",
+                backgroundColor: "rgba(255,107,92,0.12)",
+                display: "flex", alignItems: "center", justifyContent: "center",
+              }}
+            >
+              <CheckCircle2 style={{ color: "#FF6B5C" }} className="h-6 w-6" />
+            </div>
+            <div>
+              <p className="font-semibold text-[17px]" style={{ color: "#15171C" }}>
+                Discovery complete
+              </p>
+              <p className="mt-1 text-sm" style={{ color: "rgba(21,23,28,0.60)", maxWidth: 360 }}>
+                MOXIEMO has everything it needs. When you are ready, press the button below and your strategy will be built in about 30 seconds.
+              </p>
+            </div>
+            <button
+              onClick={async () => {
+                const history = pendingSynthHistoryRef.current;
+                if (!history) return;
+                setShowBuildReview(false);
+                setShowHangTight(true);
+                await new Promise((res) => setTimeout(res, 1800));
+                setShowHangTight(false);
+                await synthesize(history);
+              }}
+              style={{
+                marginTop: 4,
+                padding: "12px 32px",
+                borderRadius: 10,
+                backgroundColor: "#FF6B5C",
+                color: "#fff",
+                fontWeight: 700,
+                fontSize: 15,
+                border: "none",
+                cursor: "pointer",
+              }}
+            >
+              Build my strategy
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Composer */}
-      {!completed && (
+      {!completed && !showBuildReview && (
         <div className="border-t border-border px-4 lg:px-10 py-4" style={{ backgroundColor: "#FAFAF8" }}>
           <div className="max-w-3xl mx-auto">
             {inlineError && (
