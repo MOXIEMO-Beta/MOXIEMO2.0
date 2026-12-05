@@ -221,10 +221,12 @@ export default function Discovery() {
   const progress = Math.min(100, Math.round((answered / total) * 100));
   // Lane 1: Sections 1-5 cover Q1-Q13 (~3 each); section 6 covers Q14-Q15 (optional).
   // Lane 2: 5 sections, Q1-3 §1, Q4-7 §2, Q8-11 §3, Q12-14 §4, Q15 §5.
+  // The Q-tag in the transition message reflects the LAST completed question, so thresholds
+  // fire one Q early: §2 when Q3 tag seen, §3 when Q7, §4 when Q11, §5 when Q14.
   const currentSection = isLane3
     ? Math.min(4, Math.max(1, Math.ceil(Math.max(1, latestAssistantQ) / 2)))
     : isLane2
-    ? (latestAssistantQ >= 15 ? 5 : latestAssistantQ >= 12 ? 4 : latestAssistantQ >= 8 ? 3 : latestAssistantQ >= 4 ? 2 : 1)
+    ? (latestAssistantQ >= 14 ? 5 : latestAssistantQ >= 11 ? 4 : latestAssistantQ >= 7 ? 3 : latestAssistantQ >= 3 ? 2 : 1)
     : (userMsgCount >= REQUIRED_QUESTIONS ? 6 : Math.min(5, Math.floor(userMsgCount / 3) + 1));
 
   useEffect(() => {
