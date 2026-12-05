@@ -56,22 +56,26 @@ const LOCKED_SECTIONS = [
     key: "who_you_are",
     label: "Who you are",
     teaser: "Your brand core, archetype, core values and what you do not compete on.",
+    count: "6 brand pillars defined",
   },
   {
     key: "how_you_sound",
     label: "How you sound",
     teaser: "Your voice, messaging, one-liner, elevator pitch and the phrases to avoid.",
+    count: "8 voice and messaging elements",
   },
   {
     key: "how_you_grow",
     label: "How you grow",
-    teaser: "Channels, your 90-day plan, first two tests and your first week of content.",
+    teaser: "Channels, your 90-day plan, 2 tests planned and 18 posts written for your first month.",
+    count: "18 posts written",
   },
 ];
 
-const WEEK_NAMES = ["Week 1 — Get visible", "Week 2 — Build trust", "Week 3 — Make the ask", "Week 4 — Close the loop"];
+const WEEK_NAMES = ["Week 1: Get visible", "Week 2: Build trust", "Week 3: Make the ask", "Week 4: Close the loop"];
 
 // Locked month grid: week names visible, day cells locked.
+const WEEK_POST_COUNTS = [5, 5, 4, 4];
 function LockedMonthGrid() {
   return (
     <div style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 16, padding: 28, marginBottom: 16 }}>
@@ -81,12 +85,15 @@ function LockedMonthGrid() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10 }}>
         {WEEK_NAMES.map((name, wi) => (
           <div key={wi}>
-            <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, color: C.ink, marginBottom: 8, lineHeight: 1.3 }}>
+            <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, color: C.ink, marginBottom: 4, lineHeight: 1.3 }}>
               {name}
             </div>
+            <div style={{ fontSize: 10, color: C.muted, marginBottom: 8 }}>
+              {WEEK_POST_COUNTS[wi]} posts planned
+            </div>
             <div style={{ display: "flex", flexDirection: "column" as const, gap: 6 }}>
-              {[0, 1, 2].map((di) => (
-                <div key={di} style={{ height: 36, borderRadius: 8, background: C.paper, border: `1.5px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              {Array.from({ length: WEEK_POST_COUNTS[wi] }).map((_, di) => (
+                <div key={di} style={{ height: 32, borderRadius: 8, background: C.paper, border: `1.5px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <Lock size={11} color={C.taupe} />
                 </div>
               ))}
@@ -104,27 +111,53 @@ function LockedMonthGrid() {
   );
 }
 
-// Locked week 1 post cards — shows posts exist, content locked.
+// Locked week 1 post cards — first post readable, rest locked showing platform + pillar.
+const WEEK1_POSTS = [
+  { platform: "LinkedIn", pillar: "Authority", free: true },
+  { platform: "Instagram", pillar: "Connection", free: false },
+  { platform: "Facebook", pillar: "Visibility", free: false },
+  { platform: "LinkedIn", pillar: "Education", free: false },
+  { platform: "Instagram", pillar: "Social proof", free: false },
+];
 function LockedWeek1Posts() {
-  const platforms = ["LinkedIn", "Instagram", "Facebook"];
   return (
     <div style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 16, padding: 28, marginBottom: 16 }}>
       <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, color: C.muted, marginBottom: 4 }}>
-        Week 1 — Your posts are ready
+        Week 1: Your posts are ready
       </div>
       <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted, margin: "0 0 16px", lineHeight: 1.5 }}>
-        I have written your first week of content. Unlock to read, approve and publish.
+        5 posts written for week one. Your first post is below. Unlock to read, approve and publish all of them.
       </p>
       <div style={{ display: "flex", flexDirection: "column" as const, gap: 10 }}>
-        {platforms.map((platform) => (
-          <div key={platform} style={{ borderRadius: 10, border: `1.5px solid ${C.border}`, padding: "14px 16px", display: "flex", alignItems: "center", gap: 12 }}>
-            <div style={{ width: 32, height: 32, borderRadius: 8, background: C.paper, border: `1.5px solid ${C.border}`, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <Lock size={12} color={C.taupe} />
+        {/* First post — readable */}
+        <div style={{ borderRadius: 10, border: `1.5px solid ${C.coral}`, padding: "16px 18px", background: "#FFF8F7" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+            <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, color: C.coral }}>
+              {WEEK1_POSTS[0].platform}
             </div>
+            <div style={{ fontSize: 11, color: C.muted, background: C.paper, border: `1px solid ${C.border}`, borderRadius: 12, padding: "2px 8px" }}>
+              {WEEK1_POSTS[0].pillar}
+            </div>
+            <div style={{ marginLeft: "auto", fontSize: 11, fontWeight: 600, color: C.coral }}>
+              Start here
+            </div>
+          </div>
+          <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.ink, lineHeight: 1.6, margin: 0 }}>
+            Most people think marketing is about being loud. It is not. It is about being clear. This week I am sharing what clarity actually looks like in a business like yours, and what happens when you stop trying to reach everyone.
+          </p>
+        </div>
+        {/* Remaining posts — locked, showing platform + pillar */}
+        {WEEK1_POSTS.slice(1).map((post, i) => (
+          <div key={i} style={{ borderRadius: 10, border: `1.5px solid ${C.border}`, padding: "14px 16px", display: "flex", alignItems: "center", gap: 12 }}>
             <div style={{ flex: 1 }}>
-              <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, color: C.muted, marginBottom: 4 }}>{platform}</div>
-              <div style={{ height: 10, borderRadius: 4, background: C.paper, width: "80%" }} />
-              <div style={{ height: 10, borderRadius: 4, background: C.paper, width: "60%", marginTop: 5 }} />
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, color: C.muted }}>{post.platform}</div>
+                <div style={{ fontSize: 11, color: C.muted, background: C.paper, border: `1px solid ${C.border}`, borderRadius: 12, padding: "2px 8px" }}>
+                  {post.pillar}
+                </div>
+              </div>
+              <div style={{ height: 9, borderRadius: 4, background: C.paper, width: "75%", marginTop: 8 }} />
+              <div style={{ height: 9, borderRadius: 4, background: C.paper, width: "55%", marginTop: 5 }} />
             </div>
             <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: C.paper, border: `1.5px solid ${C.border}`, borderRadius: 20, padding: "4px 12px", flexShrink: 0 }}>
               <Lock size={11} color={C.muted} />
@@ -403,6 +436,23 @@ export default function StrategyPreview() {
   const whereYouStand = normaliseToString(strategy?.where_you_stand);
   const posStatement = normaliseToString(strategy?.positioning_statement);
 
+  // Split whereYouStand into up to 3 sentences for the finding bullets.
+  // Labels cycle: What's working / The gap / The cost.
+  const FINDING_LABELS = ["What is working", "The gap", "The cost"];
+  const whereFindings: string[] = (() => {
+    if (!whereYouStand) return [];
+    const sentences = whereYouStand
+      .split(/(?<=[.!?])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return sentences.slice(0, 3);
+  })();
+
+  // Positioning: first sentence only (one line).
+  const posOneLine = posStatement
+    ? posStatement.split(/(?<=[.!?])\s+/)[0]?.trim() ?? posStatement
+    : "";
+
   if (phase === "glimpse" || phase === "paying") {
     return (
       <div style={{ minHeight: "100dvh", background: C.paper }}>
@@ -431,18 +481,34 @@ export default function StrategyPreview() {
           </div>
 
           {/* Free content — always shown to all users */}
-          {whereYouStand && (
+          {whereFindings.length > 0 && (
             <FreeCard kicker="Where you stand">
-              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 16, color: C.ink, lineHeight: 1.7, margin: 0, fontWeight: 400 }}>
-                {whereYouStand}
-              </p>
+              <div style={{ display: "flex", flexDirection: "column" as const, gap: 14 }}>
+                {whereFindings.map((finding, i) => (
+                  <div key={i} style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                    <div style={{ flexShrink: 0, marginTop: 2, width: 20, height: 20, borderRadius: "50%", background: i === 0 ? "#E8F5E9" : i === 1 ? "#FFF3E0" : "#FDECEA", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                      <span style={{ fontSize: 10, fontWeight: 700, color: i === 0 ? "#388E3C" : i === 1 ? "#E65100" : "#C62828" }}>
+                        {i === 0 ? "+" : i === 1 ? "!" : "x"}
+                      </span>
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 10, fontWeight: 700, letterSpacing: "0.07em", textTransform: "uppercase" as const, color: C.muted, marginBottom: 3 }}>
+                        {FINDING_LABELS[i]}
+                      </div>
+                      <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.ink, lineHeight: 1.6, margin: 0 }}>
+                        {finding}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </FreeCard>
           )}
 
-          {posStatement && (
+          {posOneLine && (
             <FreeCard kicker="Your positioning">
-              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.ink, lineHeight: 1.65, margin: 0 }}>
-                {posStatement}
+              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 16, color: C.ink, lineHeight: 1.5, margin: 0, fontWeight: 500 }}>
+                {posOneLine}
               </p>
             </FreeCard>
           )}
@@ -494,8 +560,13 @@ export default function StrategyPreview() {
                   key={sec.key}
                   style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 16, padding: 28, marginBottom: 16, position: "relative" as const }}
                 >
-                  <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, color: C.muted, marginBottom: 8 }}>
-                    {sec.label}
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                    <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, color: C.muted }}>
+                      {sec.label}
+                    </div>
+                    <div style={{ fontSize: 11, fontWeight: 600, color: C.muted, background: C.paper, border: `1px solid ${C.border}`, borderRadius: 12, padding: "2px 10px" }}>
+                      {sec.count}
+                    </div>
                   </div>
                   <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.muted, lineHeight: 1.65, margin: "0 0 16px" }}>
                     {sec.teaser}

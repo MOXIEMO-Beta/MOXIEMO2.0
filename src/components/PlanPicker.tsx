@@ -46,7 +46,6 @@ const PLANS: {
       "Publishing and workflows",
       "Basic optimization and testing",
       "Performance reporting",
-      "MOXIE check-ins (texting coming soon)",
       "30-day money-back guarantee",
     ],
     recommended: false,
@@ -63,11 +62,11 @@ const PLANS: {
       "Up to 6 social accounts",
       "4 tests per month",
       "Everything in Clarity, plus:",
-      "Expanded action plan",
-      "Expanded content creation",
-      "Expanded publishing and workflows",
-      "Enhanced optimization and testing",
-      "Expanded performance reporting",
+      "Full 90-day action plan",
+      "More content, more formats",
+      "Multi-channel publishing and workflows",
+      "A/B testing with recommendations",
+      "Full performance reporting and insights",
       "30-day money-back guarantee",
     ],
     recommended: true,
@@ -141,12 +140,12 @@ export function PlanPicker({ defaultSelected = "momentum", recommendedPlan, onSu
         ) : nextSeat !== null ? (
           <div style={{ display: "inline-block", background: "#FFF8F7", border: `1.5px solid ${C.coral}`, borderRadius: 24, padding: "10px 24px" }}>
             <span style={{ fontSize: 14, fontWeight: 700, color: C.coral }}>Seat {nextSeat} of {TOTAL_FOUNDING_SEATS}</span>
-            <span style={{ fontSize: 13, color: C.muted, marginLeft: 8 }}>— 50% off for life. Locks at checkout.</span>
+            <span style={{ fontSize: 13, color: C.muted, marginLeft: 8 }}>50% off for life. Locks at checkout.</span>
           </div>
         ) : (
           <div style={{ display: "inline-block", background: "#FFF8F7", border: `1.5px solid ${C.coral}`, borderRadius: 24, padding: "10px 24px" }}>
             <span style={{ fontSize: 14, fontWeight: 700, color: C.coral }}>100 founding seats</span>
-            <span style={{ fontSize: 13, color: C.muted, marginLeft: 8 }}>— 50% off for life. Locks at checkout.</span>
+            <span style={{ fontSize: 13, color: C.muted, marginLeft: 8 }}>50% off for life. Locks at checkout.</span>
           </div>
         )}
       </div>
