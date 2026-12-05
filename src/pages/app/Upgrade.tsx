@@ -8,7 +8,7 @@ export default function Upgrade() {
 
   return (
     <div style={{ minHeight: "100dvh", background: "#F7F5F1", padding: "40px 20px 60px" }}>
-      <div style={{ maxWidth: 960, margin: "0 auto 32px", textAlign: "center" }}>
+      <div style={{ maxWidth: 1100, margin: "0 auto 32px", textAlign: "center" }}>
         <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: "#E85A46", marginBottom: 10 }}>
           Plans &amp; Pricing
         </p>
@@ -21,7 +21,7 @@ export default function Upgrade() {
             : "Pick the plan that fits where you are. Cancel anytime."}
         </p>
       </div>
-      <div style={{ maxWidth: 960, margin: "0 auto" }}>
+      <div style={{ maxWidth: 1100, margin: "0 auto" }}>
         <PlanPicker defaultSelected="momentum" />
       </div>
     </div>

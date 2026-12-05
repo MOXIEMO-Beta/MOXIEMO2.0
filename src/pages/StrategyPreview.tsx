@@ -414,7 +414,7 @@ export default function StrategyPreview() {
           </span>
         </div>
 
-        <div style={{ maxWidth: 760, margin: "0 auto", padding: "40px 24px" }}>
+        <div style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 24px" }}>
           {/* Headline */}
           <div style={{ marginBottom: 32 }}>
             <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" as const, color: C.coral }}>
