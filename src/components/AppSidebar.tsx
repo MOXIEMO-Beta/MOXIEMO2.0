@@ -81,17 +81,19 @@ function resetLabel(resetDate?: string | null): string {
 
 function PlanCard() {
   const { plan, usage, loading } = usePlan();
-  if (loading) return null;
-  const limit = GENERATION_LIMIT[plan];
+  const { isAdmin } = useAuth();
+  if (loading || isAdmin) return null;
+  const limit = GENERATION_LIMIT[plan] ?? 25;
   const used = usage?.generations_used ?? 0;
   const remaining = Math.max(0, limit - used);
+  const isMaxPlan = plan === "momentum";
   return (
     <div style={{ background: "rgba(0,0,0,0.08)", borderRadius: 8, padding: 12, color: INK }}>
       <div className="flex items-center justify-between" style={{ marginBottom: 6 }}>
         <span style={{ fontSize: 9.5, textTransform: "uppercase", letterSpacing: "0.1em", color: "rgba(0,0,0,0.5)", fontWeight: 600 }}>
           Plan
         </span>
-        <span style={{ fontSize: 11, fontWeight: 600, color: CORAL }}>{PLAN_LABEL[plan]}</span>
+        <span style={{ fontSize: 11, fontWeight: 600, color: CORAL }}>{PLAN_LABEL[plan] ?? plan}</span>
       </div>
       <div style={{ fontSize: 12, color: "rgba(0,0,0,0.7)", lineHeight: 1.35 }}>
         <span style={{ color: INK, fontWeight: 600 }}>{remaining}</span> generation{remaining === 1 ? "" : "s"} left this month
@@ -99,12 +101,14 @@ function PlanCard() {
       <div style={{ fontSize: 10.5, color: "rgba(0,0,0,0.5)", marginTop: 4 }}>
         {resetLabel(usage?.reset_date)}
       </div>
-      <Link
-        to="/app/upgrade"
-        style={{ marginTop: 8, display: "inline-block", fontSize: 11, fontWeight: 600, color: CORAL }}
-      >
-        Upgrade plan →
-      </Link>
+      {!isMaxPlan && (
+        <Link
+          to="/app/upgrade"
+          style={{ marginTop: 8, display: "inline-block", fontSize: 11, fontWeight: 600, color: CORAL }}
+        >
+          Upgrade plan →
+        </Link>
+      )}
     </div>
   );
 }
