@@ -1202,6 +1202,25 @@ export default function Discovery() {
               </span>
             </div>
           )}
+          {completed && showBuildReview && !synthesizing && (
+            <div className="flex items-center justify-center pt-4">
+              <Button
+                onClick={async () => {
+                  const history = pendingSynthHistoryRef.current;
+                  if (!history) return;
+                  setShowBuildReview(false);
+                  setShowHangTight(true);
+                  await new Promise((res) => setTimeout(res, 1800));
+                  setShowHangTight(false);
+                  await synthesize(history);
+                }}
+                className="h-11 rounded-lg"
+                style={{ backgroundColor: "#FF6B5C", color: "#fff" }}
+              >
+                <CheckCircle2 className="mr-2 h-4 w-4" /> Build my strategy
+              </Button>
+            </div>
+          )}
           {completed && !showBuildReview && !synthesizing && !synthFailed && (
             <div className="flex items-center justify-center pt-4">
               <Button onClick={() => navigate("/app/strategy")} className="bg-foreground text-background hover:bg-foreground/90 h-11 rounded-lg">
@@ -1211,58 +1230,6 @@ export default function Discovery() {
           )}
         </div>
       </div>
-
-      {/* Review screen: shown after discovery completes, before synthesis fires */}
-      {showBuildReview && !synthesizing && (
-        <div
-          className="border-t border-border px-4 lg:px-10 py-8"
-          style={{ backgroundColor: "#FAFAF8" }}
-        >
-          <div className="max-w-4xl xl:max-w-5xl mx-auto flex flex-col items-center gap-4 text-center">
-            <div
-              style={{
-                width: 48, height: 48, borderRadius: "9999px",
-                backgroundColor: "rgba(255,107,92,0.12)",
-                display: "flex", alignItems: "center", justifyContent: "center",
-              }}
-            >
-              <CheckCircle2 style={{ color: "#FF6B5C" }} className="h-6 w-6" />
-            </div>
-            <div>
-              <p className="font-semibold text-[17px]" style={{ color: "#15171C" }}>
-                Discovery complete
-              </p>
-              <p className="mt-1 text-sm" style={{ color: "rgba(21,23,28,0.60)", maxWidth: 360 }}>
-                MOXIEMO has everything it needs. When you are ready, press the button below and your strategy will be built in about 30 seconds.
-              </p>
-            </div>
-            <button
-              onClick={async () => {
-                const history = pendingSynthHistoryRef.current;
-                if (!history) return;
-                setShowBuildReview(false);
-                setShowHangTight(true);
-                await new Promise((res) => setTimeout(res, 1800));
-                setShowHangTight(false);
-                await synthesize(history);
-              }}
-              style={{
-                marginTop: 4,
-                padding: "12px 32px",
-                borderRadius: 10,
-                backgroundColor: "#FF6B5C",
-                color: "#fff",
-                fontWeight: 700,
-                fontSize: 15,
-                border: "none",
-                cursor: "pointer",
-              }}
-            >
-              Build my strategy
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Composer */}
       {!completed && !showBuildReview && (
