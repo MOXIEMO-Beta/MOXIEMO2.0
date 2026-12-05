@@ -282,6 +282,7 @@ export default function Discovery() {
       const obBiz  = (profile as any)?.onboarding_business_type as string | null | undefined;
       let derived: Lane | null = null;
       if (obGoal === "launch_offer") derived = "offer_gtm";
+      else if (obGoal === "grow_visibility") derived = "lane1";
       else if (obBiz === "E") derived = "lane1";
       else if (obBiz === "G" || obBiz === "R") derived = "lane2";
       if (data) {

@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 const TOTAL_STEPS = 7;
 
-type GoalKey = "first_100" | "launch_offer";
+type GoalKey = "first_100" | "launch_offer" | "grow_visibility";
 type BusinessType = "E" | "G" | "R";
 type GateAnswer = "yes" | "not_yet";
 
@@ -35,6 +35,20 @@ const GATE_QUESTIONS: Record<GoalKey, Array<{ question: string; helper: string }
     {
       question: "Do you have a way to reach potential customers?",
       helper: "An audience, a network, a platform, or a channel where your buyers already gather.",
+    },
+  ],
+  grow_visibility: [
+    {
+      question: "Can you name the one thing you want to be known for?",
+      helper: "One specific area of expertise or point of view — not a list, not a category. The thing.",
+    },
+    {
+      question: "Do you have proof people can see?",
+      helper: "Results, client words, press or a body of work. Something a stranger can read or watch right now.",
+    },
+    {
+      question: "Can you show up somewhere at least once a week for the next 90 days?",
+      helper: "One platform, one format, one consistent cadence. Not a campaign — a habit.",
     },
   ],
   launch_offer: [
@@ -513,6 +527,11 @@ function StepGoal({
       subtitle: "Build the foundation that turns strangers into buyers.",
     },
     {
+      key: "grow_visibility",
+      title: "Grow my visibility",
+      subtitle: "Get known by the right people for what you do.",
+    },
+    {
       key: "launch_offer",
       title: "Launch a specific offer",
       subtitle: "Build a go-to-market plan for one offer you are ready to sell.",
@@ -549,8 +568,9 @@ function StepGoal({
 
 // Per PDF spec: First 100 → 90/120/180/365 days; Launch offer → 30/60/90 days
 const PRESET_DAYS_BY_GOAL: Record<GoalKey, readonly number[]> = {
-  first_100:    [90, 120, 180, 365],
-  launch_offer: [30, 60, 90],
+  first_100:       [90, 120, 180, 365],
+  grow_visibility: [90, 120, 180, 365],
+  launch_offer:    [30, 60, 90],
 };
 
 function StepTimeframe({
@@ -939,8 +959,9 @@ function StepFirstMove({
 /* ─── Step 6: Complete & enter ───────────────────────────────────────────── */
 
 const GOAL_LABELS: Record<GoalKey, string> = {
-  first_100: "Get my first 100 customers",
-  launch_offer: "Launch a specific offer",
+  first_100:       "Get my first 100 customers",
+  grow_visibility: "Grow my visibility",
+  launch_offer:    "Launch a specific offer",
 };
 
 const BUSINESS_LABELS: Record<BusinessType, string> = {

@@ -12,8 +12,9 @@ const SYSTEM_PROMPT =
   "You are MOXIEMO. Write the single most important first marketing action for this founder given their goal and business type. One specific, concrete action they can take this week. 2-3 sentences max. No em-dashes. No contractions.";
 
 const GOAL_LABELS: Record<string, string> = {
-  first_100: "Get first 100 customers",
-  launch_offer: "Launch a specific offer",
+  first_100:       "Get first 100 customers",
+  grow_visibility: "Grow my visibility",
+  launch_offer:    "Launch a specific offer",
 };
 
 const BUSINESS_LABELS: Record<string, string> = {

@@ -102,8 +102,9 @@ const SUB_LABELS: Record<string, { label: string; color: string }> = {
 };
 
 const GOAL_LABELS: Record<string, string> = {
-  first_100:    "First 100 customers",
-  launch_offer: "Launch an offer",
+  first_100:       "First 100 customers",
+  grow_visibility: "Grow my visibility",
+  launch_offer:    "Launch an offer",
 };
 
 const Q_LABELS: Record<number, { first_100: string; launch_offer: string }> = {
