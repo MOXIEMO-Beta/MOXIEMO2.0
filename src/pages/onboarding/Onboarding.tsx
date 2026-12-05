@@ -370,17 +370,17 @@ export default function Onboarding() {
   return (
     <div className="min-h-dvh bg-background flex flex-col">
       <header className="px-6 lg:px-10 py-5 border-b border-border">
-        <div className="max-w-5xl mx-auto flex items-center justify-between">
+        <div className="max-w-4xl xl:max-w-5xl mx-auto flex items-center justify-between">
           <MoxieLogo />
           <span className="text-sm text-muted-foreground">Step {step} of {TOTAL_STEPS}</span>
         </div>
-        <div className="max-w-5xl mx-auto mt-3">
+        <div className="max-w-4xl xl:max-w-5xl mx-auto mt-3">
           <Progress value={progress} className="h-1.5 [&>div]:bg-accent" />
         </div>
       </header>
 
       <main className="flex-1 flex flex-col px-6 lg:px-10 py-10">
-        <div className="max-w-4xl w-full mx-auto flex-1">
+        <div className="max-w-4xl xl:max-w-5xl w-full mx-auto flex-1">
           {step === 1 && (
             <StepBusinessName businessName={businessName} setBusinessName={setBusinessName} />
           )}
@@ -430,7 +430,7 @@ export default function Onboarding() {
           )}
         </div>
 
-        <div className="max-w-4xl w-full mx-auto mt-10 flex items-center justify-between">
+        <div className="max-w-4xl xl:max-w-5xl w-full mx-auto mt-10 flex items-center justify-between">
           {step > 1 && step < 7 ? (
             <Button variant="ghost" onClick={back} disabled={saving || finalizing || firstMoveLoading}>
               <ArrowLeft className="h-4 w-4 mr-1" /> Back

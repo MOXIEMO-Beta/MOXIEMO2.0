@@ -892,7 +892,7 @@ export default function Discovery() {
       )}
       {lane === null && !completed && (
         <div className="flex-1 overflow-y-auto px-4 lg:px-10 py-10" style={{ backgroundColor: "#FAFAF8" }}>
-          <div className="max-w-4xl mx-auto">
+          <div className="max-w-4xl xl:max-w-5xl mx-auto">
             <div className="rounded-2xl border border-border bg-background p-6 lg:p-8 shadow-sm">
               <div className="flex items-center gap-2 mb-2">
                 <Sparkles className="h-4 w-4 text-accent" />
@@ -1054,7 +1054,7 @@ export default function Discovery() {
         <>
       {showWelcome && (
         <div className="border-b border-border bg-accent/5 px-6 lg:px-10 py-4">
-          <div className="max-w-4xl mx-auto flex items-start gap-3">
+          <div className="max-w-4xl xl:max-w-5xl mx-auto flex items-start gap-3">
             <span className="text-xl">🎉</span>
             <div className="flex-1">
               <p className="font-medium">Welcome to MOXIEMO{welcomeName ? `, ${welcomeName}` : ""}!</p>
@@ -1114,7 +1114,7 @@ export default function Discovery() {
 
       {/* Messages */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 lg:px-10 py-8" style={{ backgroundColor: "#FAFAF8" }}>
-        <div className="max-w-4xl mx-auto space-y-5">
+        <div className="max-w-4xl xl:max-w-5xl mx-auto space-y-5">
           {messages.length > 0 && (
             <div className="flex justify-start mb-1">
               <span
@@ -1215,7 +1215,7 @@ export default function Discovery() {
           className="border-t border-border px-4 lg:px-10 py-8"
           style={{ backgroundColor: "#FAFAF8" }}
         >
-          <div className="max-w-4xl mx-auto flex flex-col items-center gap-4 text-center">
+          <div className="max-w-4xl xl:max-w-5xl mx-auto flex flex-col items-center gap-4 text-center">
             <div
               style={{
                 width: 48, height: 48, borderRadius: "9999px",
@@ -1264,7 +1264,7 @@ export default function Discovery() {
       {/* Composer */}
       {!completed && !showBuildReview && (
         <div className="border-t border-border px-4 lg:px-10 py-4" style={{ backgroundColor: "#FAFAF8" }}>
-          <div className="max-w-4xl mx-auto">
+          <div className="max-w-4xl xl:max-w-5xl mx-auto">
             {inlineError && (
               <div
                 role="status"
