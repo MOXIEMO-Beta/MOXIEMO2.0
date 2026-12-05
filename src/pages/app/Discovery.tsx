@@ -1202,29 +1202,14 @@ export default function Discovery() {
               </span>
             </div>
           )}
-          {completed && showBuildReview && !synthesizing && (
+          {completed && (
             <div className="flex items-center justify-center pt-4">
               <Button
-                onClick={async () => {
-                  const history = pendingSynthHistoryRef.current;
-                  if (!history) return;
-                  setShowBuildReview(false);
-                  setShowHangTight(true);
-                  await new Promise((res) => setTimeout(res, 1800));
-                  setShowHangTight(false);
-                  await synthesize(history);
-                }}
+                onClick={() => navigate("/strategy/preview")}
                 className="h-11 rounded-lg"
                 style={{ backgroundColor: "#FF6B5C", color: "#fff" }}
               >
                 <CheckCircle2 className="mr-2 h-4 w-4" /> Build my strategy
-              </Button>
-            </div>
-          )}
-          {completed && !showBuildReview && !synthesizing && !synthFailed && (
-            <div className="flex items-center justify-center pt-4">
-              <Button onClick={() => navigate("/app/strategy")} className="bg-foreground text-background hover:bg-foreground/90 h-11 rounded-lg">
-                <CheckCircle2 className="mr-2 h-4 w-4 text-accent" /> View your strategy
               </Button>
             </div>
           )}
