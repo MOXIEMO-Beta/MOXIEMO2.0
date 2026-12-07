@@ -30,6 +30,11 @@ type Strategy = {
   strategy_lane?: string | null;
 };
 
+type DiagnosisSection = {
+  where_you_stand: string;
+  positioning_line: string;
+};
+
 type StrategySection = {
   section_key: string;
   sort_order: number;
@@ -181,6 +186,7 @@ export default function StrategyPreview() {
   const [phase, setPhase] = useState<Phase>("generating");
   const [strategy, setStrategy] = useState<Strategy | null>(null);
   const [sections, setSections] = useState<StrategySection[]>([]);
+  const [diagnosis, setDiagnosis] = useState<DiagnosisSection | null>(null);
   const [strategyReady, setStrategyReady] = useState(false);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Local override — set to true after payment poll confirms plan activated,
@@ -241,7 +247,7 @@ export default function StrategyPreview() {
     });
   }, [isPaid, planLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Fetch only free columns from strategies.
+  // Fetch only free columns from strategies + the free diagnosis section in parallel.
   // Paid content columns are never selected — the DB never sends them to the browser.
   const fetchStrategy = useCallback(async (): Promise<Strategy | null> => {
     if (!user) return null;
@@ -249,8 +255,25 @@ export default function StrategyPreview() {
       .from("strategies")
       .select("id,where_you_stand,positioning_statement,strategy_lane");
     const { data } = await (brandId ? q.eq("brand_id", brandId) : q.eq("user_id", user.id)).maybeSingle();
-    if (data) setStrategy(data as Strategy);
-    return (data as Strategy | null) ?? null;
+    if (!data) return null;
+    setStrategy(data as Strategy);
+
+    // Fetch free diagnosis section in parallel with strategy row.
+    // RLS allows is_paid=false rows for all authenticated users.
+    const { data: diagRow } = await supabase
+      .from("strategy_sections")
+      .select("content")
+      .eq("strategy_id", data.id)
+      .eq("section_key", "diagnosis")
+      .maybeSingle();
+    if (diagRow?.content) {
+      const c = diagRow.content as Record<string, unknown>;
+      const ws = typeof c.where_you_stand === "string" ? c.where_you_stand.trim() : "";
+      const pl = typeof c.positioning_line === "string" ? c.positioning_line.trim() : "";
+      if (ws || pl) setDiagnosis({ where_you_stand: ws, positioning_line: pl });
+    }
+
+    return data as Strategy;
   }, [user, brandId]);
 
   // Fetch strategy_sections for paid users only.
@@ -433,25 +456,15 @@ export default function StrategyPreview() {
   }
 
   // ── Glimpse phase ──────────────────────────────────────────────────────────
-  const whereYouStand = normaliseToString(strategy?.where_you_stand);
-  const posStatement = normaliseToString(strategy?.positioning_statement);
-
-  // Split whereYouStand into up to 3 sentences for the finding bullets.
-  // Labels cycle: What's working / The gap / The cost.
-  const FINDING_LABELS = ["What is working", "The gap", "The cost"];
-  const whereFindings: string[] = (() => {
-    if (!whereYouStand) return [];
-    const sentences = whereYouStand
-      .split(/(?<=[.!?])\s+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    return sentences.slice(0, 3);
-  })();
-
-  // Positioning: first sentence only (one line).
-  const posOneLine = posStatement
-    ? posStatement.split(/(?<=[.!?])\s+/)[0]?.trim() ?? posStatement
-    : "";
+  // Use diagnosis section content (specific to this business) with fallback to
+  // strategy row fields for users whose strategy predates the diagnosis section.
+  const diagnosisText = diagnosis?.where_you_stand
+    || normaliseToString(strategy?.where_you_stand);
+  const posOneLine = diagnosis?.positioning_line
+    || (() => {
+        const s = normaliseToString(strategy?.positioning_statement);
+        return s ? (s.split(/(?<=[.!?])\s+/)[0]?.trim() ?? s) : "";
+      })();
 
   if (phase === "glimpse" || phase === "paying") {
     return (
@@ -471,43 +484,27 @@ export default function StrategyPreview() {
               Your Marketing Strategy
             </span>
             <h1 style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 32, fontWeight: 800, color: C.ink, margin: "8px 0 12px", lineHeight: 1.15 }}>
-              {isPaid ? "Your full strategy is unlocked" : "Where you stand"}
+              {isPaid ? "Your full strategy is unlocked" : "Your strategy is built."}
             </h1>
             <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.muted, margin: 0, lineHeight: 1.6 }}>
               {isPaid
                 ? "Everything MOXIEMO built for your brand. Use it to drive every content decision."
-                : "MOXIEMO has built your full marketing strategy. Read your free section below, then unlock the rest."}
+                : "MOXIEMO read your answers and built a full marketing strategy. Here is what it found, and what is waiting for you inside."}
             </p>
           </div>
 
           {/* Free content — always shown to all users */}
-          {whereFindings.length > 0 && (
-            <FreeCard kicker="Where you stand">
-              <div style={{ display: "flex", flexDirection: "column" as const, gap: 14 }}>
-                {whereFindings.map((finding, i) => (
-                  <div key={i} style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
-                    <div style={{ flexShrink: 0, marginTop: 2, width: 20, height: 20, borderRadius: "50%", background: i === 0 ? "#E8F5E9" : i === 1 ? "#FFF3E0" : "#FDECEA", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                      <span style={{ fontSize: 10, fontWeight: 700, color: i === 0 ? "#388E3C" : i === 1 ? "#E65100" : "#C62828" }}>
-                        {i === 0 ? "+" : i === 1 ? "!" : "x"}
-                      </span>
-                    </div>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 10, fontWeight: 700, letterSpacing: "0.07em", textTransform: "uppercase" as const, color: C.muted, marginBottom: 3 }}>
-                        {FINDING_LABELS[i]}
-                      </div>
-                      <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.ink, lineHeight: 1.6, margin: 0 }}>
-                        {finding}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
+          {diagnosisText && (
+            <FreeCard kicker="MOXIEMO's read">
+              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.ink, lineHeight: 1.7, margin: 0 }}>
+                {diagnosisText}
+              </p>
             </FreeCard>
           )}
 
           {posOneLine && (
             <FreeCard kicker="Your positioning">
-              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 16, color: C.ink, lineHeight: 1.5, margin: 0, fontWeight: 500 }}>
+              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 17, color: C.ink, lineHeight: 1.5, margin: 0, fontWeight: 600 }}>
                 {posOneLine}
               </p>
             </FreeCard>
