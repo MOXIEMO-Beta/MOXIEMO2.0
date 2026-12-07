@@ -37,7 +37,7 @@ const PLANS: {
     tagline: "Best for: Solo owners with one brand.",
     features: [
       "1 brand",
-      "3 social accounts",
+      "3 social accounts (LinkedIn, Facebook, Instagram)",
       "2 tests per month",
       "Brand discovery and diagnosis",
       "Positioning and content pillars",
@@ -59,7 +59,7 @@ const PLANS: {
     tagline: "Best for: Growing operators with more on the go.",
     features: [
       "2 brands",
-      "Up to 6 social accounts",
+      "Up to 6 social accounts (LinkedIn, Facebook, Instagram)",
       "4 tests per month",
       "Everything in Clarity, plus:",
       "Full 90-day action plan",
@@ -284,6 +284,9 @@ export function PlanPicker({ defaultSelected = "momentum", recommendedPlan, onSu
 
       <p style={{ fontSize: 12, color: C.muted, textAlign: "center", marginTop: 20 }}>
         30-day money-back guarantee on your first payment · Billed monthly · Cancel anytime
+      </p>
+      <p style={{ fontSize: 11, color: C.muted, textAlign: "center", marginTop: 8, opacity: 0.7 }}>
+        LinkedIn, Facebook and Instagram only at launch.
       </p>
     </>
   );

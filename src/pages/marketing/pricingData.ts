@@ -2,8 +2,8 @@ export type Billing = "monthly";
 export const DEFAULT_BILLING: Billing = "monthly";
 export const pricingOffer = { firstCustomerLimit: 100, discount: 0.5, retainWhileSubscribed: true, refundDays: 30, cancellation: "billing_period_end" } as const;
 export const plans = [
-  { name: "Clarity", brands: 1, monthly: 99, promise: "Know where you stand. Know where to go.", bestFor: "Solo owners with one brand.", features: ["1 brand", "3 social accounts", "2 tests per month", "Brand discovery and diagnosis", "Positioning and content pillars", "Strategy-linked action plan", "Content creation in your voice", "Publishing and workflows", "Basic optimization and testing", "Performance reporting", "MOXIE check-ins (texting coming soon)", "30-day money-back guarantee"] },
-  { name: "Momentum", brands: 2, monthly: 149, promise: "Turn the right strategy into consistent action.", bestFor: "Growing operators with more on the go.", features: ["2 brands", "Up to 6 social accounts", "4 tests per month", "Everything in Clarity, plus:", "Expanded action plan", "Expanded content creation", "Expanded publishing and workflows", "Enhanced optimization and testing", "Expanded performance reporting", "30-day money-back guarantee"] },
+  { name: "Clarity", brands: 1, monthly: 99, promise: "Know where you stand. Know where to go.", bestFor: "Solo owners with one brand.", features: ["1 brand", "3 social accounts (LinkedIn, Facebook, Instagram)", "2 tests per month", "Brand discovery and diagnosis", "Positioning and content pillars", "Strategy-linked action plan", "Content creation in your voice", "Publishing and workflows", "Basic optimization and testing", "Performance reporting", "MOXIE check-ins (texting coming soon)", "30-day money-back guarantee"] },
+  { name: "Momentum", brands: 2, monthly: 149, promise: "Turn the right strategy into consistent action.", bestFor: "Growing operators with more on the go.", features: ["2 brands", "Up to 6 social accounts (LinkedIn, Facebook, Instagram)", "4 tests per month", "Everything in Clarity, plus:", "Expanded action plan", "Expanded content creation", "Expanded publishing and workflows", "Enhanced optimization and testing", "Expanded performance reporting", "30-day money-back guarantee"] },
 ] as const;
 export function getPlanPrice(plan: typeof plans[number], billing: Billing) {
   const standard = plan[billing];
@@ -14,6 +14,7 @@ export function formatPrice(value: number) {
 }
 export const comparison = [
   ["Brands included", ...plans.map(plan => String(plan.brands))],
+  ["Channels at launch", "LinkedIn, Facebook, Instagram", "LinkedIn, Facebook, Instagram"],
   ["Brand discovery + diagnosis", "Included", "Included"],
   ["Positioning + content pillars", "Included", "Included"],
   ["Strategy-linked action plan", "Essential", "Expanded"],
