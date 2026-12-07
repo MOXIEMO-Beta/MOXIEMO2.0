@@ -31,7 +31,7 @@ export function UpgradeDialog() {
     setLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke("stripe-checkout", {
-        body: { plan: "momentum" },
+        body: { plan: "momentum", cancel_url: window.location.href },
       });
       if (error || data?.error) {
         toast.error(data?.error ?? "Could not start checkout. Please try again.");

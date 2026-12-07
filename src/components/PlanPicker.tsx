@@ -88,9 +88,10 @@ type Props = {
   defaultSelected?: PlanId;
   recommendedPlan?: PlanId;
   onSuccess?: (plan: PlanId) => void;
+  cancelUrl?: string;
 };
 
-export function PlanPicker({ defaultSelected = "momentum", recommendedPlan, onSuccess }: Props) {
+export function PlanPicker({ defaultSelected = "momentum", recommendedPlan, onSuccess, cancelUrl }: Props) {
   const { plan: currentPlan } = usePlan();
   const [selectedPlan, setSelectedPlan] = useState<string>(defaultSelected);
   const [upgradingPlan, setUpgradingPlan] = useState<string | null>(null);
@@ -103,7 +104,7 @@ export function PlanPicker({ defaultSelected = "momentum", recommendedPlan, onSu
     setUpgradingPlan(plan);
     try {
       const { data, error } = await supabase.functions.invoke("stripe-checkout", {
-        body: { plan },
+        body: { plan, ...(cancelUrl ? { cancel_url: cancelUrl } : {}) },
       });
       if (error || (data as { error?: string })?.error) {
         toast.error((data as { error?: string })?.error ?? "Could not start checkout");

@@ -599,7 +599,7 @@ export default function StrategyPreview() {
                     Your founding price locks at checkout and stays for life.
                   </p>
                 </div>
-                <PlanPicker defaultSelected="momentum" />
+                <PlanPicker defaultSelected="momentum" cancelUrl={`${window.location.origin}/strategy/preview`} />
               </div>
             </>
           )}

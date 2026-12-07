@@ -243,7 +243,7 @@ export default function Strategy() {
     setUpgrading(true);
     try {
       const { data, error } = await supabase.functions.invoke("stripe-checkout", {
-        body: { plan: "clarity" },
+        body: { plan: "clarity", cancel_url: `${window.location.origin}/app/strategy` },
       });
       if (error || data?.error) { toast.error(data?.error ?? "Could not start checkout"); return; }
       if (data?.url) window.location.href = data.url;

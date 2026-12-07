@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
-    const { plan, coupon_code } = await req.json().catch(() => ({}));
+    const { plan, coupon_code, cancel_url: rawCancelUrl } = await req.json().catch(() => ({}));
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -67,12 +67,19 @@ Deno.serve(async (req) => {
 
     const appUrl = Deno.env.get("APP_URL") ?? "https://app.buildwithmoxiemo.com";
 
+    // Caller may pass a cancel_url so users land back where they came from.
+    // Only allow same-origin URLs to prevent open redirect abuse.
+    let cancelUrl = `${appUrl}/app/upgrade`;
+    if (typeof rawCancelUrl === "string" && rawCancelUrl.startsWith(appUrl + "/")) {
+      cancelUrl = rawCancelUrl;
+    }
+
     const sessionParams: Stripe.Checkout.SessionCreateParams = {
       customer: customerId,
       mode: "subscription",
       line_items: [{ price: priceId, quantity: 1 }],
       success_url: `${appUrl}/strategy/preview?upgraded=1`,
-      cancel_url:  `${appUrl}/app/upgrade`,
+      cancel_url:  cancelUrl,
       metadata: { supabase_user_id: user.id, plan },
       subscription_data: {
         metadata: { supabase_user_id: user.id, plan },
