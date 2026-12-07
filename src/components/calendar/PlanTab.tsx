@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -7,6 +8,7 @@ import { ArrowRight, ChevronLeft, ChevronRight, Plus, Target } from "lucide-reac
 import { quarterRange, currentQuarter, nextQuarters, isBetween, asArray, fmtShort, addDays, startOfWeek, ymd, activeCampaignForDate, campaignSlotProgress, campaignSlotCounts } from "./helpers";
 
 export default function PlanTab({ ctx }: { ctx: any }) {
+  const navigate = useNavigate();
   const { strategy, socialPosts, contentItems, emailSends, campaigns, loading, setTab, setScheduleAnchor, setCampaignSeed } = ctx;
   const themes = asArray<string | { theme?: string; title?: string; name?: string }>(strategy?.content_themes);
   const quarters = useMemo(() => nextQuarters(3), []);
@@ -265,7 +267,7 @@ export default function PlanTab({ ctx }: { ctx: any }) {
                             campaignId: camp.id,
                             date: ymd(date),
                           });
-                          window.location.href = `/app/content?${params.toString()}`;
+                          navigate(`/app/content?${params.toString()}`);
                         } else {
                           setScheduleAnchor(date);
                           setTab("schedule");

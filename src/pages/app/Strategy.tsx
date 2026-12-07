@@ -163,7 +163,7 @@ export default function Strategy() {
     if (!error) setStrategy(data ?? null);
   }, [user, brandId]);
 
-  // After Stripe checkout success: refresh plan → re-fetch strategy → stay on strategy page.
+  // After Stripe checkout success: clean up the ?upgraded=1 param and refresh data.
   useEffect(() => {
     if (searchParams.get("upgraded") === "1") {
       setSearchParams({}, { replace: true });
@@ -171,7 +171,6 @@ export default function Strategy() {
         try { sessionStorage.setItem("moxie_just_paid", "1"); } catch { /* ignore */ }
         toast.success("Payment confirmed — your full strategy is now unlocked.");
         fetchStrategy();
-        setTimeout(() => navigate("/app/strategy", { replace: true }), 1800);
       });
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

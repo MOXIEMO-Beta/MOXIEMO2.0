@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useBrand } from "@/hooks/useBrand";
 import { usePlan } from "@/hooks/usePlan";
@@ -237,6 +238,7 @@ function PillarChips({
 }
 
 export default function Content() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { brandId } = useBrand();
   const { checkGenerationLimit, incrementUsage, handleGenerationResponse } = usePlan();
@@ -631,7 +633,7 @@ export default function Content() {
         action: {
           label: "Settings",
           onClick: () => {
-            window.location.href = "/app/settings";
+            navigate("/app/settings");
           },
         },
       });

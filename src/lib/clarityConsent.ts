@@ -30,10 +30,7 @@ export function applyClarityConsent(choice: ConsentChoice | null) {
     sendClarityConsent(false, false);
     window.clarity?.("stop");
     deleteClarityCookies();
-    if (previouslyAllowed && clarityRequested) {
-      // A loaded third-party script cannot be unloaded. Restart with its loader blocked.
-      window.setTimeout(() => window.location.reload(), 800);
-    }
+    // Clarity's stop() call halts tracking without a page reload.
     previouslyAllowed = false;
     return;
   }
