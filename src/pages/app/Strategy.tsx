@@ -9,11 +9,8 @@ import { toast } from "sonner";
 import { Download, Lock, Loader2 } from "lucide-react";
 import { StrategyEditorProvider } from "@/hooks/useStrategyEditor";
 import { CompetitiveAndMessagingSections } from "@/components/strategy/CompetitiveAndMessagingSections";
-import { ChannelsTab } from "@/components/strategy/tabs/ChannelsTab";
-import { ActionPlanTab } from "@/components/strategy/tabs/ActionPlanTab";
-import { ContentTab } from "@/components/strategy/tabs/ContentTab";
-import { MetricsTab } from "@/components/strategy/tabs/MetricsTab";
 import { VoiceTab } from "@/components/strategy/tabs/VoiceTab";
+import { GrowTab } from "@/components/strategy/tabs/GrowTab";
 import { StrategyStrengthCard } from "@/components/strategy/StrategyStrengthCard";
 import { RefineProvider } from "@/components/strategy/RefineContext";
 
@@ -35,16 +32,13 @@ const btnSm: React.CSSProperties = {
   cursor: "pointer", display: "flex", alignItems: "center", gap: 4,
 };
 
-type RailSection = "positioning" | "messaging" | "voice" | "channels" | "content" | "plan" | "metrics";
+type PRDGroup = "where-you-stand" | "who-you-are" | "how-you-sound" | "how-you-grow";
 
-const RAIL_ITEMS: { key: RailSection; label: string; paidOnly: boolean }[] = [
-  { key: "positioning", label: "Positioning", paidOnly: false },
-  { key: "messaging",   label: "Messaging",   paidOnly: true },
-  { key: "voice",       label: "Voice",        paidOnly: true },
-  { key: "channels",    label: "Channels",     paidOnly: true },
-  { key: "content",     label: "Content plan", paidOnly: true },
-  { key: "plan",        label: "Action plan",  paidOnly: true },
-  { key: "metrics",     label: "Metrics",      paidOnly: true },
+const GROUPS: { key: PRDGroup; label: string; paidOnly: boolean }[] = [
+  { key: "where-you-stand", label: "Where you stand", paidOnly: false },
+  { key: "who-you-are",     label: "Who you are",     paidOnly: true },
+  { key: "how-you-sound",   label: "How you sound",   paidOnly: true },
+  { key: "how-you-grow",    label: "How you grow",    paidOnly: true },
 ];
 
 function SkeletonCard() {
@@ -87,9 +81,6 @@ function PaywallSection({ onUpgrade, upgrading }: { onUpgrade: () => void; upgra
 }
 
 function PositioningSection({ strategy }: { strategy: any }) {
-  const positioning = strategy?.positioning_statement || strategy?.ideal_client
-    ? null : null;
-
   function InfoCard({ label, value }: { label: string; value: string }) {
     if (!value) return null;
     return (
@@ -126,14 +117,14 @@ function PositioningSection({ strategy }: { strategy: any }) {
 export default function Strategy() {
   const { user } = useAuth();
   const { brandId } = useBrand();
-  const { plan, refresh: refreshPlan } = usePlan();
+  const { plan, subscriptionStatus, refresh: refreshPlan } = usePlan();
   const { discoveryComplete, loading: progressLoading } = useAppProgress();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [strategy, setStrategy] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [activeSection, setActiveSection] = useState<RailSection>("positioning");
+  const [activeSection, setActiveSection] = useState<PRDGroup>("where-you-stand");
   const [exporting, setExporting] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
   const [strengthDismissed, setStrengthDismissed] = useState(false);
@@ -142,7 +133,7 @@ export default function Strategy() {
   const [retrying, setRetrying] = useState(false);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const isLocked = false;
+  const isLocked = subscriptionStatus !== "active";
 
   useEffect(() => {
     if (!progressLoading && !discoveryComplete) {
@@ -621,10 +612,6 @@ export default function Strategy() {
     ? new Date(strategy.updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
     : null;
 
-  const visibleRail = isLocked
-    ? RAIL_ITEMS.filter((i) => !i.paidOnly)
-    : RAIL_ITEMS;
-
   const handleRefineApply = async ({ patch }: { refineKey: string; newValue: string; patch: Record<string, any> }) => {
     await supabase.from("strategies").update(patch as never).eq("id", strategy.id);
     await fetchStrategy();
@@ -658,7 +645,7 @@ export default function Strategy() {
             strongAreas={Array.isArray(strategy.strong_areas) ? strategy.strong_areas : []}
             weakAreas={Array.isArray(strategy.weak_areas) ? strategy.weak_areas : []}
             onRefine={(area) => {
-              setActiveSection("positioning");
+              setActiveSection("where-you-stand");
             }}
             onDismiss={() => setStrengthDismissed(true)}
           />
@@ -668,25 +655,25 @@ export default function Strategy() {
         <div style={{ display: "flex", gap: 32, alignItems: "flex-start" }}>
           {/* Left rail */}
           <div style={{ width: 200, flexShrink: 0, position: "sticky", top: 32 }}>
-            {RAIL_ITEMS.map((item) => {
-              const locked = isLocked && item.paidOnly;
+            {GROUPS.map((group) => {
+              const locked = isLocked && group.paidOnly;
               return (
                 <button
-                  key={item.key}
-                  onClick={() => !locked && setActiveSection(item.key)}
+                  key={group.key}
+                  onClick={() => !locked && setActiveSection(group.key)}
                   style={{
                     display: "flex", alignItems: "center", justifyContent: "space-between",
                     width: "100%", textAlign: "left", padding: "10px 14px", marginBottom: 4,
                     borderRadius: 10, border: "none",
-                    background: activeSection === item.key ? C.white : "transparent",
+                    background: activeSection === group.key ? C.white : "transparent",
                     fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13,
-                    fontWeight: activeSection === item.key ? 700 : 500,
-                    color: locked ? C.taupe : activeSection === item.key ? C.navy : C.muted,
+                    fontWeight: activeSection === group.key ? 700 : 500,
+                    color: locked ? C.taupe : activeSection === group.key ? C.navy : C.muted,
                     cursor: locked ? "default" : "pointer",
-                    boxShadow: activeSection === item.key ? `0 0 0 1.5px ${C.border}` : "none",
+                    boxShadow: activeSection === group.key ? `0 0 0 1.5px ${C.border}` : "none",
                   }}
                 >
-                  {item.label}
+                  {group.label}
                   {locked && <Lock size={11} style={{ opacity: 0.4 }} />}
                 </button>
               );
@@ -695,44 +682,26 @@ export default function Strategy() {
 
           {/* Right content */}
           <div style={{ flex: 1, maxWidth: 760 }}>
-            {activeSection === "positioning" && (
+            {activeSection === "where-you-stand" && (
               <PositioningSection strategy={strategy} />
             )}
 
-            {activeSection === "messaging" && (
+            {activeSection === "who-you-are" && (
               isLocked
                 ? <PaywallSection onUpgrade={handleUpgrade} upgrading={upgrading} />
                 : <CompetitiveAndMessagingSections />
             )}
 
-            {activeSection === "voice" && (
+            {activeSection === "how-you-sound" && (
               isLocked
                 ? <PaywallSection onUpgrade={handleUpgrade} upgrading={upgrading} />
                 : <VoiceTab />
             )}
 
-            {activeSection === "channels" && (
+            {activeSection === "how-you-grow" && (
               isLocked
                 ? <PaywallSection onUpgrade={handleUpgrade} upgrading={upgrading} />
-                : <ChannelsTab />
-            )}
-
-            {activeSection === "content" && (
-              isLocked
-                ? <PaywallSection onUpgrade={handleUpgrade} upgrading={upgrading} />
-                : <ContentTab />
-            )}
-
-            {activeSection === "plan" && (
-              isLocked
-                ? <PaywallSection onUpgrade={handleUpgrade} upgrading={upgrading} />
-                : <ActionPlanTab />
-            )}
-
-            {activeSection === "metrics" && (
-              isLocked
-                ? <PaywallSection onUpgrade={handleUpgrade} upgrading={upgrading} />
-                : <MetricsTab />
+                : <GrowTab />
             )}
           </div>
         </div>

@@ -926,6 +926,51 @@ export type Database = {
         }
         Relationships: []
       }
+      discovery_answers: {
+        Row: {
+          id: string
+          session_id: string
+          user_id: string
+          brand_id: string | null
+          question_stable_key: string
+          answer_text: string
+          answer_version: number
+          source: string
+          confirmation_status: string
+          evidence_links: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          session_id: string
+          user_id: string
+          brand_id?: string | null
+          question_stable_key: string
+          answer_text: string
+          answer_version?: number
+          source?: string
+          confirmation_status?: string
+          evidence_links?: Json
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          session_id?: string
+          user_id?: string
+          brand_id?: string | null
+          question_stable_key?: string
+          answer_text?: string
+          answer_version?: number
+          source?: string
+          confirmation_status?: string
+          evidence_links?: Json
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       discovery_sessions: {
         Row: {
           answers: Json

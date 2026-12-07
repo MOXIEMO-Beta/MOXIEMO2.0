@@ -2,7 +2,7 @@ import { useState } from "react";
 import { X, Lightbulb, MessageCircle, Headphones } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 
-const HINTS_LANE1: Record<number, string> = {
+export const HINTS_LANE1: Record<number, string> = {
   1: "My clients go from feeling like the best-kept secret in their industry to being recognized as the go-to authority in their niche.",
   2: "I work with early-stage SaaS founders who are generating revenue but struggling to articulate their value proposition clearly.",
   3: "They're posting consistently but getting crickets — no DMs, no inbound leads, no sense that anyone is actually listening.",
@@ -21,7 +21,7 @@ const HINTS_LANE1: Record<number, string> = {
   16: "I've tried agencies and freelancers before and ended up rewriting most of what they produced. I need something that sounds like me from day one.",
 };
 
-const HINTS_LANE2: Record<number, string> = {
+export const HINTS_LANE2: Record<number, string> = {
   1: "We offer done-for-you bookkeeping for small businesses — clients send us their statements each month and get clean books plus a short financial review back within five days.",
   2: "We solve the 'I don't actually know where my money is going' problem. Without us, owners make pricing and hiring decisions on gut feel and end up undercharging or running out of cash.",
   3: "Recurring or subscription — clients pay a flat monthly retainer for ongoing service.",

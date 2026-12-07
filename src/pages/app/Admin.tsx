@@ -18,7 +18,7 @@ const C = {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type AdminTab = "members" | "flags" | "reservations" | "playbook" | "content";
+type AdminTab = "members" | "strategies" | "costs" | "health" | "flags" | "reservations" | "playbook" | "content";
 
 type Member = {
   id: string;
@@ -183,6 +183,15 @@ export default function Admin() {
   const [savingNewRule, setSavingNewRule]   = useState(false);
   const [newRule, setNewRule]               = useState({ rule_key: "", rule_text: "", why_line: "", conflict_priority: 10, is_active: true });
 
+  // Strategies
+  const [strategies, setStrategies] = useState<unknown[]>([]);
+
+  // Costs
+  const [costSummary, setCostSummary] = useState<unknown[]>([]);
+
+  // Health
+  const [healthJobs, setHealthJobs] = useState<unknown[]>([]);
+
   // Gate coaching
   const [coachingRows, setCoachingRows]           = useState<GateCoachingRow[]>([]);
   const [editingCoachingId, setEditingCoachingId] = useState<string | null>(null);
@@ -228,6 +237,34 @@ export default function Admin() {
     setPlaybookRules((data ?? []) as PlaybookRule[]);
   }, []);
 
+  const loadStrategies = useCallback(async () => {
+    const { data, error } = await (supabase.from("strategies") as ReturnType<typeof supabase.from>)
+      .select("id,user_id,brand_id,status,lane,synthesis_status,created_at,updated_at")
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error) toast.error("Failed to load strategies.");
+    setStrategies(data ?? []);
+  }, []);
+
+  const loadCosts = useCallback(async () => {
+    const { data, error } = await (supabase.from("admin_cost_summary") as ReturnType<typeof supabase.from>)
+      .select("*")
+      .order("day", { ascending: false })
+      .limit(30);
+    if (error) toast.error("Failed to load cost summary.");
+    setCostSummary(data ?? []);
+  }, []);
+
+  const loadHealth = useCallback(async () => {
+    const { data, error } = await (supabase.from("generation_jobs") as ReturnType<typeof supabase.from>)
+      .select("id,job_type,status,model,cost_usd,duration_ms,created_at,error_message")
+      .in("status", ["failed", "running"])
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (error) toast.error("Failed to load health jobs.");
+    setHealthJobs(data ?? []);
+  }, []);
+
   const loadCoaching = useCallback(async () => {
     const { data, error } = await (supabase.from("gate_coaching") as ReturnType<typeof supabase.from>)
       .select("id,goal_key,question_number,heading,body,action_line,return_line,updated_at")
@@ -246,8 +283,11 @@ export default function Admin() {
       loadReservations(),
       loadPlaybookRules(),
       loadCoaching(),
+      loadStrategies(),
+      loadCosts(),
+      loadHealth(),
     ]).finally(() => setPageLoading(false));
-  }, [isAdmin, loadMembers, loadFlags, loadReservations, loadPlaybookRules, loadCoaching]);
+  }, [isAdmin, loadMembers, loadFlags, loadReservations, loadPlaybookRules, loadCoaching, loadStrategies, loadCosts, loadHealth]);
 
   // ── Auth guard ────────────────────────────────────────────────────────────────
 
@@ -545,10 +585,11 @@ export default function Admin() {
         </div>
 
         {/* Tabs */}
-        <div style={{ display: "flex", gap: 0, borderBottom: `1.5px solid ${C.border}`, marginBottom: 24 }}>
-          {(["members", "flags", "reservations", "playbook", "content"] as AdminTab[]).map((t) => {
+        <div style={{ display: "flex", gap: 0, borderBottom: `1.5px solid ${C.border}`, marginBottom: 24, flexWrap: "wrap" }}>
+          {(["members", "strategies", "costs", "health", "flags", "reservations", "playbook", "content"] as AdminTab[]).map((t) => {
             const labels: Record<AdminTab, string> = {
-              members: "Members", flags: "Feature flags", reservations: "Reservations",
+              members: "Members", strategies: "Strategies", costs: "Costs", health: "Health",
+              flags: "Feature flags", reservations: "Reservations",
               playbook: "Playbook rules", content: "Gate coaching",
             };
             const hasAlert = t === "content" && !coachingComplete;
@@ -635,6 +676,164 @@ export default function Admin() {
                 </tbody>
               </table>
             </div>
+          </div>
+        )}
+
+        {/* ── STRATEGIES ── */}
+        {tab === "strategies" && (
+          <div style={card}>
+            <div style={{ marginBottom: 12, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, color: C.muted }}>
+                {(strategies as any[]).length} strategies (latest 100)
+              </span>
+              <button onClick={loadStrategies} style={{ background: "none", border: `1.5px solid ${C.border}`, borderRadius: 7, padding: "5px 14px", fontFamily: "'DM Sans',sans-serif", fontSize: 12, cursor: "pointer", color: C.muted }}>
+                Refresh
+              </button>
+            </div>
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead>
+                  <tr>
+                    <th style={th}>Strategy ID</th>
+                    <th style={th}>Lane</th>
+                    <th style={th}>Status</th>
+                    <th style={th}>Synthesis</th>
+                    <th style={th}>Created</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(strategies as Record<string, unknown>[]).map((s, i) => {
+                    const synthStatus = String(s.synthesis_status ?? "—");
+                    const synthColor = synthStatus === "completed" ? C.green : synthStatus === "failed" ? C.red : C.amber;
+                    return (
+                      <tr key={String(s.id ?? i)}>
+                        <td style={{ ...td, fontFamily: "'JetBrains Mono Variable',monospace", fontSize: 11, color: C.muted }}>
+                          {String(s.id ?? "—").slice(0, 8)}…
+                        </td>
+                        <td style={td}>{pill(String(s.lane ?? "—"), C.navy)}</td>
+                        <td style={td}>{pill(String(s.status ?? "—"), C.sage)}</td>
+                        <td style={td}>{pill(synthStatus, synthColor)}</td>
+                        <td style={{ ...td, color: C.muted }}>{relativeTime(String(s.created_at ?? ""))}</td>
+                      </tr>
+                    );
+                  })}
+                  {strategies.length === 0 && (
+                    <tr><td colSpan={5} style={{ ...td, color: C.muted, fontStyle: "italic", textAlign: "center" }}>No strategies yet.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ── COSTS ── */}
+        {tab === "costs" && (
+          <div style={card}>
+            <div style={{ marginBottom: 12, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, color: C.muted }}>
+                Daily AI spend — last 30 days
+              </span>
+              <button onClick={loadCosts} style={{ background: "none", border: `1.5px solid ${C.border}`, borderRadius: 7, padding: "5px 14px", fontFamily: "'DM Sans',sans-serif", fontSize: 12, cursor: "pointer", color: C.muted }}>
+                Refresh
+              </button>
+            </div>
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead>
+                  <tr>
+                    <th style={th}>Day</th>
+                    <th style={th}>Model</th>
+                    <th style={th}>Job type</th>
+                    <th style={th}>Jobs</th>
+                    <th style={th}>Total cost (USD)</th>
+                    <th style={th}>Avg duration</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(costSummary as Record<string, unknown>[]).map((r, i) => (
+                    <tr key={i}>
+                      <td style={{ ...td, fontWeight: 600 }}>{String(r.day ?? "—")}</td>
+                      <td style={{ ...td, fontSize: 12, color: C.muted }}>{String(r.model ?? "—")}</td>
+                      <td style={{ ...td, fontSize: 12, color: C.muted }}>{String(r.job_type ?? "—")}</td>
+                      <td style={td}>{String(r.job_count ?? "—")}</td>
+                      <td style={{ ...td, fontWeight: 700, color: C.coral }}>
+                        ${Number(r.total_cost_usd ?? 0).toFixed(4)}
+                      </td>
+                      <td style={{ ...td, color: C.muted }}>
+                        {r.avg_duration_ms ? `${Math.round(Number(r.avg_duration_ms) / 1000)}s` : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                  {costSummary.length === 0 && (
+                    <tr><td colSpan={6} style={{ ...td, color: C.muted, fontStyle: "italic", textAlign: "center" }}>No cost data yet. Costs are logged per completed generation job.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ── HEALTH ── */}
+        {tab === "health" && (
+          <div>
+            <div style={{ marginBottom: 12, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, color: C.muted }}>
+                Failed and stuck jobs — requires investigation
+              </span>
+              <button onClick={loadHealth} style={{ background: "none", border: `1.5px solid ${C.border}`, borderRadius: 7, padding: "5px 14px", fontFamily: "'DM Sans',sans-serif", fontSize: 12, cursor: "pointer", color: C.muted }}>
+                Refresh
+              </button>
+            </div>
+            {healthJobs.length === 0 ? (
+              <div style={{ ...card, textAlign: "center", color: C.green, fontFamily: "'DM Sans Variable',sans-serif", fontSize: 14, fontWeight: 700, padding: 32 }}>
+                All clear — no failed or stuck jobs.
+              </div>
+            ) : (
+              <div style={{ ...card, padding: 0, overflow: "hidden" }}>
+                <div style={{ overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                    <thead>
+                      <tr>
+                        <th style={th}>Job ID</th>
+                        <th style={th}>Type</th>
+                        <th style={th}>Status</th>
+                        <th style={th}>Model</th>
+                        <th style={th}>Cost</th>
+                        <th style={th}>Duration</th>
+                        <th style={th}>Created</th>
+                        <th style={th}>Error</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(healthJobs as Record<string, unknown>[]).map((j, i) => {
+                        const st = String(j.status ?? "—");
+                        const stColor = st === "failed" ? C.red : C.amber;
+                        return (
+                          <tr key={String(j.id ?? i)}>
+                            <td style={{ ...td, fontFamily: "'JetBrains Mono Variable',monospace", fontSize: 11, color: C.muted }}>
+                              {String(j.id ?? "—").slice(0, 8)}…
+                            </td>
+                            <td style={td}>{String(j.job_type ?? "—")}</td>
+                            <td style={td}>{pill(st, stColor)}</td>
+                            <td style={{ ...td, fontSize: 12, color: C.muted }}>{String(j.model ?? "—")}</td>
+                            <td style={{ ...td, color: C.coral }}>
+                              {j.cost_usd ? `$${Number(j.cost_usd).toFixed(4)}` : "—"}
+                            </td>
+                            <td style={{ ...td, color: C.muted }}>
+                              {j.duration_ms ? `${Math.round(Number(j.duration_ms) / 1000)}s` : "—"}
+                            </td>
+                            <td style={{ ...td, color: C.muted }}>{relativeTime(String(j.created_at ?? ""))}</td>
+                            <td style={{ ...td, fontSize: 11, color: C.red, maxWidth: 200, wordBreak: "break-all" }}>
+                              {String(j.error_message ?? "").slice(0, 120) || "—"}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

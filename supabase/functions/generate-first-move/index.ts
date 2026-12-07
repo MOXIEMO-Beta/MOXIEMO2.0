@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { requireAuth } from "../_shared/auth-guard.ts";
 import { commitGeneration, limitErrorResponse, unauthorizedResponse } from "../_shared/usage.ts";
+import { sendResendEmail } from "../_shared/resend.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -133,6 +134,23 @@ serve(async (req) => {
     });
 
     await commitGeneration(req, { platform: "first_move", preview: text });
+
+    // ── Email the first move (PRD 2 M1) ──────────────────────────────────
+    // Fire-and-forget — never block the response on email success/failure.
+    (async () => {
+      try {
+        const { data: { user: authUserData } } = await adminClient.auth.admin.getUserById(authUser.id);
+        const toEmail = authUserData?.email;
+        if (!toEmail) return;
+        await sendResendEmail("generate-first-move", {
+          to: toEmail,
+          subject: "Your first move from MOXIEMO",
+          text: `Here is your first move for this week:\n\n${text}\n\nLog in to MOXIEMO to continue building your strategy.\n\nMOXIEMO`,
+        });
+      } catch (e) {
+        console.warn("[generate-first-move] email send failed (non-blocking):", e);
+      }
+    })();
 
     return new Response(
       JSON.stringify({ text }),

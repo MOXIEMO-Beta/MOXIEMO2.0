@@ -36,7 +36,7 @@ export default function AppLayout() {
 
   const isActivePaid =
     ["clarity", "momentum"].includes(plan) &&
-    ["active", "trialing"].includes(subscriptionStatus);
+    ["active"].includes(subscriptionStatus);
 
   // After Stripe payment, StrategyPreview sets this flag before navigating here.
   // It lets us skip the payment gate for one render while usePlan re-fetches,
@@ -69,7 +69,7 @@ export default function AppLayout() {
   const initials = initialsFromUser(fullName, user?.email ?? null);
 
   return (
-    <div className="moxie-app-shell min-h-dvh w-full" style={{ background: "#F7F5F1" }}>
+    <div className="moxie-app-shell min-h-dvh w-full" style={{ background: "#F7F5F1", minWidth: 390 }}>
       <AppSidebar />
       <div className="flex flex-col min-h-dvh" style={{ marginLeft: "var(--sidebar-offset, 0px)" }}>
         <header

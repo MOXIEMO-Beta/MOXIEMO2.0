@@ -438,6 +438,111 @@ Deno.serve(async (req) => {
       }
     }
 
+    // ── WRITE DISCOVERY ANSWERS (PRD 3) ───────────────────────────────────────
+    // Parse [MODE:...] [Q:N] tags from MOXIEMO turns. For each Q number, the
+    // USER turn immediately before that MOXIEMO turn is the answer to that
+    // question. Map Q number to stable_key via sort_order (seed order in migration).
+    // Insert one row per answer into discovery_answers. ON CONFLICT DO NOTHING
+    // ensures idempotency (UNIQUE on session_id + question_stable_key).
+    if (supabaseUrl && serviceKey && resolvedSessionId && resolvedUserId) {
+      (async () => {
+        try {
+          // Q-number → stable_key (matches sort_order 1-28 in prd3_question_bank.sql seed)
+          const Q_TO_STABLE_KEY: Record<number, string> = {
+            1:  "q_transformation",
+            2:  "q_ideal_client",
+            3:  "q_pain_point",
+            4:  "q_differentiation",
+            5:  "q_post_feeling",
+            6:  "q_proof",
+            7:  "q_revenue_model",
+            8:  "q_competitors",
+            9:  "q_current_channels",
+            10: "q_geography",
+            11: "q_business_stage",
+            12: "q_voice_sample",
+            13: "q_never_sound",
+            14: "q_topics",
+            15: "q_channel",
+            16: "q_format",
+            17: "q_c1_success_metric",
+            18: "q_c2_business_goal",
+            19: "q_c3_time_capacity",
+            20: "q_c4_revenue_range",
+            21: "q_c5_biggest_challenge",
+            22: "q_c6_guardrails",
+            23: "q_dx_revenue_detail",
+            24: "q_dx_competitor_detail",
+            25: "q_sh_offer",
+            26: "q_sh_buyer",
+            27: "q_sh_differentiation",
+            28: "q_sh_goal",
+          };
+
+          // Split transcript into blocks. Format: "USER: ...\n\nMOXIEMO: ...[MODE:x][Q:n]"
+          const blocks = transcript.split(/\n\n+/);
+          // Build map: qNumber → { answer, mode }
+          const answers: Array<{ stable_key: string; answer_text: string; source: string; confirmation_status: string }> = [];
+
+          for (let i = 0; i < blocks.length; i++) {
+            const block = blocks[i];
+            const modeMatch = block.match(/\[MODE:(standard|coaching|placeholder)\]\s*\[Q:(\d{1,2})\]/i);
+            if (!modeMatch) continue;
+            const mode = modeMatch[1].toLowerCase() as "standard" | "coaching" | "placeholder";
+            const qNum = parseInt(modeMatch[2], 10);
+            const stableKey = Q_TO_STABLE_KEY[qNum];
+            if (!stableKey) continue;
+
+            // The user answer is the USER: block immediately before this MOXIEMO block
+            let userAnswer = "";
+            for (let j = i - 1; j >= 0; j--) {
+              if (blocks[j].startsWith("USER:")) {
+                userAnswer = blocks[j].replace(/^USER:\s*/i, "").trim();
+                break;
+              }
+            }
+            if (!userAnswer) continue;
+
+            answers.push({
+              stable_key: stableKey,
+              answer_text: userAnswer,
+              source: "member",
+              confirmation_status:
+                mode === "standard" ? "confirmed" :
+                mode === "placeholder" ? "inferred" : "unverified",
+            });
+          }
+
+          if (answers.length === 0) return;
+
+          const rows = answers.map((a) => ({
+            session_id: resolvedSessionId,
+            user_id: resolvedUserId,
+            brand_id: resolvedBrandId ?? null,
+            question_stable_key: a.stable_key,
+            answer_text: a.answer_text,
+            source: a.source,
+            confirmation_status: a.confirmation_status,
+          }));
+
+          await fetch(`${supabaseUrl}/rest/v1/discovery_answers`, {
+            method: "POST",
+            headers: {
+              apikey: serviceKey,
+              Authorization: `Bearer ${serviceKey}`,
+              "Content-Type": "application/json",
+              Prefer: "resolution=ignore-duplicates,return=minimal",
+            },
+            body: JSON.stringify(rows),
+          });
+
+          console.log(`[synthesize-strategy] wrote ${rows.length} discovery_answers rows for session=${resolvedSessionId}`);
+        } catch (e) {
+          console.warn("[synthesize-strategy] discovery_answers write failed (non-blocking):", e);
+        }
+      })();
+    }
+
     // ── IDEMPOTENCY CHECK ──────────────────────────────────────────────────────
     // Key = "{user_id}:{session_id}:{epoch_5min}" — same user+session within the
     // same 5-minute window blocks a true double-tap (network retry, button spam).

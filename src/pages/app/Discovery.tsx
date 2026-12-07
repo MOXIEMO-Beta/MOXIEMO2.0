@@ -7,14 +7,13 @@ import { useAppProgress } from "@/hooks/useAppProgress";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { MoxieLogo } from "@/components/MoxieLogo";
-import { ArrowUp, Sparkles, CheckCircle2, Loader2, RotateCcw, X } from "lucide-react";
+import { Sparkles, CheckCircle2, Loader2, RotateCcw, X, Lightbulb, HelpCircle } from "lucide-react";
 import { toast } from "sonner";
 import { aiErrorMessage } from "@/lib/aiErrors";
 import { cn } from "@/lib/utils";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { StrategyEngineInterstitial } from "@/components/StrategyEngineInterstitial";
 import { DiscoveryUploadGate, DiscoveryPrefillSummary, type PrefillResult } from "@/components/discovery/DiscoveryUploadGate";
-import { NeedHelpButton } from "@/components/discovery/NeedHelpButton";
+import { HINTS_LANE1, HINTS_LANE2 } from "@/components/discovery/NeedHelpButton";
 import {
   OfferReadinessGate,
   OfferIntakeForm,
@@ -70,7 +69,7 @@ const MD_BOLD_RE = /\*\*([^*]*)\*\*/g;
 const stripModeTag = (text: string) =>
   text.replace(MODE_TAG_RE, "").replace(MD_BOLD_RE, "$1").trimEnd();
 
-type UserContext = { firstName?: string; role?: string; businessName?: string };
+type UserContext = { firstName?: string; role?: string; businessName?: string; businessType?: string };
 
 const REVENUE_OPTIONS = ["Under $100K", "$100K–$300K", "$300K–$600K", "$600K–$1M", "$1M–$2M", "$2M+"];
 const CHALLENGE_OPTIONS = [
@@ -85,6 +84,26 @@ const CHALLENGE_OPTIONS = [
 
 function isSkip(text: string) {
   return /^\s*skip\b/i.test(text.trim());
+}
+
+// Q-number → stable_key (matches sort_order in prd3_question_bank seed)
+const Q_TO_STABLE_KEY: Record<number, string> = {
+  1: "q_transformation", 2: "q_ideal_client", 3: "q_pain_point",
+  4: "q_differentiation", 5: "q_post_feeling", 6: "q_proof",
+  7: "q_revenue_model", 8: "q_competitors", 9: "q_current_channels",
+  10: "q_geography", 11: "q_business_stage", 12: "q_voice_sample",
+  13: "q_never_sound", 14: "q_topics", 15: "q_channel", 16: "q_format",
+  17: "q_c1_success_metric", 18: "q_c2_business_goal", 19: "q_c3_time_capacity",
+  20: "q_c4_revenue_range", 21: "q_c5_biggest_challenge", 22: "q_c6_guardrails",
+};
+
+function normalizeBusinessType(raw?: string): "E" | "G" | "R" {
+  if (!raw) return "E";
+  const v = raw.toUpperCase();
+  if (v === "E" || v === "G" || v === "R") return v;
+  if (v.includes("EXPERT") || v.includes("SOLO") || v.includes("CONSULT")) return "E";
+  if (v.includes("RESTAURANT") || v.includes("RETAIL") || v.includes("HOSPIT")) return "R";
+  return "G";
 }
 
 // Map prefill question_id → Q number used in the [Q:N] tag in assistant messages.
@@ -181,7 +200,6 @@ export default function Discovery() {
   const brandDataRef = useRef<Record<string, any> | null>(null);
   const [userContext, setUserContext] = useState<UserContext | null>(null);
   const userContextRef = useRef<UserContext | null>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const lastHistoryRef = useRef<Msg[] | null>(null);
   const [synthFailed, setSynthFailed] = useState(false);
@@ -191,6 +209,12 @@ export default function Discovery() {
   const autoRetryCountRef = useRef<number>(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
+  const lastStandardQuestionRef = useRef<string>("");
+
+  // One-question-per-screen UI state
+  const [exampleText, setExampleText] = useState<string | null>(null);
+  const [exampleLoading, setExampleLoading] = useState(false);
+  const [showHelpPanel, setShowHelpPanel] = useState(false);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -204,14 +228,32 @@ export default function Discovery() {
   const isLane3 = lane === "offer_gtm";
   const total = isLane3 ? LANE3_TOTAL : isLane2 ? LANE2_TOTAL : TOTAL_QUESTIONS;
   const sections = isLane3 ? LANE3_SECTIONS : isLane2 ? LANE2_SECTIONS : SECTIONS;
-  // Latest [Q:N] tag from the most recent assistant message, this is the
-  // source of truth for "which question is the user looking at right now".
+  // Latest [Q:N] tag from the most recent assistant message — source of truth
+  // for which question the user is looking at right now.
   let latestAssistantQ = 0;
+  let currentMode: "standard" | "coaching" | "placeholder" | null = null;
+  let coachingNudge: string | null = null;
   for (let i = messages.length - 1; i >= 0; i--) {
     if (messages[i].role !== "assistant") continue;
-    const m = Q_TAG_RE.exec(messages[i].content);
-    if (m) { latestAssistantQ = parseInt(m[1], 10) || 0; break; }
+    const qm = Q_TAG_RE.exec(messages[i].content);
+    if (qm) {
+      latestAssistantQ = parseInt(qm[1], 10) || 0;
+      const mm = /\[MODE:(standard|coaching|placeholder)\]/i.exec(messages[i].content);
+      currentMode = (mm?.[1]?.toLowerCase() as typeof currentMode) ?? null;
+      if (currentMode === "coaching" || currentMode === "placeholder") {
+        coachingNudge = stripModeTag(messages[i].content);
+      } else {
+        // Standard turn — update the last-seen question text ref
+        lastStandardQuestionRef.current = stripModeTag(messages[i].content);
+      }
+      break;
+    }
   }
+  const isCoachingTurn = currentMode === "coaching" || currentMode === "placeholder";
+  const showRevenueOptions   = latestAssistantQ === 20 && !isCoachingTurn;
+  const showChallengeOptions = latestAssistantQ === 21 && !isCoachingTurn;
+  const currentHintMap = isLane3 ? {} : isLane2 ? HINTS_LANE2 : HINTS_LANE1;
+  const currentHint = (currentHintMap as Record<number, string>)[latestAssistantQ] ?? null;
   // For Lane 2 the chat's Q tag is authoritative, drive the tracker from it
   // so the "N/15" counter and section label match the chat bubble exactly.
   // For Lane 1 we keep the historical user-message count.
@@ -229,9 +271,6 @@ export default function Discovery() {
     ? (latestAssistantQ >= 14 ? 5 : latestAssistantQ >= 11 ? 4 : latestAssistantQ >= 7 ? 3 : latestAssistantQ >= 3 ? 2 : 1)
     : (userMsgCount >= REQUIRED_QUESTIONS ? 6 : Math.min(5, Math.floor(userMsgCount / 3) + 1));
 
-  useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages]);
 
   useEffect(() => {
     if (!user) return;
@@ -272,6 +311,7 @@ export default function Discovery() {
         firstName: (profile?.full_name || "").split(" ")[0] || "there",
         role: profile?.role || undefined,
         businessName: profile?.business_name || undefined,
+        businessType: (profile as any)?.onboarding_business_type || undefined,
       };
       setUserContext(ctx);
       userContextRef.current = ctx;
@@ -371,6 +411,13 @@ export default function Discovery() {
       lastPrefilledQRef.current = qn;
     }
   }, [messages, uploadStage, loading]);
+
+  // Reset example and help panel on every new message (new Q or coaching nudge)
+  useEffect(() => {
+    setExampleText(null);
+    setExampleLoading(false);
+    setShowHelpPanel(false);
+  }, [messages]);
 
   function startWithPrefill(result: PrefillResult) {
     const map: Record<number, string> = {};
@@ -695,6 +742,42 @@ export default function Discovery() {
     const next: Msg[] = [...messages, { role: "user", content: text }];
     setMessages(next);
     await streamReply(next, sessionId);
+  }
+
+  function skipQuestion() {
+    if (loading || cooldown || !sessionId) return;
+    setInput("");
+    setInlineError(null);
+    const next: Msg[] = [...messages, { role: "user", content: "skip" }];
+    setMessages(next);
+    streamReply(next, sessionId);
+  }
+
+  async function fetchExample() {
+    if (exampleLoading || exampleText) return;
+    const stableKey = Q_TO_STABLE_KEY[latestAssistantQ];
+    if (!stableKey) return;
+    setExampleLoading(true);
+    try {
+      const bizType = normalizeBusinessType(userContext?.businessType);
+      const { data: qRow } = await (supabase as any)
+        .from("questions")
+        .select("id")
+        .eq("stable_key", stableKey)
+        .maybeSingle();
+      if (!qRow?.id) { setExampleText(null); return; }
+      const { data: ex } = await (supabase as any)
+        .from("question_examples")
+        .select("example_text")
+        .eq("question_id", qRow.id)
+        .eq("business_type", bizType)
+        .maybeSingle();
+      setExampleText(ex?.example_text ?? null);
+    } catch {
+      setExampleText(null);
+    } finally {
+      setExampleLoading(false);
+    }
   }
 
   async function synthesize(history: Msg[]) {
@@ -1047,18 +1130,12 @@ export default function Discovery() {
         (lane === "offer_gtm" ? offerStage === "chat" : uploadStage === "chat")
       ) && (
         <>
-      <NeedHelpButton
-        currentQuestion={Math.min(answered + 1, total)}
-        totalQuestions={total}
-        firstName={userContext?.firstName}
-        lane={lane}
-      />
       {(
         <>
       {showWelcome && (
         <div className="border-b border-border bg-accent/5 px-6 lg:px-10 py-4">
           <div className="max-w-4xl xl:max-w-5xl mx-auto flex items-start gap-3">
-            <span className="text-xl">🎉</span>
+            <Sparkles className="h-5 w-5 text-accent mt-0.5 flex-shrink-0" />
             <div className="flex-1">
               <p className="font-medium">Welcome to MOXIEMO{welcomeName ? `, ${welcomeName}` : ""}!</p>
               <p className="text-sm text-muted-foreground mt-1">
@@ -1099,7 +1176,7 @@ export default function Discovery() {
                 <AlertDialogHeader>
                   <AlertDialogTitle>Restart discovery?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    This clears your current conversation and starts a fresh discovery using the latest MOXIEMO coaching flow. Your existing strategy (if any) won't be deleted until you complete and synthesize a new one.
+                    This clears your current conversation and starts a fresh discovery using the latest MOXIEMO coaching flow. Your existing strategy (if any) will not be deleted until you complete and synthesize a new one.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -1115,97 +1192,56 @@ export default function Discovery() {
         </div>
       </div>
 
-      {/* Messages */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 lg:px-10 py-8" style={{ backgroundColor: "#FAFAF8" }}>
-        <div className="max-w-4xl xl:max-w-5xl mx-auto space-y-5">
-          {messages.length > 0 && (
-            <div className="flex justify-start mb-1">
-              <span
+      {/* One-question-per-screen card area */}
+      <div className="flex-1 overflow-y-auto px-4 lg:px-10 py-8" style={{ backgroundColor: "#FAFAF8" }}>
+        <div className="mx-auto space-y-4" style={{ maxWidth: 520, minWidth: 0 }}>
+
+          {/* Loading spinner before first question */}
+          {messages.length === 0 && loading && (
+            <div className="flex items-center gap-3 justify-center py-16">
+              <Loader2 className="h-5 w-5 animate-spin text-accent" />
+              <span className="text-sm text-muted-foreground">MOXIEMO is getting ready…</span>
+            </div>
+          )}
+
+          {/* Build-review card (shown when discovery complete, before synthesis) */}
+          {showBuildReview && !completed && !synthesizing && (
+            <div style={{
+              background: "#fff", border: "1.5px solid #E8E4DD", borderRadius: 16,
+              padding: "32px 28px", textAlign: "center"
+            }}>
+              <div style={{
+                width: 44, height: 44, borderRadius: "50%", background: "rgba(255,107,92,0.1)",
+                display: "flex", alignItems: "center", justifyContent: "center",
+                margin: "0 auto 16px"
+              }}>
+                <CheckCircle2 className="h-5 w-5" style={{ color: "#FF6B5C" }} />
+              </div>
+              <h3 style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 20, fontWeight: 700, color: "#15171C", margin: "0 0 8px" }}>
+                Discovery complete
+              </h3>
+              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: "#6B6B6B", margin: "0 0 24px", lineHeight: 1.6 }}>
+                MOXIEMO has everything it needs. Tap below to freeze your answers and build your strategy. This cannot be undone.
+              </p>
+              <button
+                onClick={() => { if (pendingSynthHistoryRef.current) synthesize(pendingSynthHistoryRef.current); }}
                 style={{
-                  fontSize: "9px",
-                  letterSpacing: "0.1em",
-                  color: "#FF6B5C",
-                  backgroundColor: "rgba(255,107,92,0.10)",
-                  border: "1px solid rgba(255,107,92,0.25)",
-                  borderRadius: "999px",
-                  padding: "4px 10px",
-                  fontWeight: 600,
-                  textTransform: "uppercase",
+                  background: "#FF6B5C", color: "#fff", border: "none", borderRadius: 10,
+                  padding: "12px 28px", fontFamily: "'DM Sans Variable',sans-serif",
+                  fontWeight: 700, fontSize: 15, cursor: "pointer",
+                  display: "inline-flex", alignItems: "center", gap: 8
                 }}
               >
-                ◈ MOXIEMO DISCOVERY
-              </span>
+                <CheckCircle2 size={16} /> Build my strategy
+              </button>
             </div>
           )}
-          {messages.filter((m, i) => m.role === "user" || m.content || (i === messages.length - 1 && !completed)).map((m, i) => {
-            const isUser = m.role === "user";
-            const isEmpty = !m.content;
-            return (
-              <div key={i} className={cn("flex gap-2 items-end", isUser ? "justify-end" : "justify-start")}>
-                {!isUser && (
-                  <div
-                    className="flex items-center justify-center flex-shrink-0"
-                    style={{
-                      height: 28,
-                      width: 28,
-                      borderRadius: "9999px",
-                      backgroundColor: "#FF6B5C",
-                      color: "#fff",
-                      fontSize: 13,
-                      fontWeight: 600,
-                      lineHeight: 1,
-                    }}
-                  >
-                    M
-                  </div>
-                )}
-                <div
-                  className="px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap"
-                  style={{
-                    maxWidth: "72%",
-                    backgroundColor: isUser ? "#FF6B5C" : "#FFFFFF",
-                    color: isUser ? "#FFFFFF" : "#15171C",
-                    borderRadius: isUser ? "16px 16px 4px 16px" : "4px 16px 16px 16px",
-                    boxShadow: isUser ? "none" : "0 1px 6px rgba(0,0,0,0.07)",
-                  }}
-                >
-                  {isEmpty && !isUser ? (
-                    <span className="inline-flex items-center gap-1">
-                      <span
-                        className="inline-block rounded-full"
-                        style={{ height: 6, width: 6, backgroundColor: "#FF6B5C", animation: "bounce 1.2s ease-in-out infinite", animationDelay: "0s" }}
-                      />
-                      <span
-                        className="inline-block rounded-full"
-                        style={{ height: 6, width: 6, backgroundColor: "#FF6B5C", animation: "bounce 1.2s ease-in-out infinite", animationDelay: "0.2s" }}
-                      />
-                      <span
-                        className="inline-block rounded-full"
-                        style={{ height: 6, width: 6, backgroundColor: "#FF6B5C", animation: "bounce 1.2s ease-in-out infinite", animationDelay: "0.4s" }}
-                      />
-                    </span>
-                  ) : isUser ? m.content : stripModeTag(m.content)}
-                </div>
-              </div>
-            );
-          })}
-          {synthesizing && (
-            <div className="flex items-center gap-3 justify-center text-sm text-muted-foreground py-6">
-              <Loader2 className="h-4 w-4 animate-spin text-accent" />
-              <span className="inline-flex items-center gap-1">
-                MOXIEMO is building your strategy
-                <span className="inline-flex gap-0.5 ml-1">
-                  <span className="h-1 w-1 rounded-full bg-muted-foreground animate-bounce" style={{ animationDelay: "0ms" }} />
-                  <span className="h-1 w-1 rounded-full bg-muted-foreground animate-bounce" style={{ animationDelay: "150ms" }} />
-                  <span className="h-1 w-1 rounded-full bg-muted-foreground animate-bounce" style={{ animationDelay: "300ms" }} />
-                </span>
-              </span>
-            </div>
-          )}
-          {completed && (
+
+          {/* Completed state */}
+          {completed && !synthesizing && (
             <div className="flex items-center justify-center pt-4">
               <Button
-                onClick={() => navigate("/strategy/preview")}
+                onClick={() => navigate(strategyPath)}
                 className="h-11 rounded-lg"
                 style={{ backgroundColor: "#FF6B5C", color: "#fff" }}
               >
@@ -1213,61 +1249,199 @@ export default function Discovery() {
               </Button>
             </div>
           )}
+
+          {/* Active question card */}
+          {messages.length > 0 && !showBuildReview && !completed && (
+            <div className="rounded-2xl border border-border bg-background shadow-sm p-6 space-y-4">
+
+              {/* MOXIEMO badge */}
+              <span style={{
+                fontSize: "9px", letterSpacing: "0.1em", color: "#FF6B5C",
+                backgroundColor: "rgba(255,107,92,0.10)", border: "1px solid rgba(255,107,92,0.25)",
+                borderRadius: "999px", padding: "4px 10px", fontWeight: 600,
+                textTransform: "uppercase" as const, display: "inline-block",
+              }}>
+                ◈ MOXIEMO DISCOVERY
+              </span>
+
+              {/* Coaching nudge banner */}
+              {isCoachingTurn && coachingNudge && (
+                <div className="rounded-xl border border-accent/25 px-4 py-3" style={{ backgroundColor: "rgba(255,107,92,0.06)" }}>
+                  <p className="text-[10px] font-semibold uppercase tracking-widest mb-1" style={{ color: "#FF6B5C" }}>
+                    Let me push you a little further
+                  </p>
+                  <p className="text-sm leading-relaxed text-foreground">{coachingNudge}</p>
+                </div>
+              )}
+
+              {/* Question text — MOXIEMO streaming or settled */}
+              {loading && messages[messages.length - 1]?.role === "assistant" && !messages[messages.length - 1]?.content ? (
+                <div className="flex items-center gap-2 py-2">
+                  <span className="inline-block h-2 w-2 rounded-full bg-accent animate-bounce" style={{ animationDelay: "0ms" }} />
+                  <span className="inline-block h-2 w-2 rounded-full bg-accent animate-bounce" style={{ animationDelay: "150ms" }} />
+                  <span className="inline-block h-2 w-2 rounded-full bg-accent animate-bounce" style={{ animationDelay: "300ms" }} />
+                </div>
+              ) : (
+                <h2 className="text-lg font-semibold leading-snug text-foreground">
+                  {isCoachingTurn
+                    ? lastStandardQuestionRef.current
+                    : stripModeTag(messages.filter(m => m.role === "assistant" && m.content).slice(-1)[0]?.content ?? "")}
+                </h2>
+              )}
+
+              {/* Option buttons for Q20 (revenue range) */}
+              {showRevenueOptions && !loading && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap gap-2">
+                    {REVENUE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt}
+                        onClick={() => setInput(opt)}
+                        className={cn(
+                          "px-3 py-2 text-sm rounded-lg border transition-colors",
+                          input === opt
+                            ? "border-accent bg-accent text-accent-foreground"
+                            : "border-border hover:border-accent/60 hover:bg-accent/5"
+                        )}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    onClick={skipQuestion}
+                    className="text-xs text-muted-foreground hover:text-foreground hover:underline underline-offset-2"
+                  >
+                    Skip this question
+                  </button>
+                </div>
+              )}
+
+              {/* Option buttons for Q21 (biggest challenge) */}
+              {showChallengeOptions && !loading && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap gap-2">
+                    {CHALLENGE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt}
+                        onClick={() => setInput(opt)}
+                        className={cn(
+                          "px-3 py-2 text-sm rounded-lg border transition-colors",
+                          input === opt
+                            ? "border-accent bg-accent text-accent-foreground"
+                            : "border-border hover:border-accent/60 hover:bg-accent/5"
+                        )}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    onClick={skipQuestion}
+                    className="text-xs text-muted-foreground hover:text-foreground hover:underline underline-offset-2"
+                  >
+                    Skip this question
+                  </button>
+                </div>
+              )}
+
+              {/* Free-text textarea for all other questions */}
+              {!showRevenueOptions && !showChallengeOptions && (
+                <Textarea
+                  ref={textareaRef}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
+                  placeholder={loading ? "MOXIEMO is responding…" : "Type your answer…"}
+                  disabled={loading}
+                  rows={4}
+                  className="resize-none focus-visible:ring-accent/30 min-h-[140px] text-[15px]"
+                />
+              )}
+
+              {/* Inline error */}
+              {inlineError && (
+                <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700">
+                  {inlineError}
+                </div>
+              )}
+
+              {/* Example block */}
+              {exampleText && (
+                <div className="rounded-xl border bg-muted/40 px-4 py-3 relative">
+                  <button
+                    onClick={() => setExampleText(null)}
+                    className="absolute top-2 right-2 p-0.5 rounded hover:bg-black/5"
+                    aria-label="Dismiss example"
+                  >
+                    <X className="h-3.5 w-3.5 text-muted-foreground" />
+                  </button>
+                  <p className="text-[10px] font-semibold uppercase tracking-widest mb-1.5" style={{ color: "#FF6B5C" }}>
+                    Example answer
+                  </p>
+                  <p className="text-sm leading-relaxed text-foreground pr-5">{exampleText}</p>
+                </div>
+              )}
+
+              {/* Help panel */}
+              {showHelpPanel && currentHint && (
+                <div className="rounded-xl border bg-background px-4 py-3 relative">
+                  <button
+                    onClick={() => setShowHelpPanel(false)}
+                    className="absolute top-2 right-2 p-0.5 rounded hover:bg-black/5"
+                    aria-label="Dismiss help"
+                  >
+                    <X className="h-3.5 w-3.5 text-muted-foreground" />
+                  </button>
+                  <p className="text-[10px] font-semibold uppercase tracking-widest mb-1.5" style={{ color: "#FF6B5C" }}>
+                    How to think about this
+                  </p>
+                  <p className="text-sm leading-relaxed text-foreground pr-5">{currentHint}</p>
+                </div>
+              )}
+
+              {/* Action row */}
+              <div className="flex items-center justify-between pt-1">
+                <div className="flex items-center gap-4">
+                  {Q_TO_STABLE_KEY[latestAssistantQ] && !isCoachingTurn && !loading && (
+                    <button
+                      onClick={fetchExample}
+                      disabled={exampleLoading}
+                      className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      {exampleLoading
+                        ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        : <Lightbulb className="h-3.5 w-3.5" />}
+                      Show me an example
+                    </button>
+                  )}
+                  {currentHint && !loading && (
+                    <button
+                      onClick={() => setShowHelpPanel((s) => !s)}
+                      className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" />
+                      Help me answer
+                    </button>
+                  )}
+                </div>
+                <Button
+                  onClick={send}
+                  disabled={loading || cooldown || (!input.trim() && !inlineError)}
+                  className="h-9 px-5 rounded-full text-sm font-medium"
+                  style={{ backgroundColor: "#FF6B5C", color: "#fff" }}
+                >
+                  {loading
+                    ? <Loader2 className="h-4 w-4 animate-spin" />
+                    : "Continue →"}
+                </Button>
+              </div>
+
+            </div>
+          )}
+
         </div>
       </div>
-
-      {/* Composer */}
-      {!completed && !showBuildReview && (
-        <div className="border-t border-border px-4 lg:px-10 py-4" style={{ backgroundColor: "#FAFAF8" }}>
-          <div className="max-w-4xl xl:max-w-5xl mx-auto">
-            {inlineError && (
-              <div
-                role="status"
-                className="mb-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300"
-              >
-                {inlineError}
-              </div>
-            )}
-            <div
-              className="flex items-end gap-2 rounded-2xl p-2 transition bg-white"
-              style={{
-                border: "1px solid #FF6B5C",
-                boxShadow: "0 0 0 3px rgba(255,107,92,0.10)",
-              }}
-            >
-              <Textarea
-                ref={textareaRef}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder={loading ? "MOXIEMO is responding…" : "Type your answer…"}
-                disabled={loading}
-                rows={1}
-                className="resize-none border-0 bg-transparent focus-visible:ring-0 min-h-[120px] lg:min-h-[100px] max-h-[300px] overflow-y-auto text-[15px] flex-1"
-              />
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    onClick={send}
-                    disabled={loading || cooldown || (!input.trim() && !inlineError)}
-                    size="icon"
-                    className="h-9 w-9 rounded-full flex-shrink-0 self-end hover:opacity-90"
-                    style={{ backgroundColor: "#FF6B5C", color: "#FFFFFF" }}
-                  >
-                    <ArrowUp className="h-4 w-4" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent className="hidden lg:block">Click to submit</TooltipContent>
-              </Tooltip>
-            </div>
-            <p
-              className="mt-2 text-center"
-              style={{ fontSize: "11px", color: "rgba(21,23,28,0.50)" }}
-            >
-              Press → to submit your answer
-            </p>
-          </div>
-        </div>
-      )}
         </>
       )}
         </>

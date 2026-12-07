@@ -39,6 +39,10 @@
 @tailwind components;
 @tailwind utilities;
 
+body {
+  min-width: 390px;
+}
+
 :root {
   --legal-paper: #F4EFE5;
   --legal-ink: #13130F;
