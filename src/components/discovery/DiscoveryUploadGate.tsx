@@ -302,9 +302,10 @@ type SummaryProps = {
   result: PrefillResult;
   onContinue: (edited: Record<string, string>) => void;
   onSkip: () => void;
+  onRetry?: () => void;
 };
 
-export function DiscoveryPrefillSummary({ result, onContinue, onSkip }: SummaryProps) {
+export function DiscoveryPrefillSummary({ result, onContinue, onSkip, onRetry }: SummaryProps) {
   const filled = result.questions.filter((q) => result.answers[q.id]);
   const empty = result.questions.length - filled.length;
   const [editedAnswers, setEditedAnswers] = useState<Record<string, string>>(
@@ -440,7 +441,7 @@ export function DiscoveryPrefillSummary({ result, onContinue, onSkip }: SummaryP
               </div>
               <div className="flex gap-2">
                 <button
-                  onClick={() => window.location.reload()}
+                  onClick={onRetry ?? onSkip}
                   className="h-10 px-4 rounded-lg font-medium whitespace-nowrap"
                   style={{ backgroundColor: "rgba(255,255,255,0.12)", color: "white", border: "1px solid rgba(255,255,255,0.25)", fontSize: 14 }}
                 >

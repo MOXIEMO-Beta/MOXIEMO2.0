@@ -768,16 +768,24 @@ export default function Discovery() {
         .select("id")
         .eq("stable_key", stableKey)
         .maybeSingle();
-      if (!qRow?.id) { setExampleText(null); return; }
-      const { data: ex } = await (supabase as any)
-        .from("question_examples")
-        .select("example_text")
-        .eq("question_id", qRow.id)
-        .eq("business_type", bizType)
-        .maybeSingle();
-      setExampleText(ex?.example_text ?? null);
+      let dbExample: string | null = null;
+      if (qRow?.id) {
+        const { data: ex } = await (supabase as any)
+          .from("question_examples")
+          .select("example_text")
+          .eq("question_id", qRow.id)
+          .eq("business_type", bizType)
+          .maybeSingle();
+        dbExample = ex?.example_text ?? null;
+      }
+      // Fall back to the static hint bank if DB has no example for this question yet
+      const hintMap = isLane2 ? HINTS_LANE2 : HINTS_LANE1;
+      const fallback = (hintMap as Record<number, string>)[latestAssistantQ] ?? null;
+      setExampleText(dbExample ?? fallback);
     } catch {
-      setExampleText(null);
+      // On error, still try the static hint bank so the button always does something
+      const hintMap = isLane2 ? HINTS_LANE2 : HINTS_LANE1;
+      setExampleText((hintMap as Record<number, string>)[latestAssistantQ] ?? null);
     } finally {
       setExampleLoading(false);
     }
@@ -1134,6 +1142,7 @@ export default function Discovery() {
             beginChat();
           }}
           onSkip={beginChat}
+          onRetry={() => { setPrefillResult(null); setUploadStage("gate"); }}
         />
       )}
       {lane !== null && (
@@ -1203,7 +1212,7 @@ export default function Discovery() {
       </div>
 
       {/* One-question-per-screen card area */}
-      <div className="flex-1 overflow-y-auto px-4 lg:px-10 py-8" style={{ backgroundColor: "#FAFAF8" }}>
+      <div className="flex-1 overflow-y-auto px-4 lg:px-10 pt-6 pb-4" style={{ backgroundColor: "#FAFAF8" }}>
         <div className="mx-auto space-y-4" style={{ maxWidth: 520, minWidth: 0 }}>
 
           {/* Loading spinner before first question */}
@@ -1378,7 +1387,7 @@ export default function Discovery() {
 
               {/* Example block */}
               {exampleText && (
-                <div className="rounded-xl border bg-muted/40 px-4 py-3 relative">
+                <div className="rounded-xl border bg-background px-4 py-3 relative" style={{ borderColor: "rgba(255,107,92,0.25)", backgroundColor: "rgba(255,107,92,0.03)" }}>
                   <button
                     onClick={() => setExampleText(null)}
                     className="absolute top-2 right-2 p-0.5 rounded hover:bg-black/5"
@@ -1413,7 +1422,7 @@ export default function Discovery() {
               {/* Action row */}
               <div className="flex items-center justify-between pt-1">
                 <div className="flex items-center gap-4">
-                  {Q_TO_STABLE_KEY[latestAssistantQ] && !isCoachingTurn && !loading && (
+                  {(Q_TO_STABLE_KEY[latestAssistantQ] || (isLane2 ? HINTS_LANE2 : HINTS_LANE1)[latestAssistantQ]) && !isCoachingTurn && !loading && !exampleText && (
                     <button
                       onClick={fetchExample}
                       disabled={exampleLoading}
@@ -1425,13 +1434,13 @@ export default function Discovery() {
                       Show me an example
                     </button>
                   )}
-                  {currentHint && !loading && (
+                  {currentHint && !loading && !showHelpPanel && (
                     <button
-                      onClick={() => setShowHelpPanel((s) => !s)}
+                      onClick={() => setShowHelpPanel(true)}
                       className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
                     >
                       <HelpCircle className="h-3.5 w-3.5" />
-                      Help me answer
+                      How to think about this
                     </button>
                   )}
                 </div>
