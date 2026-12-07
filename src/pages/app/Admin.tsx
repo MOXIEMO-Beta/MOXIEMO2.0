@@ -18,7 +18,7 @@ const C = {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type AdminTab = "members" | "strategies" | "costs" | "health" | "flags" | "reservations" | "playbook" | "content";
+type AdminTab = "members" | "strategies" | "costs" | "health" | "flags" | "reservations" | "playbook" | "content" | "questions";
 
 type Member = {
   id: string;
@@ -85,6 +85,26 @@ type CoachingEditState = {
   body: string;
   action_line: string;
   return_line: string;
+};
+
+type QuestionRow = {
+  id: string;
+  stable_key: string;
+  sort_order: number;
+  is_active: boolean;
+};
+
+type QuestionExample = {
+  id: string;
+  question_id: string;
+  business_type: "E" | "G" | "R";
+  example_text: string;
+};
+
+type ExampleEditState = {
+  E: string;
+  G: string;
+  R: string;
 };
 
 // ─── Static label maps ────────────────────────────────────────────────────────
@@ -202,6 +222,13 @@ export default function Admin() {
   const [savingNewCoaching, setSavingNewCoaching] = useState(false);
   const [newCoaching, setNewCoaching]             = useState({ goal_key: "", question_number: 1, heading: "", body: "", action_line: "", return_line: "" });
 
+  // Questions + examples
+  const [questions, setQuestions]               = useState<QuestionRow[]>([]);
+  const [questionExamples, setQuestionExamples] = useState<QuestionExample[]>([]);
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
+  const [exampleEditState, setExampleEditState]   = useState<ExampleEditState | null>(null);
+  const [savingExample, setSavingExample]         = useState<string | null>(null);
+
   // ── Data loaders ─────────────────────────────────────────────────────────────
 
   const loadMembers = useCallback(async () => {
@@ -265,6 +292,19 @@ export default function Admin() {
     setHealthJobs(data ?? []);
   }, []);
 
+  const loadQuestions = useCallback(async () => {
+    const [{ data: qs }, { data: exs }] = await Promise.all([
+      (supabase.from("questions") as ReturnType<typeof supabase.from>)
+        .select("id,stable_key,sort_order,is_active")
+        .eq("is_active", true)
+        .order("sort_order"),
+      (supabase.from("question_examples") as ReturnType<typeof supabase.from>)
+        .select("id,question_id,business_type,example_text"),
+    ]);
+    setQuestions((qs ?? []) as QuestionRow[]);
+    setQuestionExamples((exs ?? []) as QuestionExample[]);
+  }, []);
+
   const loadCoaching = useCallback(async () => {
     const { data, error } = await (supabase.from("gate_coaching") as ReturnType<typeof supabase.from>)
       .select("id,goal_key,question_number,heading,body,action_line,return_line,updated_at")
@@ -283,11 +323,12 @@ export default function Admin() {
       loadReservations(),
       loadPlaybookRules(),
       loadCoaching(),
+      loadQuestions(),
       loadStrategies(),
       loadCosts(),
       loadHealth(),
     ]).finally(() => setPageLoading(false));
-  }, [isAdmin, loadMembers, loadFlags, loadReservations, loadPlaybookRules, loadCoaching, loadStrategies, loadCosts, loadHealth]);
+  }, [isAdmin, loadMembers, loadFlags, loadReservations, loadPlaybookRules, loadCoaching, loadQuestions, loadStrategies, loadCosts, loadHealth]);
 
   // ── Auth guard ────────────────────────────────────────────────────────────────
 
@@ -549,6 +590,51 @@ export default function Admin() {
 
   const coachingComplete = coachingRows.length > 0 && coachingRows.every((r) => r.body.trim().length > 0);
 
+  const startEditExamples = (q: QuestionRow) => {
+    const ex = questionExamples.filter((e) => e.question_id === q.id);
+    setEditingQuestionId(q.id);
+    setExampleEditState({
+      E: ex.find((e) => e.business_type === "E")?.example_text ?? "",
+      G: ex.find((e) => e.business_type === "G")?.example_text ?? "",
+      R: ex.find((e) => e.business_type === "R")?.example_text ?? "",
+    });
+  };
+
+  const cancelEditExamples = () => { setEditingQuestionId(null); setExampleEditState(null); };
+
+  const saveExamples = async (q: QuestionRow) => {
+    if (!exampleEditState) return;
+    setSavingExample(q.id);
+    try {
+      for (const biz of ["E", "G", "R"] as const) {
+        const text = exampleEditState[biz].trim();
+        const existing = questionExamples.find((e) => e.question_id === q.id && e.business_type === biz);
+        if (existing) {
+          if (text) {
+            await (supabase.from("question_examples") as ReturnType<typeof supabase.from>)
+              .update({ example_text: text } as never)
+              .eq("id", existing.id);
+          } else {
+            await (supabase.from("question_examples") as ReturnType<typeof supabase.from>)
+              .delete()
+              .eq("id", existing.id);
+          }
+        } else if (text) {
+          await (supabase.from("question_examples") as ReturnType<typeof supabase.from>)
+            .insert({ question_id: q.id, business_type: biz, example_text: text } as never);
+        }
+      }
+      await loadQuestions();
+      setEditingQuestionId(null);
+      setExampleEditState(null);
+      toast.success("Examples saved.");
+    } catch {
+      toast.error("Failed to save examples.");
+    } finally {
+      setSavingExample(null);
+    }
+  };
+
   // ── Render ────────────────────────────────────────────────────────────────────
 
   return (
@@ -586,11 +672,11 @@ export default function Admin() {
 
         {/* Tabs */}
         <div style={{ display: "flex", gap: 0, borderBottom: `1.5px solid ${C.border}`, marginBottom: 24, flexWrap: "wrap" }}>
-          {(["members", "strategies", "costs", "health", "flags", "reservations", "playbook", "content"] as AdminTab[]).map((t) => {
+          {(["members", "strategies", "costs", "health", "flags", "reservations", "playbook", "content", "questions"] as AdminTab[]).map((t) => {
             const labels: Record<AdminTab, string> = {
               members: "Members", strategies: "Strategies", costs: "Costs", health: "Health",
               flags: "Feature flags", reservations: "Reservations",
-              playbook: "Playbook rules", content: "Gate coaching",
+              playbook: "Playbook rules", content: "Gate coaching", questions: "Question examples",
             };
             const hasAlert = t === "content" && !coachingComplete;
             return (
@@ -1315,6 +1401,94 @@ export default function Admin() {
                             }
                           </Button>
                           <Button size="sm" variant="outline" onClick={cancelEditCoaching}>Cancel</Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ── QUESTION EXAMPLES ── */}
+        {tab === "questions" && (
+          <div style={card}>
+            <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted, marginBottom: 20 }}>
+              Write one example answer per question per business type (E = Expertise founder, G = Growing business, R = Restaurant/hospitality).
+              These appear when a member taps "Show me an example" during Discovery.
+            </p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {questions.map((q) => {
+                const exs = questionExamples.filter((e) => e.question_id === q.id);
+                const filledCount = exs.filter((e) => e.example_text.trim()).length;
+                const isEditing = editingQuestionId === q.id;
+                return (
+                  <div key={q.id} style={{ border: `1.5px solid ${C.border}`, borderRadius: 10, overflow: "hidden" }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", background: C.warmPaper }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 700, color: C.muted, minWidth: 24 }}>
+                          #{q.sort_order}
+                        </span>
+                        <code style={{ fontSize: 12, color: C.navy, fontWeight: 600 }}>{q.stable_key}</code>
+                        {filledCount === 3
+                          ? pill("All 3 done", C.green)
+                          : filledCount > 0
+                          ? pill(`${filledCount}/3`, C.amber)
+                          : pill("Empty", C.red)}
+                      </div>
+                      <Button size="sm" variant="outline" onClick={() => isEditing ? cancelEditExamples() : startEditExamples(q)}>
+                        {isEditing ? "Cancel" : filledCount > 0 ? "Edit" : "Add examples"}
+                      </Button>
+                    </div>
+                    {!isEditing && filledCount > 0 && (
+                      <div style={{ padding: "12px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
+                        {(["E", "G", "R"] as const).map((biz) => {
+                          const ex = exs.find((e) => e.business_type === biz);
+                          return ex ? (
+                            <div key={biz} style={{ display: "flex", gap: 10 }}>
+                              <span style={{ fontSize: 11, fontWeight: 700, color: C.muted, minWidth: 16, paddingTop: 2 }}>{biz}</span>
+                              <span style={{ fontSize: 13, color: C.ink, lineHeight: 1.5 }}>{ex.example_text}</span>
+                            </div>
+                          ) : (
+                            <div key={biz} style={{ display: "flex", gap: 10 }}>
+                              <span style={{ fontSize: 11, fontWeight: 700, color: C.muted, minWidth: 16, paddingTop: 2 }}>{biz}</span>
+                              <span style={{ fontSize: 12, color: C.muted, fontStyle: "italic" }}>Not written yet</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {isEditing && exampleEditState && (
+                      <div style={{ padding: "16px", display: "flex", flexDirection: "column", gap: 14 }}>
+                        {(["E", "G", "R"] as const).map((biz) => {
+                          const bizLabel = biz === "E" ? "E — Expertise founder" : biz === "G" ? "G — Growing business" : "R — Restaurant / hospitality";
+                          return (
+                            <div key={biz}>
+                              <span style={label}>{bizLabel}</span>
+                              <textarea
+                                value={exampleEditState[biz]}
+                                onChange={(e) => setExampleEditState({ ...exampleEditState, [biz]: e.target.value })}
+                                rows={3}
+                                placeholder={`Write a realistic example answer for ${biz} business type…`}
+                                style={textareaStyle}
+                              />
+                            </div>
+                          );
+                        })}
+                        <div style={{ display: "flex", gap: 10 }}>
+                          <Button
+                            size="sm"
+                            disabled={savingExample === q.id}
+                            onClick={() => saveExamples(q)}
+                            style={{ background: C.coral, color: C.white, border: "none" }}
+                          >
+                            {savingExample === q.id
+                              ? <><Loader2 size={13} style={{ animation: "spin 1s linear infinite", marginRight: 6 }} />Saving…</>
+                              : "Save — goes live immediately"
+                            }
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={cancelEditExamples}>Cancel</Button>
                         </div>
                       </div>
                     )}

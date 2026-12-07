@@ -778,14 +778,9 @@ export default function Discovery() {
           .maybeSingle();
         dbExample = ex?.example_text ?? null;
       }
-      // Fall back to the static hint bank if DB has no example for this question yet
-      const hintMap = isLane2 ? HINTS_LANE2 : HINTS_LANE1;
-      const fallback = (hintMap as Record<number, string>)[latestAssistantQ] ?? null;
-      setExampleText(dbExample ?? fallback);
+      setExampleText(dbExample);
     } catch {
-      // On error, still try the static hint bank so the button always does something
-      const hintMap = isLane2 ? HINTS_LANE2 : HINTS_LANE1;
-      setExampleText((hintMap as Record<number, string>)[latestAssistantQ] ?? null);
+      setExampleText(null);
     } finally {
       setExampleLoading(false);
     }
@@ -1422,7 +1417,7 @@ export default function Discovery() {
               {/* Action row */}
               <div className="flex items-center justify-between pt-1">
                 <div className="flex items-center gap-4">
-                  {(Q_TO_STABLE_KEY[latestAssistantQ] || (isLane2 ? HINTS_LANE2 : HINTS_LANE1)[latestAssistantQ]) && !isCoachingTurn && !loading && !exampleText && (
+                  {Q_TO_STABLE_KEY[latestAssistantQ] && !isCoachingTurn && !loading && !exampleText && (
                     <button
                       onClick={fetchExample}
                       disabled={exampleLoading}
