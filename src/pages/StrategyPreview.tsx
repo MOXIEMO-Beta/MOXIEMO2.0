@@ -35,24 +35,7 @@ type DiagnosisSection = {
   positioning_line: string;
 };
 
-type StrategySection = {
-  section_key: string;
-  sort_order: number;
-  is_paid: boolean;
-  content: Record<string, unknown>;
-};
-
 type Phase = "generating" | "glimpse" | "paying";
-
-// Map section_key values written by synthesize-strategy to human labels.
-const SECTION_LABELS: Record<string, string> = {
-  voice: "How you sound",
-  pillars: "Content pillars",
-  channel: "How you grow",
-  plan: "Your 90-day plan",
-  positioning: "Your positioning",
-  diagnosis: "Where you stand",
-};
 
 // Hardcoded locked section cards shown to unpaid users.
 // No paid content in the DOM — the teaser IS the content, not blurred real data.
@@ -185,15 +168,11 @@ export default function StrategyPreview() {
 
   const [phase, setPhase] = useState<Phase>("generating");
   const [strategy, setStrategy] = useState<Strategy | null>(null);
-  const [sections, setSections] = useState<StrategySection[]>([]);
   const [diagnosis, setDiagnosis] = useState<DiagnosisSection | null>(null);
   const [strategyReady, setStrategyReady] = useState(false);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Local override — set to true after payment poll confirms plan activated,
-  // so we don't have to wait for the context to re-render.
-  const [forceUnlocked, setForceUnlocked] = useState(false);
 
-  const isPaid = forceUnlocked || ["clarity", "momentum"].includes(plan);
+  const isPaid = ["clarity", "momentum"].includes(plan);
 
   // Handle Stripe success redirect: ?upgraded=1
   // Stripe webhook is async — poll until plan upgrades (up to 20s), then show full strategy.
@@ -212,22 +191,24 @@ export default function StrategyPreview() {
         .maybeSingle();
       const updatedPlan = (data as { plan?: string } | null)?.plan ?? "clarity";
       if (["clarity", "momentum"].includes(updatedPlan)) {
-        setForceUnlocked(true);
-        const strat = await fetchStrategy();
-        if (strat?.id) await fetchSections(strat.id);
         await refreshPlan();
         await advance("paid");
-        // Signal AppLayout to skip the payment gate on the next render.
-        try { sessionStorage.setItem("moxie_just_paid", "1"); } catch { /* ignore */ }
-        toast.success("Your full strategy is now unlocked. Taking you there…");
-        setTimeout(() => navigate("/app/strategy", { replace: true }), 2500);
+        try {
+          sessionStorage.setItem("moxie_just_paid", "1");
+          sessionStorage.setItem("moxie_strategy_new_unlock", "1");
+        } catch { /* ignore */ }
+        toast.success("Payment confirmed — opening your strategy now.");
+        navigate("/app/strategy", { replace: true });
       } else if (attempts >= MAX) {
-        // Webhook timed out — redirect to strategy anyway, plan will sync eventually
+        // Webhook timed out — go in anyway, plan will sync in the background
         await refreshPlan();
         await advance("paid");
-        try { sessionStorage.setItem("moxie_just_paid", "1"); } catch { /* ignore */ }
-        toast.success("Payment confirmed. Opening your strategy…");
-        setTimeout(() => navigate("/app/strategy", { replace: true }), 1500);
+        try {
+          sessionStorage.setItem("moxie_just_paid", "1");
+          sessionStorage.setItem("moxie_strategy_new_unlock", "1");
+        } catch { /* ignore */ }
+        toast.success("Payment confirmed — opening your strategy.");
+        navigate("/app/strategy", { replace: true });
       } else {
         setTimeout(poll, 1500);
       }
@@ -235,16 +216,13 @@ export default function StrategyPreview() {
     poll();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Already paid on page load — fetch strategy + sections and jump straight to full view.
+  // Already paid and landed on /strategy/preview — send straight to the app.
   useEffect(() => {
     if (planLoading) return;
-    if (searchParams.get("upgraded") === "1") return; // handled by payment poll
+    if (searchParams.get("upgraded") === "1") return; // handled by payment poll above
     if (!isPaid) return;
     advance("paid");
-    fetchStrategy().then((strat) => {
-      if (strat?.id) fetchSections(strat.id);
-      setPhase("glimpse");
-    });
+    navigate("/app/strategy", { replace: true });
   }, [isPaid, planLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fetch only free columns from strategies + the free diagnosis section in parallel.
@@ -275,18 +253,6 @@ export default function StrategyPreview() {
 
     return data as Strategy;
   }, [user, brandId]);
-
-  // Fetch strategy_sections for paid users only.
-  // For unpaid users RLS blocks is_paid=true rows automatically,
-  // but we never call this for unpaid users to avoid any DOM exposure.
-  const fetchSections = useCallback(async (strategyId: string) => {
-    const { data } = await supabase
-      .from("strategy_sections")
-      .select("section_key, sort_order, is_paid, content")
-      .eq("strategy_id", strategyId)
-      .order("sort_order");
-    if (data) setSections(data as StrategySection[]);
-  }, []);
 
   // Fire synthesis edge function — silent, keepalive. Called on first load and
   // on auto-retry when the edge function times out without writing a strategy row.
@@ -441,20 +407,6 @@ export default function StrategyPreview() {
     );
   }
 
-  function StratCard({ label, value }: { label: string; value: string }) {
-    if (!value) return null;
-    return (
-      <div style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 16, padding: 28, marginBottom: 16 }}>
-        <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, color: C.muted, marginBottom: 10 }}>
-          {label}
-        </div>
-        <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.ink, lineHeight: 1.65, margin: 0 }}>
-          {value}
-        </p>
-      </div>
-    );
-  }
-
   // ── Glimpse phase ──────────────────────────────────────────────────────────
   // Use diagnosis section content (specific to this business) with fallback to
   // strategy row fields for users whose strategy predates the diagnosis section.
@@ -510,46 +462,7 @@ export default function StrategyPreview() {
             </FreeCard>
           )}
 
-          {/* Paid: render sections from DB */}
-          {isPaid ? (
-            <>
-              {sections
-                .filter((s) => s.is_paid)
-                .map((s) => {
-                  const label = SECTION_LABELS[s.section_key] ?? s.section_key;
-                  // Flatten content — handles strings, arrays, and nested objects.
-                  function flattenValue(v: unknown): string {
-                    if (!v) return "";
-                    if (typeof v === "string") return v;
-                    if (Array.isArray(v)) return v.map((item) => flattenValue(item)).filter(Boolean).join("\n");
-                    if (typeof v === "object") {
-                      return Object.entries(v as Record<string, unknown>)
-                        .map(([k, val]) => {
-                          const flat = flattenValue(val);
-                          return flat ? `${k}: ${flat}` : "";
-                        })
-                        .filter(Boolean)
-                        .join("\n");
-                    }
-                    return String(v);
-                  }
-                  const contentStr = Object.entries(s.content)
-                    .map(([k, v]) => { const flat = flattenValue(v); return flat ? `${k}: ${flat}` : ""; })
-                    .filter(Boolean)
-                    .join("\n\n");
-                  if (!contentStr) return null;
-                  return <StratCard key={s.section_key} label={label} value={contentStr} />;
-                })}
-              <div style={{ marginTop: 32, textAlign: "center" as const }}>
-                <button
-                  onClick={() => navigate("/app/strategy")}
-                  style={{ background: C.coral, color: "#fff", border: "none", borderRadius: 12, padding: "14px 40px", fontFamily: "'DM Sans Variable',sans-serif", fontWeight: 700, fontSize: 15, cursor: "pointer" }}
-                >
-                  Go to Dashboard
-                </button>
-              </div>
-            </>
-          ) : (
+          {!isPaid && (
             <>
               {/* Unpaid: hardcoded locked cards — NO paid content in the DOM at all */}
               {LOCKED_SECTIONS.map((sec) => (

@@ -124,7 +124,6 @@ export default function Strategy() {
 
   const [strategy, setStrategy] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [activeSection, setActiveSection] = useState<PRDGroup>("where-you-stand");
   const [exporting, setExporting] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
   const [strengthDismissed, setStrengthDismissed] = useState(false);
@@ -133,7 +132,21 @@ export default function Strategy() {
   const [retrying, setRetrying] = useState(false);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const isLocked = subscriptionStatus !== "active";
+  // After payment: treat as unlocked immediately (before usePlan async refetch catches up)
+  // and land on "how-you-grow" so the 30-day plan is the first thing the user sees.
+  const [justPaidUnlocked] = useState(() => {
+    try {
+      const v = sessionStorage.getItem("moxie_strategy_new_unlock");
+      if (v) { sessionStorage.removeItem("moxie_strategy_new_unlock"); return true; }
+    } catch { /* ignore */ }
+    return false;
+  });
+
+  const [activeSection, setActiveSection] = useState<PRDGroup>(
+    justPaidUnlocked ? "how-you-grow" : "where-you-stand"
+  );
+
+  const isLocked = !justPaidUnlocked && subscriptionStatus !== "active";
 
   useEffect(() => {
     if (!progressLoading && !discoveryComplete) {
@@ -422,6 +435,11 @@ export default function Strategy() {
 
     // Fallback metrics from base strategy fields
     const fallbackMetrics = {
+      primaryGoal: sm.primary?.name || sm.primary?.target
+        ? { name: sm.primary?.name, target: sm.primary?.target }
+        : s?.success_definition
+        ? { name: s.success_definition }
+        : null,
       businessGoals: Array.isArray(sm.businessGoalMetrics) && sm.businessGoalMetrics.length > 0
         ? sm.businessGoalMetrics
         : sm.businessGoals?.revenueGrowth

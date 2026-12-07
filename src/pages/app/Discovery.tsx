@@ -184,6 +184,7 @@ export default function Discovery() {
   const [prefillResult, setPrefillResult] = useState<PrefillResult | null>(null);
   const [lane, setLane] = useState<Lane | null>(null);
   const [suggestedLane, setSuggestedLane] = useState<Lane | null>(null);
+  const [sessionLoaded, setSessionLoaded] = useState(false);
   const [otherDetectorText, setOtherDetectorText] = useState("");
   const [showOtherDetector, setShowOtherDetector] = useState(false);
   const laneRef = useRef<Lane | null>(null);
@@ -378,12 +379,14 @@ export default function Discovery() {
         } else {
           setUploadStage("chat");
         }
+        setSessionLoaded(true);
       } else {
         const { data: created, error } = await supabase.from("discovery_sessions").insert({ user_id: user.id, ...(brandId ? { brand_id: brandId } : {}) }).select().single();
         if (error || !created) return toast.error(error?.message ?? "Failed to create session");
         setSessionId(created.id);
         if (derived) setSuggestedLane(derived);
         setUploadStage("gate");
+        setSessionLoaded(true);
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -987,8 +990,17 @@ export default function Discovery() {
               <h2 className="text-xl font-semibold mb-1">How would you describe your business model?</h2>
               <p className="text-sm text-muted-foreground mb-5">This helps MOXIEMO tailor the discovery to your business.</p>
 
+              {/* Wait for profile+session to load before showing picker or suggestion */}
+              {!sessionLoaded && (
+                <div className="space-y-2">
+                  {[1,2,3,4,5].map((i) => (
+                    <div key={i} className="h-14 rounded-xl bg-muted/40 animate-pulse" />
+                  ))}
+                </div>
+              )}
+
               {/* Pre-selection from onboarding — show confirm card, member can still change */}
-              {suggestedLane && !showOtherDetector && (
+              {sessionLoaded && suggestedLane && !showOtherDetector && (
                 <div className="mb-4 rounded-xl border border-accent bg-accent/5 px-4 py-4">
                   <p className="text-sm font-medium mb-0.5">
                     Based on your onboarding answers, I have pre-selected:
@@ -1018,7 +1030,7 @@ export default function Discovery() {
               )}
 
               {/* Full picker — shown either when no suggestion or member clicked Change it */}
-              {(!suggestedLane || showOtherDetector) && (
+              {sessionLoaded && (!suggestedLane || showOtherDetector) && (
                 !showOtherDetector ? (
                   <div className="grid gap-2">
                     <button

@@ -415,6 +415,7 @@ const Calendar = ({ data }: any) => {
 const ChannelsMetrics = ({ data }: any) => {
   const ch = data?.channels || {};
   const met = data?.metrics || {};
+  const primary = met.primaryGoal || {};
   const goals: any[] = met.businessGoals || [];
   const leadSources: any[] = met.leadSources || [];
   const qual = met.qualification || {};
@@ -477,6 +478,28 @@ const ChannelsMetrics = ({ data }: any) => {
           </View>
         );
       })}
+      {(primary.name || primary.target?.weekly || primary.target?.monthly) && (
+        <View style={{ backgroundColor: C.navy, borderRadius: 8, padding: 14, marginBottom: 10 }} wrap={false}>
+          <Text style={{ fontSize: 8, color: C.coral, fontFamily: "Helvetica-Bold", letterSpacing: 1.8, marginBottom: 6 }}>PRIMARY GOAL</Text>
+          {primary.name && (
+            <Text style={{ fontSize: 14, color: C.white, fontFamily: "Helvetica-Bold", lineHeight: 1.4, marginBottom: 10 }}>{safe(primary.name)}</Text>
+          )}
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {primary.target?.weekly && (
+              <View style={{ flex: 1, backgroundColor: "rgba(255,255,255,0.08)", borderRadius: 6, padding: 10 }}>
+                <Text style={{ fontSize: 8, color: C.coral, fontFamily: "Helvetica-Bold", letterSpacing: 1.5, marginBottom: 4 }}>WEEKLY</Text>
+                <Text style={{ fontSize: 10, color: C.white, lineHeight: 1.4 }}>{safe(primary.target.weekly)}</Text>
+              </View>
+            )}
+            {primary.target?.monthly && (
+              <View style={{ flex: 1, backgroundColor: "rgba(255,255,255,0.08)", borderRadius: 6, padding: 10 }}>
+                <Text style={{ fontSize: 8, color: C.coral, fontFamily: "Helvetica-Bold", letterSpacing: 1.5, marginBottom: 4 }}>MONTHLY</Text>
+                <Text style={{ fontSize: 10, color: C.white, lineHeight: 1.4 }}>{safe(primary.target.monthly)}</Text>
+              </View>
+            )}
+          </View>
+        </View>
+      )}
       {goals.length > 0 && (
         <View style={s.card} wrap={false}>
           <Text style={s.cardLabel}>BUSINESS GOALS</Text>
@@ -494,7 +517,9 @@ const ChannelsMetrics = ({ data }: any) => {
           {leadSources.map((l: any, i: number) => (
             <View key={i} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 4, borderTopWidth: i ? 1 : 0, borderTopColor: C.rule }}>
               <Text style={s.body}>{safe(l.source)}</Text>
-              <Text style={{ fontSize: 10, color: C.coral, fontFamily: "Helvetica-Bold" }}>{safe(l.percentage)}% · {safe(l.perWeek)}/wk</Text>
+              <Text style={{ fontSize: 10, color: C.coral, fontFamily: "Helvetica-Bold" }}>
+                {safe(l.percentage)}{l.percentage ? "%" : ""}{l.perWeek ? ` · ${safe(l.perWeek)}/wk` : ""}
+              </Text>
             </View>
           ))}
         </View>
