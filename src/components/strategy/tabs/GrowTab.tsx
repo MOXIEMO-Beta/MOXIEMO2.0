@@ -317,6 +317,7 @@ function ActionSection({ strategy }: { strategy: any }) {
       const { data, error } = await supabase.functions.invoke("generate-execution-plan", { body: { strategy } });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
+      if (!data?.actionPlan?.week1) throw new Error("Plan returned incomplete — please try again.");
       setEnhanced([], { ...ef, quarterlyThemes: data.quarterlyThemes, contentCalendar: data.contentCalendar, channelStrategy: data.channelStrategy, successMetrics: data.successMetrics, actionPlan: data.actionPlan });
       await saveNow();
       toast.success("Action plan generated");

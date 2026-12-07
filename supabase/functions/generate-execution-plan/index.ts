@@ -128,7 +128,7 @@ Today's date: ${todayISO()}`;
       headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
       body: JSON.stringify({
         model: "claude-haiku-4-5-20251001",
-        max_tokens: 2500,
+        max_tokens: 4096,
         system: SYSTEM,
         messages: [{ role: "user", content: userBrief }],
         tools: [{
