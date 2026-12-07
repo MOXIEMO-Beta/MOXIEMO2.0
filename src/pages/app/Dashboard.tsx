@@ -795,8 +795,19 @@ export default function Dashboard() {
                 <span>0</span><span>25%</span><span>50%</span><span>75%</span><span>{ns?.target_value || "Target"}</span>
               </div>
             </div>
-            <div className="mt-4 text-xs text-brand-navy-muted">
-              {ns?.lever || "Your personal goals appear as soon as your strategy is set."}
+            <div className="mt-4 flex items-center justify-between gap-4 flex-wrap">
+              <p className="text-xs text-brand-navy-muted">
+                {ns?.lever || "Your personal goals appear as soon as your strategy is set."}
+              </p>
+              {ns && (
+                <Link
+                  to="/app/goals"
+                  className="shrink-0 inline-flex items-center gap-1.5 text-[13px] font-bold rounded-xl px-4 py-2"
+                  style={{ background: "#E85A46", color: "#fff" }}
+                >
+                  🎉 Log a win
+                </Link>
+              )}
             </div>
           </section>
 
