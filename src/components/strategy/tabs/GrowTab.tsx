@@ -303,7 +303,7 @@ function TestsSection({ strategy }: { strategy: any }) {
 
 // 4-week action plan
 function ActionSection({ strategy }: { strategy: any }) {
-  const { setEnhanced, saveNow, setField } = useStrategyEditor();
+  const { setField, saveNow } = useStrategyEditor();
   const [generating, setGenerating] = useState(false);
   const ef = (strategy?.enhanced_foundation || {}) as any;
   const plan = ef.actionPlan || ef.weeklyActionPlan || null;
@@ -318,7 +318,15 @@ function ActionSection({ strategy }: { strategy: any }) {
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
       if (!data?.actionPlan?.week1) throw new Error("Plan returned incomplete — please try again.");
-      setEnhanced([], { ...ef, quarterlyThemes: data.quarterlyThemes, contentCalendar: data.contentCalendar, channelStrategy: data.channelStrategy, successMetrics: data.successMetrics, actionPlan: data.actionPlan });
+      const mergedEf = {
+        ...strategy?.enhanced_foundation,
+        quarterlyThemes: data.quarterlyThemes,
+        contentCalendar: data.contentCalendar,
+        channelStrategy: data.channelStrategy,
+        successMetrics: data.successMetrics,
+        actionPlan: data.actionPlan,
+      };
+      setField("enhanced_foundation", mergedEf);
       await saveNow();
       toast.success("Action plan generated");
     } catch (e: any) {
