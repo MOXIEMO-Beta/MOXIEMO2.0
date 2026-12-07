@@ -25,6 +25,18 @@ export default function AppLayout() {
   const { plan, subscriptionStatus, loading: planLoading } = usePlan();
   const [notifOpen, setNotifOpen] = useState(false);
 
+  // Read the just-paid flag once into state so it persists across re-renders
+  // while usePlan catches up after Stripe redirect. Without this, the flag is
+  // consumed on the first render and gone by the time usePlan re-fetches,
+  // causing the gate to fire and bounce the user back to /strategy/preview.
+  const [justPaid] = useState(() => {
+    try {
+      const v = sessionStorage.getItem("moxie_just_paid");
+      if (v) { sessionStorage.removeItem("moxie_just_paid"); return true; }
+    } catch { /* ignore */ }
+    return false;
+  });
+
   // Block only on first-ever load (no localStorage cache).
   // All subsequent visits use cached state and render immediately.
   if (progressLoading || planLoading) return <PageLoader />;
@@ -38,16 +50,6 @@ export default function AppLayout() {
     ["clarity", "momentum"].includes(plan) &&
     ["active"].includes(subscriptionStatus);
 
-  // After Stripe payment, StrategyPreview sets this flag before navigating here.
-  // It lets us skip the payment gate for one render while usePlan re-fetches,
-  // preventing the 1-2s flicker back to /strategy/preview.
-  const justPaid = (() => {
-    try {
-      const v = sessionStorage.getItem("moxie_just_paid");
-      if (v) { sessionStorage.removeItem("moxie_just_paid"); return true; }
-    } catch { /* ignore */ }
-    return false;
-  })();
 
   // Funnel gate — only for non-admins on non-allowed routes.
   if (!knownAdmin && !onAllowedRoute && !justPaid) {
