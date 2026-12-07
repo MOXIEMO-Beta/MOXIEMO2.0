@@ -37,7 +37,7 @@ const SECTIONS = [
   "Goals & Capacity",
   "Final Context (optional)",
 ];
-const TOTAL_QUESTIONS = 16;
+const TOTAL_QUESTIONS = 15;
 const REQUIRED_QUESTIONS = 13;
 const LANE2_REQUIRED = 12;
 const LANE3_REQUIRED = 5;
