@@ -786,6 +786,98 @@ Deno.serve(async (req) => {
         console.warn("strategy_sections upsert failed (non-fatal):", sectRes.status, errBody);
       }
 
+      // plan_months
+      try {
+        const ap = ef.actionPlan ?? (ef as Record<string, unknown>).action_plan ?? {} as Record<string, unknown>;
+        const planMonthRows = ([1, 2, 3] as const).map((monthNumber) => {
+          const themeKey = `month${monthNumber}Theme` as keyof typeof ap;
+          const milestonesKey = `month${monthNumber}Milestones` as keyof typeof ap;
+          return {
+            strategy_id: strategyRow.id,
+            user_id: resolvedUserId,
+            brand_id: effectiveBrandId,
+            month_number: monthNumber,
+            month_label: `Month ${monthNumber}`,
+            focus_theme: (ap[themeKey] as string) ?? "",
+            milestones: (ap[milestonesKey] as unknown[]) ?? [],
+            weekly_cadence: [],
+            content_themes: [],
+            is_paid: monthNumber > 1,
+          };
+        });
+        fetch(`${supabaseUrl}/rest/v1/plan_months?on_conflict=strategy_id,month_number`, {
+          method: "POST",
+          headers: {
+            apikey: serviceKey!,
+            Authorization: `Bearer ${serviceKey}`,
+            "Content-Type": "application/json",
+            Prefer: "resolution=merge-duplicates,return=minimal",
+          },
+          body: JSON.stringify(planMonthRows),
+        }).catch((e) => console.warn("[synthesize-strategy] plan_months upsert failed:", e));
+      } catch (e) {
+        console.warn("[synthesize-strategy] plan_months build failed:", e);
+      }
+
+      // test_ideas
+      try {
+        const rawTests = (ef as Record<string, unknown>).tests ?? (ef as Record<string, unknown>).testIdeas ?? [];
+        const testsArr = Array.isArray(rawTests) ? rawTests : [];
+        const testRows = testsArr.slice(0, 5).map((t: Record<string, unknown>, index: number) => ({
+          strategy_id: strategyRow.id,
+          user_id: resolvedUserId,
+          brand_id: effectiveBrandId,
+          sort_order: index,
+          title: (t.title as string) ?? (t.name as string) ?? "",
+          hypothesis: (t.hypothesis as string) ?? (t.description as string) ?? "",
+          success_metric: (t.success_metric as string) ?? (t.metric as string) ?? "",
+          channel: (t.channel as string) ?? null,
+          effort: ["low", "medium", "high"].includes((t.effort as string) ?? "") ? t.effort : "medium",
+          status: "idea",
+          is_paid: false,
+        }));
+        if (testRows.length > 0) {
+          fetch(`${supabaseUrl}/rest/v1/test_ideas`, {
+            method: "POST",
+            headers: {
+              apikey: serviceKey!,
+              Authorization: `Bearer ${serviceKey}`,
+              "Content-Type": "application/json",
+              Prefer: "return=minimal",
+            },
+            body: JSON.stringify(testRows),
+          }).catch((e) => console.warn("[synthesize-strategy] test_ideas insert failed:", e));
+        }
+      } catch (e) {
+        console.warn("[synthesize-strategy] test_ideas build failed:", e);
+      }
+
+      // activation_events
+      try {
+        fetch(`${supabaseUrl}/rest/v1/activation_events?on_conflict=brand_id,event_type`, {
+          method: "POST",
+          headers: {
+            apikey: serviceKey!,
+            Authorization: `Bearer ${serviceKey}`,
+            "Content-Type": "application/json",
+            Prefer: "resolution=merge-duplicates,return=minimal",
+          },
+          body: JSON.stringify({
+            user_id: resolvedUserId,
+            brand_id: effectiveBrandId,
+            event_type: "strategy_built",
+            metadata: {
+              strategy_id: strategyRow.id,
+              lane: effectiveLane ?? "lane1",
+              snapshot_id: resolvedSnapshotId ?? null,
+            },
+            activated_at: new Date().toISOString(),
+          }),
+        }).catch((e) => console.warn("[synthesize-strategy] activation_events upsert failed:", e));
+      } catch (e) {
+        console.warn("[synthesize-strategy] activation_events build failed:", e);
+      }
+
       // Back-fill brands.website_url from transcript if not already set (non-blocking).
       if (supabaseUrl && serviceKey && effectiveBrandId) {
         try {

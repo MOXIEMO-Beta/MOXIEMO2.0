@@ -529,7 +529,7 @@ export default function Goals() {
               </span>
             </div>
             <h3 className="font-display font-semibold text-base text-foreground mb-4 leading-snug">{c.title}</h3>
-            <div className="grid grid-cols-3 gap-2 mb-3">
+            <div className="grid grid-cols-3 gap-2 mb-3 max-[480px]:grid-cols-1">
               <div>
                 <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Target</div>
                 <div className="font-display text-lg font-semibold text-foreground">{c.target}</div>

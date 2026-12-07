@@ -95,19 +95,29 @@ export function PlanPicker({ defaultSelected = "momentum", recommendedPlan, onSu
   const { plan: currentPlan } = usePlan();
   const [selectedPlan, setSelectedPlan] = useState<string>(defaultSelected);
   const [upgradingPlan, setUpgradingPlan] = useState<string | null>(null);
+  const [transitionCode, setTransitionCode] = useState("");
+  const [codeError, setCodeError] = useState("");
   const seatsTaken = useSeatCount();
   const seatsLeft = seatsTaken !== null ? TOTAL_FOUNDING_SEATS - seatsTaken : null;
   const foundingFull = seatsLeft !== null && seatsLeft <= 0;
   const nextSeat = seatsTaken !== null ? seatsTaken + 1 : null;
 
   const handleUpgrade = async (plan: string) => {
+    setCodeError("");
     setUpgradingPlan(plan);
     try {
-      const { data, error } = await supabase.functions.invoke("stripe-checkout", {
-        body: { plan, ...(cancelUrl ? { cancel_url: cancelUrl } : {}) },
-      });
-      if (error || (data as { error?: string })?.error) {
-        toast.error((data as { error?: string })?.error ?? "Could not start checkout");
+      const body: Record<string, string> = { plan };
+      if (cancelUrl) body.cancel_url = cancelUrl;
+      if (transitionCode.trim()) body.coupon_code = transitionCode.trim().toUpperCase();
+      const { data, error } = await supabase.functions.invoke("stripe-checkout", { body });
+      const errMsg = (data as { error?: string })?.error;
+      if (error || errMsg) {
+        const msg = errMsg ?? "Could not start checkout";
+        if (msg.toLowerCase().includes("coupon") || msg.toLowerCase().includes("code") || msg.toLowerCase().includes("promotion")) {
+          setCodeError("That code is not valid or has already been used.");
+        } else {
+          toast.error(msg);
+        }
         return;
       }
       if ((data as { url?: string })?.url) {
@@ -282,7 +292,32 @@ export function PlanPicker({ defaultSelected = "momentum", recommendedPlan, onSu
         })}
       </div>
 
-      <p style={{ fontSize: 12, color: C.muted, textAlign: "center", marginTop: 20 }}>
+      {/* Transition code — 1.0 member entry */}
+      <div style={{ marginTop: 20, display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", maxWidth: 340 }}>
+          <input
+            type="text"
+            value={transitionCode}
+            onChange={(e) => { setTransitionCode(e.target.value); setCodeError(""); }}
+            placeholder="Have a 1.0 member code? Enter it here"
+            maxLength={20}
+            style={{
+              flex: 1, fontSize: 13, padding: "9px 12px", borderRadius: 8,
+              border: `1.5px solid ${codeError ? "#E85A46" : C.border}`,
+              background: C.white, color: C.ink, outline: "none",
+              fontFamily: "inherit",
+            }}
+          />
+        </div>
+        {codeError && (
+          <p style={{ fontSize: 12, color: C.coral, margin: 0 }}>{codeError}</p>
+        )}
+        {transitionCode.trim() && !codeError && (
+          <p style={{ fontSize: 12, color: C.sage, margin: 0 }}>Code applied — select a plan above to continue.</p>
+        )}
+      </div>
+
+      <p style={{ fontSize: 12, color: C.muted, textAlign: "center", marginTop: 16 }}>
         30-day money-back guarantee on your first payment · Billed monthly · Cancel anytime
       </p>
       <p style={{ fontSize: 11, color: C.muted, textAlign: "center", marginTop: 8, opacity: 0.7 }}>

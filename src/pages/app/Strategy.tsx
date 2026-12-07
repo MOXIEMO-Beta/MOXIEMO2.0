@@ -652,9 +652,21 @@ export default function Strategy() {
         )}
 
         {/* Layout: left rail + right content */}
-        <div style={{ display: "flex", gap: 32, alignItems: "flex-start" }}>
+        <style>{`
+          @media (max-width: 700px) {
+            .strategy-layout { flex-direction: column !important; }
+            .strategy-left-rail {
+              width: 100% !important; position: static !important;
+              display: flex !important; flex-direction: row !important;
+              overflow-x: auto !important; gap: 6px !important;
+              padding-bottom: 4px !important; margin-bottom: 8px !important;
+            }
+            .strategy-left-rail button { flex-shrink: 0 !important; width: auto !important; margin-bottom: 0 !important; }
+          }
+        `}</style>
+        <div className="strategy-layout" style={{ display: "flex", gap: 32, alignItems: "flex-start" }}>
           {/* Left rail */}
-          <div style={{ width: 200, flexShrink: 0, position: "sticky", top: 32 }}>
+          <div className="strategy-left-rail" style={{ width: 200, flexShrink: 0, position: "sticky", top: 32 }}>
             {GROUPS.map((group) => {
               const locked = isLocked && group.paidOnly;
               return (
@@ -671,6 +683,7 @@ export default function Strategy() {
                     color: locked ? C.taupe : activeSection === group.key ? C.navy : C.muted,
                     cursor: locked ? "default" : "pointer",
                     boxShadow: activeSection === group.key ? `0 0 0 1.5px ${C.border}` : "none",
+                    whiteSpace: "nowrap",
                   }}
                 >
                   {group.label}
@@ -681,7 +694,7 @@ export default function Strategy() {
           </div>
 
           {/* Right content */}
-          <div style={{ flex: 1, maxWidth: 760 }}>
+          <div style={{ flex: 1, minWidth: 0, maxWidth: 760 }}>
             {activeSection === "where-you-stand" && (
               <PositioningSection strategy={strategy} />
             )}

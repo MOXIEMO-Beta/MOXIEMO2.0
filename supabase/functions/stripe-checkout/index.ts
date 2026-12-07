@@ -86,17 +86,53 @@ Deno.serve(async (req) => {
       },
     };
 
-    // Auto-apply founding coupon if seats remain
-    const foundingCouponCode = Deno.env.get("STRIPE_FOUNDING_COUPON_CODE") ?? "FOUNDING";
-    const { count: seatsTaken } = await supabase
-      .from("reservations")
-      .select("id", { count: "exact", head: true });
-    const seatsRemaining = (seatsTaken ?? 0) < 100;
+    // 1.0 member transition code — takes priority over founding coupon.
+    // The code maps to a stripe_coupon stored in wave1_invites.
+    if (typeof coupon_code === "string" && coupon_code.trim().length > 0) {
+      const code = coupon_code.trim().toUpperCase();
+      const { data: invite, error: inviteErr } = await (supabase as any)
+        .from("wave1_invites")
+        .select("id, stripe_coupon, used_by, expires_at")
+        .eq("code", code)
+        .maybeSingle();
 
-    if (seatsRemaining) {
-      const promos = await stripe.promotionCodes.list({ code: foundingCouponCode, active: true, limit: 1 });
-      if (promos.data.length > 0) {
-        sessionParams.discounts = [{ promotion_code: promos.data[0].id }];
+      if (inviteErr || !invite) {
+        return json({ error: "Transition code not found." }, 400);
+      }
+      if (invite.used_by && invite.used_by !== user.id) {
+        return json({ error: "That code has already been used." }, 400);
+      }
+      if (invite.expires_at && new Date(invite.expires_at) < new Date()) {
+        return json({ error: "That code has expired." }, 400);
+      }
+      if (!invite.stripe_coupon) {
+        return json({ error: "Code is not yet activated. Contact support." }, 400);
+      }
+
+      // Apply the stored Stripe coupon directly (not a promotion code).
+      sessionParams.discounts = [{ coupon: invite.stripe_coupon }];
+
+      // Mark code used — fire and forget, failure must not block checkout.
+      (supabase as any)
+        .from("wave1_invites")
+        .update({ used_by: user.id, used_at: new Date().toISOString() })
+        .eq("id", invite.id)
+        .then(() => {})
+        .catch((e: unknown) => console.warn("wave1_invites mark-used failed:", e));
+
+    } else {
+      // Auto-apply founding coupon if seats remain and no transition code supplied.
+      const foundingCouponCode = Deno.env.get("STRIPE_FOUNDING_COUPON_CODE") ?? "FOUNDING";
+      const { count: seatsTaken } = await supabase
+        .from("reservations")
+        .select("id", { count: "exact", head: true });
+      const seatsRemaining = (seatsTaken ?? 0) < 100;
+
+      if (seatsRemaining) {
+        const promos = await stripe.promotionCodes.list({ code: foundingCouponCode, active: true, limit: 1 });
+        if (promos.data.length > 0) {
+          sessionParams.discounts = [{ promotion_code: promos.data[0].id }];
+        }
       }
     }
 

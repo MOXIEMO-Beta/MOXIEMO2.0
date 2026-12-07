@@ -108,7 +108,7 @@ function MilestonesSection({ strategy }: { strategy: any }) {
   return (
     <div style={{ marginBottom: 28 }}>
       <SectionLabel>Your 90-day plan</SectionLabel>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
         {months.map((m, i) => (
           <div key={i} style={{ background: bgColors[i] ?? C.navy, borderRadius: 14, padding: "20px 18px", color: C.white }}>
             <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: C.coral, marginBottom: 8 }}>
@@ -226,7 +226,7 @@ function PillarsSection({ strategy }: { strategy: any }) {
   return (
     <div style={{ marginBottom: 28 }}>
       <SectionLabel>Content pillars</SectionLabel>
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(pillars.length, 3)}, 1fr)`, gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10 }}>
         {pillars.slice(0, 5).map((p, i) => (
           <div key={i} style={{
             background: i === 0 ? C.navy : C.white,
