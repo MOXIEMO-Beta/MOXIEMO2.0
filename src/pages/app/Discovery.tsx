@@ -1271,7 +1271,7 @@ export default function Discovery() {
 
           {/* Active question card */}
           {messages.length > 0 && !showBuildReview && !completed && (
-            <div className="rounded-2xl border border-border bg-background shadow-sm p-6 space-y-4">
+            <div className="rounded-2xl bg-background shadow-sm p-6 space-y-4">
 
               {/* MOXIEMO badge */}
               <span style={{
