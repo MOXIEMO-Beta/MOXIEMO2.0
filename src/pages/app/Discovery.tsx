@@ -216,6 +216,8 @@ export default function Discovery() {
   const [exampleText, setExampleText] = useState<string | null>(null);
   const [exampleLoading, setExampleLoading] = useState(false);
   const [showHelpPanel, setShowHelpPanel] = useState(false);
+  // stable_keys that have a real example in DB for this user's business type
+  const [questionsWithExamples, setQuestionsWithExamples] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -307,6 +309,21 @@ export default function Discovery() {
           .maybeSingle(),
         (brandId ? sessQ.eq("brand_id", brandId) : sessQ.eq("user_id", user.id)).maybeSingle(),
       ]);
+
+      // Prefetch which questions have real examples in DB for this user's business type.
+      // Done after profile so we know the business type. Runs in background — does not
+      // block session load. If it fails, questionsWithExamples stays empty → button hidden.
+      const bizType = normalizeBusinessType((profile as any)?.onboarding_business_type);
+      (supabase as any)
+        .from("question_examples")
+        .select("question_id, questions!inner(stable_key)")
+        .eq("business_type", bizType)
+        .then(({ data: exRows }: { data: Array<{ questions: { stable_key: string } }> | null }) => {
+          if (!exRows) return;
+          const keys = new Set(exRows.map((r) => r.questions?.stable_key).filter(Boolean));
+          setQuestionsWithExamples(keys);
+        })
+        .catch(() => { /* silent — button just won't show */ });
 
       const ctx: UserContext = {
         firstName: (profile?.full_name || "").split(" ")[0] || "there",
@@ -759,26 +776,17 @@ export default function Discovery() {
   async function fetchExample() {
     if (exampleLoading || exampleText) return;
     const stableKey = Q_TO_STABLE_KEY[latestAssistantQ];
-    if (!stableKey) return;
+    if (!stableKey || !questionsWithExamples.has(stableKey)) return;
     setExampleLoading(true);
     try {
       const bizType = normalizeBusinessType(userContext?.businessType);
-      const { data: qRow } = await (supabase as any)
-        .from("questions")
-        .select("id")
-        .eq("stable_key", stableKey)
+      const { data: ex } = await (supabase as any)
+        .from("question_examples")
+        .select("example_text, questions!inner(stable_key)")
+        .eq("questions.stable_key", stableKey)
+        .eq("business_type", bizType)
         .maybeSingle();
-      let dbExample: string | null = null;
-      if (qRow?.id) {
-        const { data: ex } = await (supabase as any)
-          .from("question_examples")
-          .select("example_text")
-          .eq("question_id", qRow.id)
-          .eq("business_type", bizType)
-          .maybeSingle();
-        dbExample = ex?.example_text ?? null;
-      }
-      setExampleText(dbExample);
+      setExampleText(ex?.example_text ?? null);
     } catch {
       setExampleText(null);
     } finally {
@@ -1417,7 +1425,7 @@ export default function Discovery() {
               {/* Action row */}
               <div className="flex items-center justify-between pt-1">
                 <div className="flex items-center gap-4">
-                  {Q_TO_STABLE_KEY[latestAssistantQ] && !isCoachingTurn && !loading && !exampleText && (
+                  {questionsWithExamples.has(Q_TO_STABLE_KEY[latestAssistantQ]) && !isCoachingTurn && !loading && !exampleText && (
                     <button
                       onClick={fetchExample}
                       disabled={exampleLoading}
