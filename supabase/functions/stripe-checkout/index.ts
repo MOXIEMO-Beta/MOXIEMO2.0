@@ -124,8 +124,9 @@ Deno.serve(async (req) => {
       // Auto-apply founding coupon if seats remain and no transition code supplied.
       const foundingCouponCode = Deno.env.get("STRIPE_FOUNDING_COUPON_CODE") ?? "FOUNDING";
       const { count: seatsTaken } = await supabase
-        .from("reservations")
-        .select("id", { count: "exact", head: true });
+        .from("profiles")
+        .select("id", { count: "exact", head: true })
+        .eq("subscription_status", "active");
       const seatsRemaining = (seatsTaken ?? 0) < 100;
 
       if (seatsRemaining) {
