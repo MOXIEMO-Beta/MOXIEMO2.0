@@ -956,7 +956,7 @@ export default function Discovery() {
       <StrategyEngineInterstitial
         active={synthesizing || strategyReady}
         done={strategyReady}
-        onFadedOut={() => { setSynthesizing(false); setStrategyReady(false); }}
+        onFadedOut={() => navigate(strategyPath, { replace: true })}
       />
       {showHangTight && !synthesizing && !strategyReady && (
         <div
