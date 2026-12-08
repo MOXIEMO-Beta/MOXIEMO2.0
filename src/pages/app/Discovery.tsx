@@ -1411,6 +1411,27 @@ export default function Discovery() {
                 </div>
               )}
 
+              {/* Skip optional — shown when all 15 core questions are done but AI hasn't fired STRATEGY_COMPLETE yet */}
+              {!isLane2 && !isLane3 && answered >= TOTAL_QUESTIONS && !loading && (
+                <div className="rounded-xl px-4 py-3 flex items-center justify-between" style={{ backgroundColor: "rgba(255,107,92,0.06)", border: "1px solid rgba(255,107,92,0.2)" }}>
+                  <p className="text-sm text-foreground">
+                    This question is optional. Ready to build your strategy?
+                  </p>
+                  <button
+                    onClick={() => {
+                      const h: Msg[] = [...messages, { role: "user", content: "skip" }];
+                      setMessages(h);
+                      pendingSynthHistoryRef.current = h;
+                      setShowBuildReview(true);
+                    }}
+                    className="ml-4 flex-shrink-0 text-sm font-semibold px-4 py-2 rounded-full"
+                    style={{ backgroundColor: "#FF6B5C", color: "#fff" }}
+                  >
+                    Build my strategy →
+                  </button>
+                </div>
+              )}
+
               {/* Action row */}
               <div className="flex items-center justify-between pt-1">
                 <div className="flex items-center gap-4">
