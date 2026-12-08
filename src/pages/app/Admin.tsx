@@ -606,7 +606,7 @@ export default function Admin() {
     if (!exampleEditState) return;
     setSavingExample(q.id);
     try {
-      for (const biz of ["E", "G", "R"] as const) {
+      await Promise.all((["E", "G", "R"] as const).map(async (biz) => {
         const text = exampleEditState[biz].trim();
         const existing = questionExamples.find((e) => e.question_id === q.id && e.business_type === biz);
         if (existing) {
@@ -623,7 +623,7 @@ export default function Admin() {
           await (supabase.from("question_examples") as ReturnType<typeof supabase.from>)
             .insert({ question_id: q.id, business_type: biz, example_text: text } as never);
         }
-      }
+      }));
       await loadQuestions();
       setEditingQuestionId(null);
       setExampleEditState(null);

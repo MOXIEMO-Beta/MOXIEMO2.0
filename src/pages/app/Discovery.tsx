@@ -214,10 +214,9 @@ export default function Discovery() {
 
   // One-question-per-screen UI state
   const [exampleText, setExampleText] = useState<string | null>(null);
-  const [exampleLoading, setExampleLoading] = useState(false);
   const [showHelpPanel, setShowHelpPanel] = useState(false);
-  // stable_keys that have a real example in DB for this user's business type
-  const [questionsWithExamples, setQuestionsWithExamples] = useState<Set<string>>(new Set());
+  // stable_key → example_text for this user's business type, loaded once on session start
+  const [examplesByKey, setExamplesByKey] = useState<Map<string, string>>(new Map());
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -310,20 +309,24 @@ export default function Discovery() {
         (brandId ? sessQ.eq("brand_id", brandId) : sessQ.eq("user_id", user.id)).maybeSingle(),
       ]);
 
-      // Prefetch which questions have real examples in DB for this user's business type.
-      // Done after profile so we know the business type. Runs in background — does not
-      // block session load. If it fails, questionsWithExamples stays empty → button hidden.
+      // Prefetch all examples for this user's business type in one query.
+      // Stores stable_key → example_text so fetchExample needs zero DB calls.
+      // Runs in background — does not block session load.
       const bizType = normalizeBusinessType((profile as any)?.onboarding_business_type);
       (supabase as any)
         .from("question_examples")
-        .select("question_id, questions!inner(stable_key)")
+        .select("example_text, questions(stable_key)")
         .eq("business_type", bizType)
-        .then(({ data: exRows }: { data: Array<{ questions: { stable_key: string } }> | null }) => {
+        .then(({ data: exRows }: { data: Array<{ example_text: string; questions: { stable_key: string } | null }> | null }) => {
           if (!exRows) return;
-          const keys = new Set(exRows.map((r) => r.questions?.stable_key).filter(Boolean));
-          setQuestionsWithExamples(keys);
+          const map = new Map<string, string>();
+          for (const r of exRows) {
+            const key = r.questions?.stable_key;
+            if (key && r.example_text) map.set(key, r.example_text);
+          }
+          setExamplesByKey(map);
         })
-        .catch(() => { /* silent — button just won't show */ });
+        .catch(() => { /* silent — button won't show */ });
 
       const ctx: UserContext = {
         firstName: (profile?.full_name || "").split(" ")[0] || "there",
@@ -435,7 +438,6 @@ export default function Discovery() {
   // Reset example and help panel on every new message (new Q or coaching nudge)
   useEffect(() => {
     setExampleText(null);
-    setExampleLoading(false);
     setShowHelpPanel(false);
   }, [messages]);
 
@@ -773,25 +775,12 @@ export default function Discovery() {
     streamReply(next, sessionId);
   }
 
-  async function fetchExample() {
-    if (exampleLoading || exampleText) return;
+  function fetchExample() {
+    if (exampleText) return;
     const stableKey = Q_TO_STABLE_KEY[latestAssistantQ];
-    if (!stableKey || !questionsWithExamples.has(stableKey)) return;
-    setExampleLoading(true);
-    try {
-      const bizType = normalizeBusinessType(userContext?.businessType);
-      const { data: ex } = await (supabase as any)
-        .from("question_examples")
-        .select("example_text, questions!inner(stable_key)")
-        .eq("questions.stable_key", stableKey)
-        .eq("business_type", bizType)
-        .maybeSingle();
-      setExampleText(ex?.example_text ?? null);
-    } catch {
-      setExampleText(null);
-    } finally {
-      setExampleLoading(false);
-    }
+    if (!stableKey) return;
+    const text = examplesByKey.get(stableKey) ?? null;
+    setExampleText(text);
   }
 
   async function synthesize(history: Msg[]) {
@@ -1425,15 +1414,12 @@ export default function Discovery() {
               {/* Action row */}
               <div className="flex items-center justify-between pt-1">
                 <div className="flex items-center gap-4">
-                  {questionsWithExamples.has(Q_TO_STABLE_KEY[latestAssistantQ]) && !isCoachingTurn && !loading && !exampleText && (
+                  {examplesByKey.has(Q_TO_STABLE_KEY[latestAssistantQ]) && !isCoachingTurn && !loading && !exampleText && (
                     <button
                       onClick={fetchExample}
-                      disabled={exampleLoading}
                       className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
                     >
-                      {exampleLoading
-                        ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        : <Lightbulb className="h-3.5 w-3.5" />}
+                      <Lightbulb className="h-3.5 w-3.5" />
                       Show me an example
                     </button>
                   )}
