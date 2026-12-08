@@ -99,14 +99,26 @@ export default function Auth() {
   // Don't flash the login form if we already know the user is logged in.
   if (authLoading || user) return <div style={{ minHeight: "100dvh", background: CREAM }} />;
 
+  const authFormStyle = `
+    .auth-form-panel *, .auth-form-panel *::before, .auth-form-panel *::after {
+      box-sizing: border-box;
+    }
+    .auth-form-panel input, .auth-form-panel button {
+      max-width: 100%;
+      width: 100%;
+    }
+  `;
+
   return (
-    <div style={{ minHeight: "100dvh", display: "flex", background: CREAM }}>
+    <div style={{ minHeight: "100dvh", display: "flex", background: CREAM, overflowX: "hidden" }}>
+      <style>{authFormStyle}</style>
 
       {/* ── LEFT — Form ─────────────────────────────────────────────────────── */}
-      <div style={{
-        width: "100%", maxWidth: 480, display: "flex", flexDirection: "column",
-        justifyContent: "center", padding: "48px 40px", background: "#fff",
-        boxShadow: "2px 0 24px rgba(0,0,0,0.04)",
+      <div className="auth-form-panel" style={{
+        width: "100%", maxWidth: 480, flexShrink: 0, display: "flex", flexDirection: "column",
+        justifyContent: "center", padding: "clamp(24px, 5vw, 48px) clamp(20px, 6vw, 40px)",
+        background: "#fff", boxShadow: "2px 0 24px rgba(0,0,0,0.04)",
+        boxSizing: "border-box", minWidth: 0,
       }}>
         {/* Logo */}
         <div style={{ marginBottom: 36 }}>
@@ -270,10 +282,10 @@ export default function Auth() {
               </p>
             )}
 
-            <p style={{ marginTop: 16, fontSize: 11, color: "#9A9890", textAlign: "center" }}>
+            <p style={{ marginTop: 16, fontSize: 11, color: "#9A9890", textAlign: "center", lineHeight: 1.7, wordBreak: "break-word" }}>
               © {new Date().getFullYear()} KLMG US Ltd, LLC ·{" "}
               <Link to="/terms" style={{ color: "#9A9890" }}>Terms</Link> ·{" "}
-              <Link to="/privacy" style={{ color: "#9A9890" }}>Privacy</Link> ·{" "}
+              <Link to="/privacy" style={{ color: "#9A9890" }}>Privacy</Link>{" "}·{" "}
               <a href="mailto:hello@buildwithmoxiemo.com" style={{ color: "#9A9890", textDecoration: "none" }}>hello@buildwithmoxiemo.com</a>
             </p>
           </>
@@ -284,7 +296,8 @@ export default function Auth() {
       <div style={{
         flex: 1, background: "#1A1B2E", display: "flex", flexDirection: "column",
         justifyContent: "flex-start", padding: "48px 48px 0px", position: "relative", overflow: "hidden",
-      }} className="hidden lg:flex">
+        minWidth: 0,
+      }} className="hidden xl:flex">
 
         {/* Background glow */}
         <div style={{ position: "absolute", top: -120, right: -80, width: 400, height: 400, borderRadius: "50%", background: `${CORAL}18`, filter: "blur(80px)", pointerEvents: "none" }} />
