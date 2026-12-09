@@ -1608,9 +1608,7 @@ Deno.serve(async (req) => {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            model: "claude-sonnet-4-6",
-            // Lane 2 outputs are longer (extra service-business sections);
-            // Lane 1 scales dynamically with transcript length (computed above).
+            model: "claude-haiku-4-5-20251001",
             max_tokens: maxTokensForCall,
             stream: true,
             system: isLane2 ? SYSTEM_LANE2 : SYSTEM,
