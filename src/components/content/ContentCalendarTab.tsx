@@ -39,6 +39,11 @@ import {
   Mail,
   Twitter,
   FileText,
+  Loader2,
+  Copy,
+  BookmarkPlus,
+  CalendarClock,
+  Check,
 } from "lucide-react";
 
 // ---------- Types ----------
@@ -137,7 +142,6 @@ function downloadCsv(rows: ResolvedCalendarItem[]) {
 export default function ContentCalendarTab({ strategy, loading: strategyLoading }: { strategy: any; loading?: boolean }) {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { brandId } = useBrand();
   const { checkGenerationLimit, handleGenerationResponse } = usePlan();
   const ef = (strategy?.enhanced_foundation || {}) as any;
   const calRaw: CalItem[] = Array.isArray(ef.contentCalendar) ? ef.contentCalendar : [];
@@ -508,6 +512,7 @@ function GenerateModal({
   checkGenerationLimit: () => Promise<boolean>;
   handleGenerationResponse: (data: any, error: any) => boolean;
 }) {
+  const { brandId } = useBrand();
   const title = item.topic || item.title || "Untitled post";
   const pillar = item.pillar || item.theme || "";
   const platformLabel = fullPlatformLabel(item.platform);
@@ -517,6 +522,9 @@ function GenerateModal({
 
   const [loading, setLoading] = useState(true);
   const [body, setBody] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const run = async () => {
     if (!(await checkGenerationLimit())) {
@@ -543,7 +551,6 @@ function GenerateModal({
       if ((data as any)?.error) throw new Error((data as any).error);
       setBody(((data as any).body ?? "") as string);
     } catch (e: any) {
-      console.error(e);
       toast.error(aiErrorMessage("content", e));
       onClose();
     } finally {
@@ -564,28 +571,92 @@ function GenerateModal({
   async function copyText() {
     try {
       await navigator.clipboard.writeText(body);
-      toast.success("Copied");
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
     } catch {
       toast.error("Couldn't copy");
     }
   }
 
   async function saveDraft(status: "draft" | "scheduled" = "draft") {
-    if (!user || !body) return;
-    const { error } = await supabase.from("content_items").insert({
-      user_id: user.id,
-      ...(brandId ? { brand_id: brandId } : {}),
-      platform: platformLabel,
-      content_type: item.contentType || "My take / Opinion",
-      topic: title,
-      body,
-      status,
-      scheduled_at: status === "scheduled" ? effectiveDate : null,
-    });
-    if (error) {
-      toast.error("Couldn't save", { description: error.message });
-    } else {
+    if (!user || !body || saving) return;
+    setSaving(true);
+    try {
+      const scheduledAt = status === "scheduled" && effectiveDate ? new Date(effectiveDate).toISOString() : null;
+      if (status === "scheduled" && !scheduledAt) {
+        toast.error("No date set for this slot — saving as draft instead.");
+        status = "draft";
+      }
+      const { error } = await supabase.from("content_items").insert({
+        user_id: user.id,
+        ...(brandId ? { brand_id: brandId } : {}),
+        platform: platformLabel,
+        content_type: item.contentType || "My take / Opinion",
+        topic: title,
+        body,
+        status,
+        scheduled_at: scheduledAt,
+      });
+      if (error) throw error;
       toast.success(status === "scheduled" ? "Scheduled" : "Saved to drafts");
+      onClose();
+    } catch (e: any) {
+      toast.error("Couldn't save", { description: (e as Error)?.message });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handlePublish() {
+    if (!user || !body || publishing) return;
+    const rawPlatform = platformLabel.toLowerCase();
+    const targetPlatform = rawPlatform.includes("linkedin")
+      ? "linkedin"
+      : rawPlatform.includes("facebook")
+      ? "facebook"
+      : rawPlatform.includes("instagram")
+      ? "instagram"
+      : rawPlatform.includes("twitter") || rawPlatform.includes("x /")
+      ? "twitter"
+      : null;
+
+    if (!targetPlatform || targetPlatform !== "linkedin") {
+      toast.error(`Direct publishing not yet supported for ${platformLabel}`, {
+        description: "Copy the content and post manually, or save to drafts.",
+      });
+      return;
+    }
+
+    setPublishing(true);
+    try {
+      const connsQ = supabase.from("social_connections").select("platform");
+      const { data: conns } = await (brandId ? connsQ.eq("brand_id", brandId) : connsQ.eq("user_id", user.id));
+      const isConnected = (conns ?? []).some((c) => (c.platform ?? "").toLowerCase() === targetPlatform);
+      if (!isConnected) {
+        toast.error("Connect LinkedIn in Settings to publish directly", {
+          action: { label: "Settings", onClick: () => window.location.assign("/app/settings") },
+        });
+        return;
+      }
+      const content = body.trim();
+      if (!content) throw new Error("Post is empty");
+      const { data, error } = await supabase.functions.invoke("publish-social-post", {
+        body: { user_id: user.id, platform: "linkedin", content },
+      });
+      if (error) throw error;
+      if (data?.error === "multiple_destinations_available") {
+        toast.error("Multiple LinkedIn destinations found", {
+          description: "Open Social Queue to choose a destination before publishing.",
+        });
+        return;
+      }
+      if (data?.error) throw new Error(data.error);
+      toast.success("Published to LinkedIn.");
+      onClose();
+    } catch (e: any) {
+      toast.error("Publish failed", { description: (e as Error)?.message });
+    } finally {
+      setPublishing(false);
     }
   }
 
@@ -609,8 +680,11 @@ function GenerateModal({
           borderRadius: 14,
           width: 520,
           maxWidth: "94vw",
+          maxHeight: "90dvh",
           border: "0.5px solid #ECEAE5",
           overflow: "hidden",
+          display: "flex",
+          flexDirection: "column",
         }}
       >
         {/* Header */}
@@ -671,8 +745,9 @@ function GenerateModal({
               style={{
                 padding: "16px 20px",
                 borderBottom: "0.5px solid #ECEAE5",
-                maxHeight: 200,
                 overflowY: "auto",
+                flex: 1,
+                minHeight: 0,
               }}
             >
               <div
@@ -714,67 +789,118 @@ function GenerateModal({
               </div>
             )}
 
-            <div
-              style={{ padding: "14px 20px", display: "flex", flexDirection: "column", gap: 10 }}
-            >
+            <div style={{ padding: "14px 20px", display: "flex", flexDirection: "column", gap: 8 }}>
+              {/* Row 1: Copy, Save draft, Schedule */}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
-                {[
-                  { label: "Copy", onClick: copyText },
-                  { label: "Save draft", onClick: () => saveDraft("draft") },
-                  { label: "Schedule", onClick: () => saveDraft("scheduled") },
-                ].map((b) => (
-                  <button
-                    key={b.label}
-                    onClick={b.onClick}
-                    style={{
-                      border: "1px solid #E85A46",
-                      borderRadius: 20,
-                      fontSize: 12,
-                      fontWeight: 500,
-                      background: "transparent",
-                      color: "#15171C",
-                      padding: "8px 0",
-                      cursor: "pointer",
-                    }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#FEF1EE")}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-                  >
-                    {b.label}
-                  </button>
-                ))}
+                <button
+                  onClick={copyText}
+                  disabled={saving || publishing}
+                  style={{
+                    border: "1px solid #ECEAE5",
+                    borderRadius: 8,
+                    fontSize: 12,
+                    fontWeight: 500,
+                    background: "#fff",
+                    color: "#15171C",
+                    padding: "9px 0",
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 5,
+                    opacity: (saving || publishing) ? 0.5 : 1,
+                  }}
+                >
+                  {copied ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
+                </button>
+                <button
+                  onClick={() => saveDraft("draft")}
+                  disabled={saving || publishing}
+                  style={{
+                    border: "1px solid #ECEAE5",
+                    borderRadius: 8,
+                    fontSize: 12,
+                    fontWeight: 500,
+                    background: "#fff",
+                    color: "#15171C",
+                    padding: "9px 0",
+                    cursor: saving ? "not-allowed" : "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 5,
+                    opacity: (saving || publishing) ? 0.5 : 1,
+                  }}
+                >
+                  {saving ? <Loader2 size={12} style={{ animation: "spin 0.8s linear infinite" }} /> : <BookmarkPlus size={12} />}
+                  {saving ? "Saving…" : "Save draft"}
+                </button>
+                <button
+                  onClick={() => saveDraft("scheduled")}
+                  disabled={saving || publishing}
+                  style={{
+                    border: "1px solid #ECEAE5",
+                    borderRadius: 8,
+                    fontSize: 12,
+                    fontWeight: 500,
+                    background: "#fff",
+                    color: "#15171C",
+                    padding: "9px 0",
+                    cursor: saving ? "not-allowed" : "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 5,
+                    opacity: (saving || publishing) ? 0.5 : 1,
+                  }}
+                >
+                  {saving ? <Loader2 size={12} style={{ animation: "spin 0.8s linear infinite" }} /> : <CalendarClock size={12} />}
+                  Schedule
+                </button>
               </div>
+
+              {/* Row 2: Publish now */}
               <button
-                onClick={() => toast.info("Connect your platform in Settings to publish directly.")}
+                onClick={handlePublish}
+                disabled={saving || publishing}
                 style={{
                   width: "100%",
-                  background: "#E85A46",
+                  background: publishing ? "#c94535" : "#E85A46",
                   color: "#fff",
                   border: "none",
-                  borderRadius: 20,
+                  borderRadius: 8,
                   fontSize: 13,
-                  fontWeight: 500,
-                  padding: 11,
-                  cursor: "pointer",
+                  fontWeight: 600,
+                  padding: "11px 0",
+                  cursor: publishing ? "not-allowed" : "pointer",
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
                   gap: 8,
+                  opacity: (saving || publishing) ? 0.8 : 1,
                 }}
               >
-                <Send size={14} /> Publish now
+                {publishing
+                  ? <><Loader2 size={14} style={{ animation: "spin 0.8s linear infinite" }} /> Publishing…</>
+                  : <><Send size={14} /> Publish now</>
+                }
               </button>
+
+              {/* Row 3: Regenerate */}
               <button
-                onClick={() => void run()}
+                onClick={() => { if (!loading) void run(); }}
+                disabled={loading || saving || publishing}
                 style={{
                   background: "none",
                   border: "none",
                   color: "#9A9896",
                   fontSize: 11,
-                  cursor: "pointer",
+                  cursor: (loading || saving || publishing) ? "not-allowed" : "pointer",
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
                   gap: 4,
+                  opacity: (loading || saving || publishing) ? 0.4 : 1,
                 }}
               >
                 <RefreshCw size={11} /> Regenerate
