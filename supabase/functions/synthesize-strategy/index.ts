@@ -1686,15 +1686,21 @@ Deno.serve(async (req) => {
       } catch (e) {
         return { ok: false, reason: `parse error: ${String(e)}` };
       }
-      // Defensive: some tool-call streams return enhanced_foundation as a
-      // JSON-encoded string instead of an object. Re-parse so downstream
-      // consumers (validation, persistence, UI) see a proper object.
+      // Defensive: model occasionally returns enhanced_foundation as a JSON-encoded
+      // string or as an array wrapping the real object. Coerce to plain object so
+      // downstream persistence and UI always receive the correct shape.
       if (typeof parsed?.enhanced_foundation === "string") {
-        try {
-          parsed.enhanced_foundation = JSON.parse(parsed.enhanced_foundation);
-        } catch {
-          // leave as-is; validation will flag if required keys are missing
-        }
+        try { parsed.enhanced_foundation = JSON.parse(parsed.enhanced_foundation); } catch { /* leave as-is */ }
+      }
+      if (Array.isArray(parsed?.enhanced_foundation)) {
+        const first = parsed.enhanced_foundation[0];
+        parsed.enhanced_foundation = typeof first === "string"
+          ? (() => { try { return JSON.parse(first); } catch { return {}; } })()
+          : (first && typeof first === "object" ? first : {});
+      }
+      // Final guard: if still not a plain object, reset to empty so validation fails cleanly.
+      if (!parsed?.enhanced_foundation || typeof parsed.enhanced_foundation !== "object" || Array.isArray(parsed.enhanced_foundation)) {
+        parsed.enhanced_foundation = {};
       }
       const missing = REQUIRED_TOP_FIELDS.filter((k) => {
         const v = parsed?.[k];
