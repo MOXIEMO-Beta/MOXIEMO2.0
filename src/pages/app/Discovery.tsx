@@ -672,7 +672,6 @@ export default function Discovery() {
           copy[copy.length - 1] = finalAssistant;
           return copy;
         });
-        setCompleted(true);
       } else {
         setMessages(newHistory);
       }
@@ -985,7 +984,7 @@ export default function Discovery() {
           </div>
         </div>
       )}
-      {lane === null && !completed && (
+      {lane === null && !completed && !showBuildReview && (
         <div className="flex-1 overflow-y-auto px-4 lg:px-10 py-10" style={{ backgroundColor: "#FAFAF8" }}>
           <div className="max-w-4xl xl:max-w-5xl mx-auto">
             <div className="rounded-2xl border border-border bg-background p-6 lg:p-8 shadow-sm">
