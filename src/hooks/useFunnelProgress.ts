@@ -35,10 +35,22 @@ function writeFunnelCache(userId: string, step: FunnelStep) {
 
 // Single parallel query — no sequential round-trips.
 async function deriveFunnelStep(userId: string): Promise<FunnelStep> {
+  // Look up primary brand so we can OR-filter by both user_id and brand_id.
+  const { data: brandRow } = await supabase
+    .from("brands")
+    .select("id")
+    .eq("owner_id", userId)
+    .eq("is_primary", true)
+    .maybeSingle();
+  const brandId = (brandRow as { id?: string } | null)?.id ?? null;
+  const orFilter = brandId
+    ? `user_id.eq.${userId},brand_id.eq.${brandId}`
+    : `user_id.eq.${userId}`;
+
   const [profileRes, discoveryRes, strategyRes, accountRes] = await Promise.all([
     supabase.from("profiles").select("onboarding_completed").eq("id", userId).maybeSingle(),
-    supabase.from("discovery_sessions").select("id").eq("user_id", userId).eq("status", "completed").limit(1).maybeSingle(),
-    supabase.from("strategies").select("id").eq("user_id", userId).maybeSingle(),
+    supabase.from("discovery_sessions").select("id").or(orFilter).eq("status", "completed").limit(1).maybeSingle(),
+    supabase.from("strategies").select("id").or(orFilter).maybeSingle(),
     supabase.from("accounts").select("plan, subscription_status").eq("owner_id", userId).maybeSingle(),
   ]);
 

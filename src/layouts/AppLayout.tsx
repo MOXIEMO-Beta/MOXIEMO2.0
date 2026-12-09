@@ -21,7 +21,7 @@ const ALWAYS_ALLOWED = ["/app/settings", "/app/admin", "/app/discovery", "/app/u
 export default function AppLayout() {
   const { pathname } = useLocation();
   const { user, isAdmin, adminLoading } = useAuth();
-  const { discoveryComplete, strategyExists, loading: progressLoading } = useAppProgress();
+  const { discoveryComplete, strategyExists, synthesizing, loading: progressLoading } = useAppProgress();
   const { plan, subscriptionStatus, loading: planLoading } = usePlan();
   const [notifOpen, setNotifOpen] = useState(false);
 
@@ -54,7 +54,7 @@ export default function AppLayout() {
   // Funnel gate — only for non-admins on non-allowed routes.
   if (!knownAdmin && !onAllowedRoute && !justPaid) {
     if (!discoveryComplete) return <Navigate to="/discovery" replace />;
-    if (!strategyExists) return <Navigate to="/strategy/preview" replace />;
+    if (!strategyExists && !synthesizing) return <Navigate to="/strategy/preview" replace />;
     if (!isActivePaid) return <Navigate to="/strategy/preview" replace />;
   }
 

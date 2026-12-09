@@ -44,11 +44,17 @@ export function PlanProvider({ children }: { children: ReactNode }) {
 
   const planCache = user ? readPlanCache(user.id) : null;
 
+  // If user just returned from Stripe checkout, force a fresh fetch even if cache exists.
+  // This prevents the brief "inactive" flash while the webhook catches up.
+  const justPaid = (() => {
+    try { return !!sessionStorage.getItem("moxie_just_paid"); } catch { return false; }
+  })();
+
   const [plan, setPlan] = useState<PlanId>(planCache?.plan ?? "clarity");
   const [subscriptionStatus, setSubscriptionStatus] = useState<string>(planCache?.subscriptionStatus ?? "inactive");
   const [usage, setUsage] = useState<Usage>(null);
-  // If cache hit, don't block rendering — refresh silently in background.
-  const [loading, setLoading] = useState(planCache === null);
+  // If cache hit AND user didn't just pay, don't block rendering.
+  const [loading, setLoading] = useState(planCache === null || justPaid);
   const [upgradeOpen, setUpgradeOpen] = useState<PlanId | null>(null);
 
   const fetchAll = useCallback(async () => {

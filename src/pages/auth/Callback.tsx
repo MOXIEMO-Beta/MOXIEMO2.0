@@ -56,9 +56,14 @@ export default function AuthCallback() {
           }
         }
 
-        // Wait for Supabase to process the hash/PKCE exchange and establish the session
-        await new Promise((r) => setTimeout(r, 500));
-        const { data: { session } } = await supabase.auth.getSession();
+        // Wait for Supabase to process the hash/PKCE exchange.
+        // Retry up to 8 times with 500ms gaps (4s max) instead of a blind 500ms sleep.
+        let session = null;
+        for (let attempt = 0; attempt < 8; attempt++) {
+          const { data } = await supabase.auth.getSession();
+          if (data.session) { session = data.session; break; }
+          await new Promise((r) => setTimeout(r, 500));
+        }
 
         if (!session?.user) {
           navigate("/auth?mode=signin", { replace: true });

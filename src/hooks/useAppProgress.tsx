@@ -5,6 +5,7 @@ import { useAuth } from "./useAuth";
 type AppProgress = {
   discoveryComplete: boolean;
   strategyExists: boolean;
+  synthesizing: boolean;
   loading: boolean;
   refresh: () => void;
 };
@@ -12,6 +13,7 @@ type AppProgress = {
 const Ctx = createContext<AppProgress>({
   discoveryComplete: false,
   strategyExists: false,
+  synthesizing: false,
   loading: true,
   refresh: () => {},
 });
@@ -37,6 +39,7 @@ export function AppProgressProvider({ children }: { children: ReactNode }) {
 
   const [discoveryComplete, setDiscoveryComplete] = useState(cached?.discoveryComplete ?? false);
   const [strategyExists, setStrategyExists] = useState(cached?.strategyExists ?? false);
+  const [synthesizing, setSynthesizing] = useState(false);
   // If we have a cache hit, don't block — load: false immediately, refresh in background.
   const [loading, setLoading] = useState(cached === null);
 
@@ -44,23 +47,52 @@ export function AppProgressProvider({ children }: { children: ReactNode }) {
     if (!user) {
       setDiscoveryComplete(false);
       setStrategyExists(false);
+      setSynthesizing(false);
       setLoading(false);
       return;
     }
-    const [sessRes, stratRes] = await Promise.all([
-      supabase.from("discovery_sessions").select("status")
-        .eq("user_id", user.id)
+
+    // Look up primary brand_id so we can query by either user_id OR brand_id.
+    const { data: brandRow } = await supabase
+      .from("brands")
+      .select("id")
+      .eq("owner_id", user.id)
+      .eq("is_primary", true)
+      .maybeSingle();
+    const brandId = (brandRow as { id?: string } | null)?.id ?? null;
+
+    const orFilter = brandId
+      ? `user_id.eq.${user.id},brand_id.eq.${brandId}`
+      : `user_id.eq.${user.id}`;
+
+    const [sessRes, stratRes, synthRes] = await Promise.all([
+      supabase
+        .from("discovery_sessions")
+        .select("status")
+        .or(orFilter)
         .eq("status", "completed")
         .limit(1)
         .maybeSingle(),
-      supabase.from("strategies").select("id")
-        .eq("user_id", user.id)
+      supabase
+        .from("strategies")
+        .select("id")
+        .or(orFilter)
+        .maybeSingle(),
+      supabase
+        .from("discovery_sessions")
+        .select("synthesis_status")
+        .or(orFilter)
+        .in("synthesis_status" as any, ["pending", "in_progress"])
+        .limit(1)
         .maybeSingle(),
     ]);
+
     const dc = !!sessRes.data;
     const se = !!stratRes.data;
+    const sy = !!synthRes.data;
     setDiscoveryComplete(dc);
     setStrategyExists(se);
+    setSynthesizing(sy);
     setLoading(false);
     writeCache(user.id, { discoveryComplete: dc, strategyExists: se });
   }, [user]);
@@ -74,7 +106,7 @@ export function AppProgressProvider({ children }: { children: ReactNode }) {
   }, [fetch, user]);
 
   return (
-    <Ctx.Provider value={{ discoveryComplete, strategyExists, loading, refresh: fetch }}>
+    <Ctx.Provider value={{ discoveryComplete, strategyExists, synthesizing, loading, refresh: fetch }}>
       {children}
     </Ctx.Provider>
   );

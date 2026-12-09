@@ -503,8 +503,20 @@ export default function Strategy() {
           ? [vg.sentenceStructure]
           : [],
         fullExample: vg.sentenceStructure?.example || "",
-        wordsToUse: Array.isArray(vg.vocabulary?.use) ? vg.vocabulary.use : [],
-        wordsToAvoid: Array.isArray(vg.vocabulary?.avoid) ? vg.vocabulary.avoid : (s?.avoid_phrases || []),
+        wordsToUse: Array.isArray(vg.vocabulary?.use) && vg.vocabulary.use.length > 0
+          ? vg.vocabulary.use
+          : Array.isArray(ef.vocabulary?.use) && ef.vocabulary.use.length > 0
+          ? ef.vocabulary.use
+          : [],
+        wordsToAvoid: Array.isArray(vg.vocabulary?.avoid) && vg.vocabulary.avoid.length > 0
+          ? vg.vocabulary.avoid
+          : Array.isArray(ef.vocabulary?.avoid) && ef.vocabulary.avoid.length > 0
+          ? ef.vocabulary.avoid
+          : Array.isArray(s?.avoid_phrases)
+          ? s.avoid_phrases
+          : typeof s?.avoid_phrases === "string" && s.avoid_phrases
+          ? s.avoid_phrases.split(/[,;]+/).map((x: string) => x.trim()).filter(Boolean)
+          : [],
         toneByPlatform: vg.toneByPlatform || {},
         voiceExamples: vg.voiceExamples || {},
         neverSoundLikeRich: vg.neverSoundLike || [],

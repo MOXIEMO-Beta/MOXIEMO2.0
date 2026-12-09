@@ -93,7 +93,8 @@ type Props = {
 };
 
 export function PlanPicker({ defaultSelected = "momentum", recommendedPlan, onSuccess, cancelUrl }: Props) {
-  const { plan: currentPlan } = usePlan();
+  const { plan: currentPlan, subscriptionStatus } = usePlan();
+  const isActivePaid = ["clarity", "momentum"].includes(currentPlan) && subscriptionStatus === "active";
   const [selectedPlan, setSelectedPlan] = useState<string>(defaultSelected);
   const [upgradingPlan, setUpgradingPlan] = useState<string | null>(null);
   const [transitionCode, setTransitionCode] = useState("");
@@ -167,7 +168,7 @@ export function PlanPicker({ defaultSelected = "momentum", recommendedPlan, onSu
           const isLoading = upgradingPlan === p.plan;
           const isAnyLoading = upgradingPlan !== null;
           const isSelected = selectedPlan === p.plan;
-          const isCurrent = currentPlan === p.plan;
+          const isCurrent = isActivePaid && currentPlan === p.plan;
           const isRecommended = recommendedPlan ? p.plan === recommendedPlan : p.recommended;
 
           return (
