@@ -379,6 +379,18 @@ export default function StrategyPreview() {
     poll();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Paid user already has a strategy — skip generating screen, go straight to glimpse.
+  useEffect(() => {
+    if (planLoading) return;
+    if (searchParams.get("upgraded") === "1") return;
+    if (!isPaid) return;
+    advance("paid");
+    fetchStrategy().then((strat) => {
+      if (strat?.id) fetchPaidSections(strat.id);
+      setPhase("glimpse");
+    });
+  }, [isPaid, planLoading]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Fetch free columns + diagnosis section. Called on first load.
   const fetchStrategy = useCallback(async (): Promise<Strategy | null> => {
     if (!user) return null;
