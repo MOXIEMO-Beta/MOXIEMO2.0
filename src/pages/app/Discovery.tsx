@@ -946,6 +946,7 @@ export default function Discovery() {
   async function restart() {
     if (!user || !sessionId) return;
     setCompleted(false);
+    setShowBuildReview(false);
     setMessages([]);
     await supabase
       .from("discovery_sessions")
