@@ -370,8 +370,8 @@ export default function Content() {
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
-    (async () => {
-      setLoading(true);
+    async function fetchAll(silent = false) {
+      if (!silent) setLoading(true);
       const stratQ = supabase
         .from("strategies")
         .select("positioning_statement, ideal_client, pain_point, transformation, voice_attributes, anti_positioning, methodology, primary_channel, content_pillars, enhanced_foundation");
@@ -389,10 +389,17 @@ export default function Content() {
       setStrategy(stratRes.data ?? null);
       setItems((itemsRes.data ?? []) as ContentItem[]);
       setProfile((profileRes.data as any) ?? null);
-      setLoading(false);
-    })();
+      if (!silent) setLoading(false);
+    }
+    fetchAll();
+
+    function onVisible() {
+      if (!document.hidden) fetchAll(true);
+    }
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [user, brandId]);
 
