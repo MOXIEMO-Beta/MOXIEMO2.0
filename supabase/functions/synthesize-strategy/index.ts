@@ -1489,7 +1489,6 @@ Deno.serve(async (req) => {
                         },
                       },
                     },
-                  },
                     actionPlan: {
                       type: "object",
                       description: "A concrete 30-day action plan broken into 4 weeks. Derive tasks from the transcript — be specific, not generic.",
