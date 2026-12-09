@@ -743,6 +743,7 @@ export default function Content() {
               setItems((prev) => [newItem, ...prev]);
               setTab(status === "scheduled" ? "queue" : "drafts");
             }}
+            onStrategyUpdate={(fresh) => setStrategy(fresh)}
           />
         </TabsContent>
 

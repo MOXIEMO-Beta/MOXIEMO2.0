@@ -1,5 +1,4 @@
 import { useMemo, useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useBrand } from "@/hooks/useBrand";
@@ -139,10 +138,36 @@ function downloadCsv(rows: ResolvedCalendarItem[]) {
 }
 
 // ---------- Main component ----------
-export default function ContentCalendarTab({ strategy, loading: strategyLoading, onSaved }: { strategy: any; loading?: boolean; onSaved?: (item: any, status: "draft" | "scheduled") => void }) {
-  const navigate = useNavigate();
+export default function ContentCalendarTab({ strategy, loading: strategyLoading, onSaved, onStrategyUpdate }: { strategy: any; loading?: boolean; onSaved?: (item: any, status: "draft" | "scheduled") => void; onStrategyUpdate?: (s: any) => void }) {
   const { user } = useAuth();
   const { checkGenerationLimit, handleGenerationResponse } = usePlan();
+  const [generating, setGenerating] = useState(false);
+
+  async function handleGenerate() {
+    if (!strategy?.id || generating) return;
+    const check = await checkGenerationLimit();
+    if (!check.allowed) { handleGenerationResponse({ limit_reached: true } as any); return; }
+    setGenerating(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("generate-execution-plan", { body: { strategy } });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      if (!data?.contentCalendar?.length) throw new Error("Calendar returned empty — please try again.");
+      // Fetch fresh strategy from DB so local state reflects exactly what was saved
+      const { data: fresh } = await supabase
+        .from("strategies")
+        .select("positioning_statement, ideal_client, pain_point, transformation, voice_attributes, anti_positioning, methodology, primary_channel, content_pillars, enhanced_foundation")
+        .eq("id", strategy.id)
+        .maybeSingle();
+      if (fresh) onStrategyUpdate?.(fresh);
+      toast.success("Content calendar ready!");
+    } catch (e: any) {
+      toast.error("Couldn't generate calendar", { description: e?.message || "Try again in a moment." });
+    } finally {
+      setGenerating(false);
+    }
+  }
+
   const ef = (strategy?.enhanced_foundation || {}) as any;
   const calRaw: CalItem[] = Array.isArray(ef.contentCalendar) ? ef.contentCalendar : [];
 
@@ -252,10 +277,11 @@ export default function ContentCalendarTab({ strategy, loading: strategyLoading,
             No content calendar yet
           </div>
           <div style={{ fontSize: 13, color: "#9A9896", marginBottom: 20 }}>
-            Generate your execution plan to get a 30-day content calendar built around your strategy.
+            Generate a 30-day content calendar built around your strategy.
           </div>
           <button
-            onClick={() => navigate("/app/strategy?tab=how-you-grow&autoGenerate=1")}
+            onClick={handleGenerate}
+            disabled={generating}
             style={{
               background: "#E85A46",
               color: "#fff",
@@ -264,10 +290,14 @@ export default function ContentCalendarTab({ strategy, loading: strategyLoading,
               padding: "10px 18px",
               fontSize: 13,
               fontWeight: 600,
-              cursor: "pointer",
+              cursor: generating ? "not-allowed" : "pointer",
+              opacity: generating ? 0.75 : 1,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 8,
             }}
           >
-            Generate execution plan →
+            {generating ? <><Loader2 size={13} className="animate-spin" /> Generating…</> : "Generate content calendar →"}
           </button>
         </div>
       </div>
