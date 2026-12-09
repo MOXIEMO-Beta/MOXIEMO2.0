@@ -13,6 +13,7 @@ import { ProtectedRoute } from "./components/ProtectedRoute.tsx";
 import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
 import ScrollToTop from "./components/ScrollToTop.tsx";
 import { CookieConsent } from "./components/CookieConsent";
+import { PageLoader as BrandedPageLoader } from "./components/ui/PageLoader";
 
 // ── Eagerly loaded: critical path (landing, auth, marketing shell) ──────────
 import Index from "./pages/Index.tsx";
@@ -92,10 +93,7 @@ const Admin           = lazy(() => import("./pages/app/Admin.tsx"));
 
 const queryClient = new QueryClient();
 
-// Minimal fallback: white screen with no layout shift
-const PageLoader = () => (
-  <div style={{ minHeight: "100vh", background: "#F7F5F1" }} aria-hidden="true" />
-);
+const PageLoader = () => <BrandedPageLoader />;
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
