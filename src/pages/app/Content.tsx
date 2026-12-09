@@ -736,7 +736,7 @@ export default function Content() {
 
         {/* CONTENT CALENDAR */}
         <TabsContent value="calendar" className="space-y-6">
-          <ContentCalendarTab strategy={strategy} />
+          <ContentCalendarTab strategy={strategy} loading={loading} />
         </TabsContent>
 
         {/* GENERATE */}

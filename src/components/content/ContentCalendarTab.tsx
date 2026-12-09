@@ -134,7 +134,7 @@ function downloadCsv(rows: ResolvedCalendarItem[]) {
 }
 
 // ---------- Main component ----------
-export default function ContentCalendarTab({ strategy }: { strategy: any }) {
+export default function ContentCalendarTab({ strategy, loading: strategyLoading }: { strategy: any; loading?: boolean }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { brandId } = useBrand();
@@ -221,6 +221,16 @@ export default function ContentCalendarTab({ strategy }: { strategy: any }) {
     }
   }
 
+  if (strategyLoading || (calendar.length === 0 && !overridesLoaded)) {
+    return (
+      <div style={{ padding: "28px 0" }}>
+        {[1, 2, 3].map((i) => (
+          <div key={i} style={{ height: 80, borderRadius: 10, background: "#ECEAE5", marginBottom: 12, opacity: 0.5, animation: "pulse 1.5s ease-in-out infinite" }} />
+        ))}
+      </div>
+    );
+  }
+
   if (calendar.length === 0) {
     return (
       <div style={{ padding: "28px 0" }}>
@@ -235,13 +245,13 @@ export default function ContentCalendarTab({ strategy }: { strategy: any }) {
         >
           <CalendarIcon size={32} color="#ECEAE5" style={{ margin: "0 auto 12px" }} />
           <div style={{ fontSize: 15, fontWeight: 600, color: "#15171C", marginBottom: 6 }}>
-            Your content calendar isn't ready yet
+            No content calendar yet
           </div>
           <div style={{ fontSize: 13, color: "#9A9896", marginBottom: 20 }}>
-            Complete your strategy to unlock your 30-day content calendar.
+            Generate your execution plan to get a 30-day content calendar built around your strategy.
           </div>
           <button
-            onClick={() => navigate("/app/strategy")}
+            onClick={() => navigate("/app/strategy?tab=how-you-grow")}
             style={{
               background: "#E85A46",
               color: "#fff",
@@ -253,7 +263,7 @@ export default function ContentCalendarTab({ strategy }: { strategy: any }) {
               cursor: "pointer",
             }}
           >
-            Go to Strategy →
+            Generate execution plan →
           </button>
         </div>
       </div>
