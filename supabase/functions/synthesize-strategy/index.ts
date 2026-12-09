@@ -1215,20 +1215,19 @@ Deno.serve(async (req) => {
       console.warn("[synthesize-strategy] diagnosis stage failed (non-blocking):", diagErr);
     }
 
-    // Dynamic max_tokens for BOTH lanes:
-    // - compressed input → 24000 (output is the same shape, smaller input)
-    // - uncompressed under 15k → 16384
-    // - compression failed but transcript was huge → 32000 safety net
+    // max_tokens capped at 8192 to stay within Supabase's 150s wall-clock limit.
+    // A complete strategy JSON (all sections + enhanced_foundation) is ~4000-6000
+    // tokens. Previous values (16k-32k) caused Claude to run for 150s+ and get
+    // killed by the runtime before writing any DB rows.
     let maxTokensForCall: number;
     if (isLane3) {
-      maxTokensForCall = 20000;
+      maxTokensForCall = 8192;
     } else if (compressedJson) {
-      maxTokensForCall = 24000;
+      maxTokensForCall = 8192;
     } else if (transcript.length < 15_000) {
-      maxTokensForCall = 16384;
+      maxTokensForCall = 8192;
     } else {
-      // We wanted to compress but couldn't — fall back to raw with extra headroom.
-      maxTokensForCall = 32000;
+      maxTokensForCall = 8192;
     }
 
     // Pre-synthesis prompt length logging so we can see when prompts balloon.
@@ -1597,10 +1596,9 @@ Deno.serve(async (req) => {
       onProgress: (bytes: number) => void;
     }): Promise<{ ok: true; toolJson: string; inputTokens: number; outputTokens: number; costUsd: number } | { ok: false; status: number; detail: string }> {
       const controller = new AbortController();
-      // Leave 40s buffer for DB writes + possible retry. Each attempt gets up to 240s.
-      // SSE path keeps connection alive via heartbeat — 240s is safe (Supabase isolate max ~400s).
-      // Claude can take 2-4 min for large outputs (24K-32K tokens for Lane 2/3).
-      const abortMs = Math.min(remainingMs() - 40_000, 240_000);
+      // 8192 max_tokens → Claude finishes in ~20-40s. Leave 50s for DB writes.
+      // Hard cap at 100s so we always finish within Supabase's 150s wall-clock limit.
+      const abortMs = Math.min(remainingMs() - 50_000, 100_000);
       const timer = setTimeout(() => controller.abort(), abortMs);
       const startedAt = Date.now();
       try {
