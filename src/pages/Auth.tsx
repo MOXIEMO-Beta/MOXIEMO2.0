@@ -100,24 +100,37 @@ export default function Auth() {
   if (authLoading || user) return <div style={{ minHeight: "100dvh", background: CREAM }} />;
 
   const authFormStyle = `
-    .auth-form-panel *, .auth-form-panel *::before, .auth-form-panel *::after {
+    .auth-root *, .auth-root *::before, .auth-root *::after {
       box-sizing: border-box;
     }
     .auth-form-panel input, .auth-form-panel button {
       max-width: 100%;
       width: 100%;
     }
+    /* Right panel: show from md (768px) upward */
+    @media (min-width: 768px) {
+      .auth-right-panel { display: flex !important; }
+    }
+    /* On mobile: form panel fills screen, centered */
+    @media (max-width: 767px) {
+      .auth-form-panel {
+        max-width: 100% !important;
+        width: 100% !important;
+        box-shadow: none !important;
+        padding: 32px 24px !important;
+      }
+    }
   `;
 
   return (
-    <div style={{ minHeight: "100dvh", display: "flex", background: CREAM, overflowX: "hidden" }}>
+    <div className="auth-root" style={{ minHeight: "100dvh", display: "flex", background: CREAM, overflowX: "hidden" }}>
       <style>{authFormStyle}</style>
 
       {/* ── LEFT — Form ─────────────────────────────────────────────────────── */}
       <div className="auth-form-panel" style={{
-        width: "100%", maxWidth: 480, flexShrink: 0, display: "flex", flexDirection: "column",
-        justifyContent: "center", padding: "clamp(24px, 5vw, 48px) clamp(20px, 6vw, 40px)",
-        background: "#fff", boxShadow: "2px 0 24px rgba(0,0,0,0.04)",
+        width: "100%", maxWidth: 440, flexShrink: 0, display: "flex", flexDirection: "column",
+        justifyContent: "center", padding: "clamp(32px, 5vw, 56px) clamp(28px, 5vw, 48px)",
+        background: "#fff", boxShadow: "2px 0 32px rgba(0,0,0,0.06)",
         boxSizing: "border-box", minWidth: 0,
       }}>
         {/* Logo */}
@@ -293,11 +306,11 @@ export default function Auth() {
       </div>
 
       {/* ── RIGHT — Dark panel with app preview ─────────────────────────────── */}
-      <div style={{
-        flex: 1, background: "#1A1B2E", display: "flex", flexDirection: "column",
-        justifyContent: "flex-start", padding: "48px 48px 0px", position: "relative", overflow: "hidden",
-        minWidth: 0,
-      }} className="hidden xl:flex">
+      <div className="auth-right-panel" style={{
+        flex: 1, background: "#1A1B2E", display: "none", flexDirection: "column",
+        justifyContent: "flex-start", padding: "clamp(32px, 4vw, 56px) clamp(28px, 4vw, 56px) 0",
+        position: "relative", overflow: "hidden", minWidth: 0,
+      }}>
 
         {/* Background glow */}
         <div style={{ position: "absolute", top: -120, right: -80, width: 400, height: 400, borderRadius: "50%", background: `${CORAL}18`, filter: "blur(80px)", pointerEvents: "none" }} />
@@ -309,10 +322,10 @@ export default function Auth() {
         </div>
 
         {/* Headline */}
-        <h2 style={{ fontSize: 32, fontWeight: 800, color: "#fff", lineHeight: 1.2, marginBottom: 6, letterSpacing: "-0.5px" }}>
+        <h2 style={{ fontSize: "clamp(22px, 2.8vw, 32px)", fontWeight: 800, color: "#fff", lineHeight: 1.2, marginBottom: 6, letterSpacing: "-0.5px" }}>
           MOXIEMO figures out what moves your brand forward.
         </h2>
-        <p style={{ fontSize: 18, fontWeight: 700, color: CORAL, fontStyle: "italic", marginBottom: 14 }}>
+        <p style={{ fontSize: "clamp(14px, 1.4vw, 18px)", fontWeight: 700, color: CORAL, fontStyle: "italic", marginBottom: 14 }}>
           MOXIE makes sure it happens.
         </p>
 
