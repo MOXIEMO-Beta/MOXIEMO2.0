@@ -349,7 +349,7 @@ const Content = ({ data }: any) => {
         </View>
       )}
       {quarters.map((q, i) => (
-        <View key={i} style={[s.card, { borderLeftWidth: 3, borderLeftColor: C.coral }]}>
+        <View key={i} style={[s.card, { borderLeftWidth: 3, borderLeftColor: C.coral }]} wrap={false}>
           <Text style={s.cardLabel}>{(q.label || `Q${i + 2}`).toUpperCase()}</Text>
           <Text style={{ fontSize: 14, fontFamily: "Helvetica-Bold", color: C.ink, marginBottom: 4 }}>{safe(q.theme)}</Text>
           {q.arc ? <Text style={[s.body, { marginBottom: 6 }]}>{safe(q.arc)}</Text> : null}
@@ -363,16 +363,20 @@ const Content = ({ data }: any) => {
             <View style={{ marginBottom: 6 }}>
               <Text style={{ fontSize: 8, color: C.muted, fontFamily: "Helvetica-Bold", letterSpacing: 1.5, marginBottom: 4 }}>CONTENT TOPICS</Text>
               {q.contentTopics.map((t: any, j: number) => (
-                <View key={j} style={{ marginBottom: 3 }} wrap={false}>
+                <View key={j} style={{ marginBottom: 3 }}>
                   <Text style={{ fontSize: 9, color: C.ink, fontFamily: "Helvetica-Bold" }}>W{t.week ?? j + 1}: {safe(t.topic)}</Text>
                   {t.keyMessage && <Text style={{ fontSize: 9, color: C.body, lineHeight: 1.4 }}>{safe(t.keyMessage)}</Text>}
                 </View>
               ))}
             </View>
           )}
-          {q.metric ? <Text style={{ fontSize: 9, color: C.muted, marginTop: 2 }}>METRIC · {safe(q.metric)}</Text> : null}
-          {q.cta ? <Text style={{ fontSize: 9, color: C.coral, fontFamily: "Helvetica-Bold" }}>CTA · {safe(q.cta)}</Text> : null}
-          {q.businessGoal ? <Text style={{ fontSize: 9, color: C.muted }}>BUSINESS GOAL · {safe(q.businessGoal)}</Text> : null}
+          {(q.metric || q.cta || q.businessGoal) ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+              {q.metric ? <Text style={{ fontSize: 9, color: C.muted }}>METRIC · {safe(q.metric)}</Text> : null}
+              {q.cta ? <Text style={{ fontSize: 9, color: C.coral, fontFamily: "Helvetica-Bold" }}>CTA · {safe(q.cta)}</Text> : null}
+              {q.businessGoal ? <Text style={{ fontSize: 9, color: C.muted }}>BUSINESS GOAL · {safe(q.businessGoal)}</Text> : null}
+            </View>
+          ) : null}
         </View>
       ))}
     </SectionPage>
@@ -412,6 +416,91 @@ const Calendar = ({ data }: any) => {
 };
 
 // ─── 04 Channels & Metrics ───────────────────────────────────────
+const ChannelBlock = ({ tier, c }: { tier: string; c: any }) => {
+  const tb = c.timeBreakdown || {};
+  const isPrimary = tier === "primary";
+  const headerBg = isPrimary ? C.navy : C.ink;
+  return (
+    <View style={{ marginBottom: 14 }}>
+      {/* Channel header — always stays with the first sub-block */}
+      <View style={{ backgroundColor: headerBg, borderRadius: "8 8 0 0" as any, paddingHorizontal: 14, paddingVertical: 10 }} wrap={false}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <Text style={{ fontSize: 8, color: C.coral, fontFamily: "Helvetica-Bold", letterSpacing: 1.8 }}>
+            {tier.toUpperCase()} CHANNEL
+          </Text>
+          {c.freq && <Text style={{ fontSize: 9, color: "rgba(255,255,255,0.6)" }}>{safe(c.freq)}</Text>}
+        </View>
+        <Text style={{ fontSize: 16, color: C.white, fontFamily: "Helvetica-Bold", marginTop: 4 }}>
+          {safe(c.name || c.fullName)}
+        </Text>
+        {c.tone && (
+          <Text style={{ fontSize: 10, color: "rgba(255,255,255,0.75)", marginTop: 4, lineHeight: 1.4 }}>{safe(c.tone)}</Text>
+        )}
+        {Array.isArray(c.rationale) && c.rationale.length > 0 && (
+          <View style={{ marginTop: 8 }}>
+            {c.rationale.slice(0, 3).map((r: any, i: number) => (
+              <Text key={i} style={{ fontSize: 9, color: "rgba(255,255,255,0.7)", lineHeight: 1.4, marginBottom: 2 }}>• {safe(r)}</Text>
+            ))}
+          </View>
+        )}
+      </View>
+
+      {/* Sub-sections — each is wrap={false} so they never split */}
+      <View style={{ borderWidth: 1, borderTopWidth: 0, borderColor: C.cardBorder, borderRadius: "0 0 8 8" as any, backgroundColor: C.white, overflow: "hidden" }}>
+        {Array.isArray(c.contentTypes) && c.contentTypes.length > 0 && (
+          <View style={{ padding: 12, borderBottomWidth: 1, borderBottomColor: C.rule }} wrap={false}>
+            <Text style={{ fontSize: 8, color: C.coral, fontFamily: "Helvetica-Bold", letterSpacing: 1.5, marginBottom: 6 }}>CONTENT TYPES</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+              {c.contentTypes.map((t: any, i: number) => (
+                <Text key={i} style={{ fontSize: 9, color: C.body, backgroundColor: C.coralSoft, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 }}>{safe(t)}</Text>
+              ))}
+            </View>
+          </View>
+        )}
+        {Array.isArray(c.schedule) && c.schedule.length > 0 && (
+          <View style={{ padding: 12, borderBottomWidth: 1, borderBottomColor: C.rule }} wrap={false}>
+            <Text style={{ fontSize: 8, color: C.coral, fontFamily: "Helvetica-Bold", letterSpacing: 1.5, marginBottom: 6 }}>POSTING SCHEDULE</Text>
+            {c.schedule.map((p: any, i: number) => (
+              <View key={i} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 3, borderTopWidth: i ? 1 : 0, borderTopColor: C.rule }}>
+                <Text style={{ fontSize: 9, color: C.ink, fontFamily: "Helvetica-Bold" }}>{safe(p.day)}{p.time ? ` · ${safe(p.time)}` : ""}</Text>
+                <Text style={{ fontSize: 9, color: C.body }}>{safe(p.type)}{p.example ? ` — ${safe(p.example)}` : ""}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+        {c.metrics && Object.keys(c.metrics).filter(k => (c.metrics as any)[k]).length > 0 && (
+          <View style={{ padding: 12, borderBottomWidth: 1, borderBottomColor: C.rule }} wrap={false}>
+            <Text style={{ fontSize: 8, color: C.coral, fontFamily: "Helvetica-Bold", letterSpacing: 1.5, marginBottom: 6 }}>TARGET METRICS</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {Object.entries(c.metrics).filter(([_, v]) => v).map(([k, v]) => (
+                <View key={k} style={{ flex: 1, minWidth: 120, backgroundColor: "#f5f6f8", borderRadius: 6, padding: 8 }}>
+                  <Text style={{ fontSize: 8, color: C.muted, fontFamily: "Helvetica-Bold", letterSpacing: 1, marginBottom: 2 }}>{k.replace(/([A-Z])/g, " $1").toUpperCase()}</Text>
+                  <Text style={{ fontSize: 10, color: C.ink, fontFamily: "Helvetica-Bold" }}>{safe(v)}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+        {(c.hrs || Object.keys(tb).filter(k => (tb as any)[k]).length > 0) && (
+          <View style={{ padding: 12 }} wrap={false}>
+            <Text style={{ fontSize: 8, color: C.muted, fontFamily: "Helvetica-Bold", letterSpacing: 1.5, marginBottom: 6 }}>
+              TIME COMMITMENT{c.hrs ? ` · ${safe(c.hrs)}` : ""}
+            </Text>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {Object.entries(tb).filter(([_, v]) => v).map(([k, v]) => (
+                <View key={k} style={{ flex: 1, backgroundColor: "#f5f6f8", borderRadius: 6, padding: 8 }}>
+                  <Text style={{ fontSize: 8, color: C.muted, letterSpacing: 1, marginBottom: 2 }}>{k.replace(/([A-Z])/g, " $1").toUpperCase()}</Text>
+                  <Text style={{ fontSize: 10, color: C.ink, fontFamily: "Helvetica-Bold" }}>{safe(v)}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+};
+
 const ChannelsMetrics = ({ data }: any) => {
   const ch = data?.channels || {};
   const met = data?.metrics || {};
@@ -428,55 +517,7 @@ const ChannelsMetrics = ({ data }: any) => {
     <SectionPage label="04 · CHANNELS & METRICS" title="Where & How We Measure">
       {(["primary", "secondary", "tertiary"] as const).map((tier) => {
         const c = ch[tier]; if (!c) return null;
-        const tb = c.timeBreakdown || {};
-        return (
-          <View key={tier} style={s.card}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 6 }}>
-              <Text style={[s.cardLabel, { fontSize: 8 }]}>{tier.toUpperCase()} · {safe(c.name || c.fullName)}</Text>
-              {c.freq && <Text style={{ fontSize: 9, color: C.muted }}>{safe(c.freq)}</Text>}
-            </View>
-            {c.tone && <Text style={[s.body, { marginBottom: 6 }]}>{safe(c.tone)}</Text>}
-            {Array.isArray(c.rationale) && c.rationale.length > 0 && (
-              <View style={{ marginBottom: 6 }}>
-                {c.rationale.map((r: any, i: number) => (
-                  <Text key={i} style={{ fontSize: 9, color: C.body, lineHeight: 1.4 }}>• {safe(r)}</Text>
-                ))}
-              </View>
-            )}
-            {Array.isArray(c.contentTypes) && c.contentTypes.length > 0 && (
-              <View style={{ marginBottom: 6 }}>
-                <Text style={{ fontSize: 8, color: C.coral, fontFamily: "Helvetica-Bold", letterSpacing: 1.5, marginBottom: 3 }}>CONTENT TYPES</Text>
-                {c.contentTypes.map((t: any, i: number) => (
-                  <Text key={i} style={{ fontSize: 9, color: C.body }}>• {safe(t)}</Text>
-                ))}
-              </View>
-            )}
-            {Array.isArray(c.schedule) && c.schedule.length > 0 && (
-              <View style={{ marginBottom: 6 }}>
-                <Text style={{ fontSize: 8, color: C.coral, fontFamily: "Helvetica-Bold", letterSpacing: 1.5, marginBottom: 3 }}>POSTING SCHEDULE</Text>
-                {c.schedule.map((p: any, i: number) => (
-                  <Text key={i} style={{ fontSize: 9, color: C.body }}>• {safe(p.day)}{p.time ? ` · ${safe(p.time)}` : ""} — {safe(p.type)}{p.example ? `: ${safe(p.example)}` : ""}</Text>
-                ))}
-              </View>
-            )}
-            {c.metrics && Object.keys(c.metrics).length > 0 && (
-              <View style={{ marginBottom: 6 }}>
-                <Text style={{ fontSize: 8, color: C.coral, fontFamily: "Helvetica-Bold", letterSpacing: 1.5, marginBottom: 3 }}>TARGET METRICS</Text>
-                {Object.entries(c.metrics).filter(([_, v]) => v).map(([k, v]) => (
-                  <Text key={k} style={{ fontSize: 9, color: C.body }}>• {k.replace(/([A-Z])/g, " $1")}: {safe(v)}</Text>
-                ))}
-              </View>
-            )}
-            {(c.hrs || Object.keys(tb).length > 0) && (
-              <View>
-                <Text style={{ fontSize: 8, color: C.muted, fontFamily: "Helvetica-Bold", letterSpacing: 1.5, marginBottom: 3 }}>TIME COMMITMENT {c.hrs ? `· ${safe(c.hrs)}` : ""}</Text>
-                {Object.entries(tb).filter(([_, v]) => v).map(([k, v]) => (
-                  <Text key={k} style={{ fontSize: 9, color: C.body }}>• {k.replace(/([A-Z])/g, " $1")}: {safe(v)}</Text>
-                ))}
-              </View>
-            )}
-          </View>
-        );
+        return <ChannelBlock key={tier} tier={tier} c={c} />;
       })}
       {(primary.name || primary.target?.weekly || primary.target?.monthly) && (
         <View style={{ backgroundColor: C.navy, borderRadius: 8, padding: 14, marginBottom: 10 }} wrap={false}>

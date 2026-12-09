@@ -553,9 +553,16 @@ export default function Strategy() {
         whyYouWin: cp.whyYouWin,
       },
       messagingFormats: {
-        oneLiner: mv.oneliner || mv.oneLiner,
-        short: mv.short,
-        elevator: mv.elevator,
+        oneLiner: mv.oneliner || mv.oneLiner || (ef.positioningVariations?.tweet) || "",
+        short: mv.short || ef.positioningVariations?.short || (s?.positioning_statement ? s.positioning_statement.slice(0, 160) : ""),
+        elevator: mv.elevator || ef.positioningVariations?.elevator || (() => {
+          const ic = s?.ideal_client || s?.target_audience || "";
+          const pain = s?.pain_point || ef.positioningBreakdown?.painPoint || "";
+          const transform = s?.transformation || ef.positioningBreakdown?.transformation || "";
+          const ps = s?.positioning_statement || "";
+          if (ps && ic) return `I work with ${ic.toLowerCase()}${pain ? ` who struggle with ${pain.toLowerCase()}` : ""}. ${transform ? `I help them ${transform.toLowerCase()}. ` : ""}${ps}`;
+          return ps || "";
+        })(),
       },
       actionPlan: {
         weeks: fallbackWeeks,

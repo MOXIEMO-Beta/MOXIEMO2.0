@@ -133,13 +133,23 @@ export function CompetitiveAndMessagingSections() {
     messagingVars.short ||
     positioningVars.short ||
     (positioning ? positioning.slice(0, 160) : "");
-  const elevator =
-    messagingVars.elevator ||
-    positioningVars.elevator ||
-    ef.elevator_pitch ||
-    ef.elevatorPitch ||
-    ef.positioningBreakdown?.elevator ||
-    "";
+  const elevator = (() => {
+    const direct =
+      messagingVars.elevator ||
+      positioningVars.elevator ||
+      ef.elevator_pitch ||
+      ef.elevatorPitch ||
+      ef.positioningBreakdown?.elevator;
+    if (direct) return direct;
+    // Construct from strategy fields so the field never shows blank for existing users
+    const ic = strategy?.ideal_client || strategy?.target_audience || "";
+    const pain = strategy?.pain_point || ef.positioningBreakdown?.painPoint || "";
+    const transform = strategy?.transformation || ef.positioningBreakdown?.transformation || "";
+    if (positioning && ic) {
+      return `I work with ${ic.toLowerCase()}${pain ? ` who struggle with ${pain.toLowerCase()}` : ""}. ${transform ? `I help them ${transform.toLowerCase()}. ` : ""}${positioning}`;
+    }
+    return "";
+  })();
 
   // Infer initial values for empty competitive positioning fields and persist them.
   useEffect(() => {
