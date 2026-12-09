@@ -92,7 +92,6 @@ type QuestionRow = {
   stable_key: string;
   sort_order: number;
   is_active: boolean;
-  question_text?: string | null;
 };
 
 type QuestionExample = {
@@ -293,7 +292,7 @@ export default function Admin() {
   const loadQuestions = useCallback(async () => {
     const [{ data: qs }, { data: exs }] = await Promise.all([
       (supabase.from("questions") as ReturnType<typeof supabase.from>)
-        .select("id,stable_key,sort_order,is_active,question_text")
+        .select("id,stable_key,sort_order,is_active")
         .eq("is_active", true)
         .order("sort_order"),
       (supabase.from("question_examples") as ReturnType<typeof supabase.from>)
@@ -1385,7 +1384,7 @@ export default function Admin() {
                         </span>
                         <div style={{ minWidth: 0 }}>
                           <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, fontWeight: 700, color: C.ink }}>
-                            {q.question_text ?? QUESTION_LABELS[q.stable_key] ?? q.stable_key}
+                            {QUESTION_LABELS[q.stable_key] ?? q.stable_key}
                           </div>
                           <div style={{ fontFamily: "'JetBrains Mono Variable',monospace", fontSize: 10, color: C.muted, marginTop: 1 }}>
                             {q.stable_key}
