@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { markOnboardingDone } from "@/components/ProtectedRoute";
@@ -96,6 +96,7 @@ export default function Onboarding() {
   const [firstMoveText, setFirstMoveText] = useState<string | null>(null);
   const [firstMoveLoading, setFirstMoveLoading] = useState(false);
   const [generationCount, setGenerationCount] = useState(0);
+  const firstMoveForType = useRef<BusinessType | null>(null);
 
   // Step 7
   const [finalizing, setFinalizing] = useState(false);
@@ -185,6 +186,7 @@ export default function Onboarding() {
       }
       if (error || !data?.text) throw error ?? new Error("No text returned");
       setFirstMoveText(data.text as string);
+      firstMoveForType.current = businessType;
       const profileWriteErr = (await (supabase.from("profiles") as ReturnType<typeof supabase.from>)
         .update({ onboarding_first_move: data.text } as Record<string, unknown>)
         .eq("id", user.id)).error;
@@ -306,7 +308,8 @@ export default function Onboarding() {
     try {
       const { error } = await (supabase.from("profiles") as ReturnType<typeof supabase.from>).update({ onboarding_business_type: businessType } as Record<string, unknown>).eq("id", user!.id);
       if (error) console.warn("[onboarding] save business type failed (migrations not run?)", error);
-      setFirstMoveText(null);
+      // Only clear first move if business type changed since last generation
+      if (firstMoveForType.current !== businessType) setFirstMoveText(null);
       setStep(6);
     } finally {
       setSaving(false);

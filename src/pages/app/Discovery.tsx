@@ -383,7 +383,7 @@ export default function Discovery() {
         // Lane 3 session now flows into the normal strategy page, send them there.
         if (savedLane === "offer_gtm") {
           if (data.status === "completed") {
-            navigate(strategyPath);
+            navigate(strategyPath, { replace: true });
             return;
           }
           if ((data.messages as any[])?.length > 0) {
@@ -1149,8 +1149,6 @@ export default function Discovery() {
         (lane === "offer_gtm" ? offerStage === "chat" : uploadStage === "chat")
       ) && (
         <>
-      {(
-        <>
       {showWelcome && (
         <div className="border-b border-border bg-accent/5 px-6 lg:px-10 py-4">
           <div className="max-w-4xl xl:max-w-5xl mx-auto flex items-start gap-3">
@@ -1461,8 +1459,6 @@ export default function Discovery() {
 
         </div>
       </div>
-        </>
-      )}
         </>
       )}
     </div>
