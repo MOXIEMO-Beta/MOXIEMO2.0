@@ -545,13 +545,15 @@ Deno.serve(async (req) => {
     }
 
     // ── IDEMPOTENCY CHECK ──────────────────────────────────────────────────────
-    // Key = "{user_id}:{session_id}:{epoch_5min}" — same user+session within the
-    // same 5-minute window blocks a true double-tap (network retry, button spam).
-    // A deliberate retry after failure will be in a different 5-min window and
-    // will be allowed through. 5 min >> typical network retry interval (~30s).
+    // Key = "{user_id}:{session_id}:{epoch_90s}" — same user+session within the
+    // same 90-second window blocks a true double-tap (network retry, button spam).
+    // After 90s the window rolls over, so a legitimate refire after a timed-out
+    // synthesis attempt is always allowed through. 90s >> any network retry
+    // interval but << the STUCK_MS threshold the frontend uses to detect stuck
+    // synthesis (also 90s), so a refire after timeout lands in a fresh window.
     if (supabaseUrl && serviceKey && resolvedUserId) {
-      const epoch5min = Math.floor(Date.now() / 300_000);
-      const idempotencyKey = `${resolvedUserId}:${resolvedSessionId ?? "nosession"}:${epoch5min}`;
+      const epoch90s = Math.floor(Date.now() / 90_000);
+      const idempotencyKey = `${resolvedUserId}:${resolvedSessionId ?? "nosession"}:${epoch90s}`;
       try {
         const jobInsert = await fetch(`${supabaseUrl}/rest/v1/generation_jobs`, {
           method: "POST",
