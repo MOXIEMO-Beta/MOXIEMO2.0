@@ -255,7 +255,7 @@ export default function ContentCalendarTab({ strategy, loading: strategyLoading,
             Generate your execution plan to get a 30-day content calendar built around your strategy.
           </div>
           <button
-            onClick={() => navigate("/app/strategy?tab=how-you-grow")}
+            onClick={() => navigate("/app/strategy?tab=how-you-grow&autoGenerate=1")}
             style={{
               background: "#E85A46",
               color: "#fff",

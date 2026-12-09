@@ -142,8 +142,12 @@ export default function Strategy() {
     return false;
   });
 
+  const VALID_TABS: PRDGroup[] = ["where-you-stand", "who-you-are", "how-you-sound", "how-you-grow"];
+  const tabParam = searchParams.get("tab") as PRDGroup | null;
   const [activeSection, setActiveSection] = useState<PRDGroup>(
-    justPaidUnlocked ? "how-you-grow" : "where-you-stand"
+    justPaidUnlocked ? "how-you-grow"
+    : tabParam && VALID_TABS.includes(tabParam) ? tabParam
+    : "where-you-stand"
   );
 
   const isLocked = !justPaidUnlocked && subscriptionStatus !== "active";
@@ -754,7 +758,7 @@ export default function Strategy() {
             {activeSection === "how-you-grow" && (
               isLocked
                 ? <PaywallSection onUpgrade={handleUpgrade} upgrading={upgrading} />
-                : <GrowTab />
+                : <GrowTab autoGenerate={searchParams.get("autoGenerate") === "1"} />
             )}
           </div>
         </div>

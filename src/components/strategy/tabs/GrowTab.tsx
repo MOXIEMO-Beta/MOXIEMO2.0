@@ -302,7 +302,7 @@ function TestsSection({ strategy }: { strategy: any }) {
 }
 
 // 4-week action plan
-function ActionSection({ strategy }: { strategy: any }) {
+function ActionSection({ strategy, autoGenerate = false }: { strategy: any; autoGenerate?: boolean }) {
   const { setField, applyServerPatch } = useStrategyEditor();
   const [generating, setGenerating] = useState(false);
   const ef = (strategy?.enhanced_foundation || {}) as any;
@@ -346,6 +346,10 @@ function ActionSection({ strategy }: { strategy: any }) {
       setGenerating(false);
     }
   };
+
+  useEffect(() => {
+    if (autoGenerate && !plan && !generating) handleGenerate();
+  }, [autoGenerate]);
 
   const rawWeeks = plan ? [plan.week1, plan.week2, plan.week3, plan.week4] : [null, null, null, null];
   const weeks = rawWeeks.map((w, i) => normalizeWeek(w, i + 1));
@@ -496,7 +500,7 @@ function MetricsSection({ strategy }: { strategy: any }) {
 
 // ── Main export ─────────────────────────────────────────────────────────────────
 
-export function GrowTab() {
+export function GrowTab({ autoGenerate = false }: { autoGenerate?: boolean }) {
   const { strategy } = useStrategyEditor();
   if (!strategy) return null;
 
@@ -506,7 +510,7 @@ export function GrowTab() {
       <ChannelsSection strategy={strategy} />
       <PillarsSection strategy={strategy} />
       <TestsSection strategy={strategy} />
-      <ActionSection strategy={strategy} />
+      <ActionSection strategy={strategy} autoGenerate={autoGenerate} />
       <MetricsSection strategy={strategy} />
     </div>
   );
