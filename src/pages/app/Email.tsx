@@ -267,9 +267,15 @@ export default function Email() {
 
   function buildCtaHtml(): string {
     if (!ctaEnabled || !ctaLabel.trim() || !ctaUrl.trim()) return "";
+    const rawUrl = ctaUrl.trim();
+    // Block javascript: and data: URLs — only allow http(s)
+    if (/^(javascript:|data:)/i.test(rawUrl)) return "";
+    const safeUrl = rawUrl.replace(/"/g, "%22").replace(/'/g, "%27").replace(/</g, "%3C").replace(/>/g, "%3E");
+    // Strip any HTML tags from the label to prevent tag injection
+    const safeLabel = ctaLabel.trim().replace(/<[^>]*>/g, "").replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const bg = ctaBgColor;
     const fg = ctaTextColor;
-    return `<p style="text-align:center;margin:24px 0;"><a href="${ctaUrl.trim()}" style="display:inline-block;background:${bg};color:${fg};padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;">${ctaLabel.trim()}</a></p>`;
+    return `<p style="text-align:center;margin:24px 0;"><a href="${safeUrl}" style="display:inline-block;background:${bg};color:${fg};padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;">${safeLabel}</a></p>`;
   }
 
   function bodyWithCta(): string {

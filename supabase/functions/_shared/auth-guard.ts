@@ -5,6 +5,22 @@ export interface AuthUser {
   email: string | undefined;
 }
 
+const ALLOWED_ORIGINS = new Set([
+  "https://app.buildwithmoxiemo.com",
+  "https://buildwithmoxiemo.com",
+  "https://www.buildwithmoxiemo.com",
+]);
+
+export function getCorsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get("origin") ?? "";
+  const allowedOrigin = ALLOWED_ORIGINS.has(origin) ? origin : "https://app.buildwithmoxiemo.com";
+  return {
+    "Access-Control-Allow-Origin": allowedOrigin,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Vary": "Origin",
+  };
+}
+
 /**
  * Verifies the JWT from the Authorization header and returns the authenticated user.
  * Returns null if the token is missing, invalid, or expired.
@@ -28,14 +44,14 @@ export async function requireAuth(req: Request): Promise<AuthUser | null> {
   return { id: user.id, email: user.email };
 }
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
-
-export function unauthorizedResponse(): Response {
+export function unauthorizedResponse(corsHeaders?: Record<string, string>): Response {
+  const headers = corsHeaders ?? {
+    "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Vary": "Origin",
+  };
   return new Response(JSON.stringify({ error: "Unauthorized" }), {
     status: 401,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...headers, "Content-Type": "application/json" },
   });
 }

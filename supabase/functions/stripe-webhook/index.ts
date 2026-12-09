@@ -12,17 +12,18 @@ Deno.serve(async (req) => {
   });
 
   const webhookSecret = Deno.env.get("STRIPE_WEBHOOK_SECRET");
+  if (!webhookSecret) {
+    console.error("STRIPE_WEBHOOK_SECRET not configured — rejecting all webhook requests");
+    return new Response("Webhook secret not configured", { status: 500 });
+  }
+
   const signature = req.headers.get("stripe-signature") ?? "";
   const body = await req.text();
 
   let event: Stripe.Event;
   try {
-    if (webhookSecret) {
-      // Deno uses SubtleCrypto (async-only) — constructEventAsync is required.
-      event = await stripe.webhooks.constructEventAsync(body, signature, webhookSecret);
-    } else {
-      event = JSON.parse(body) as Stripe.Event;
-    }
+    // Deno uses SubtleCrypto (async-only) — constructEventAsync is required.
+    event = await stripe.webhooks.constructEventAsync(body, signature, webhookSecret);
   } catch (err) {
     console.error("Webhook signature verification failed:", String(err));
     return new Response("Bad signature", { status: 400 });

@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
@@ -97,6 +97,15 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const { strategy } = body || {};
     strategyId = typeof strategy?.id === "string" ? strategy.id : "unknown";
+
+    // Verify strategy ownership — prevents IDOR (user A writing to user B's strategy)
+    if (strategyId !== "unknown") {
+      const ownerCheck = clientFromReq(req);
+      const { data: owned } = await ownerCheck.from("strategies").select("id").eq("id", strategyId).eq("user_id", authUser.id).maybeSingle();
+      if (!owned) {
+        return new Response(JSON.stringify({ error: "Forbidden" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+    }
 
     const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
     if (!apiKey) throw new Error("ANTHROPIC_API_KEY missing");

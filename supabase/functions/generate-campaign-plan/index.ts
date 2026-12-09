@@ -4,7 +4,7 @@ import { precheckGeneration, commitGeneration, limitErrorResponse, unauthorizedR
 import { notifyAdminCritical } from "../_shared/anthropic-alert.ts";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 

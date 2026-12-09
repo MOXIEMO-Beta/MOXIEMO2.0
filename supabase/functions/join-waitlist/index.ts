@@ -7,7 +7,7 @@ import { normalizeSource } from "./source.ts";
 import { normalizeCampaign } from "./campaign.ts";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
