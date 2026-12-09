@@ -111,7 +111,7 @@ export default function Auth() {
     @media (min-width: 768px) {
       .auth-right-panel { display: flex !important; }
     }
-    /* On mobile: form panel fills screen, centered */
+    /* On mobile: form panel fills screen */
     @media (max-width: 767px) {
       .auth-form-panel {
         max-width: 100% !important;
@@ -119,6 +119,17 @@ export default function Auth() {
         box-shadow: none !important;
         padding: 32px 24px !important;
       }
+    }
+    /* Narrow desktop (768–1100px): single column cards, smaller form panel */
+    @media (min-width: 768px) and (max-width: 1100px) {
+      .auth-form-panel { max-width: 360px !important; }
+      .auth-cards-grid { grid-template-columns: 1fr !important; }
+      .auth-right-panel { padding: 32px 24px 0 !important; }
+    }
+    /* Wide desktop (1100px+): restore full layout */
+    @media (min-width: 1100px) {
+      .auth-form-panel { max-width: 440px !important; }
+      .auth-cards-grid { grid-template-columns: 1fr 0.75fr !important; }
     }
   `;
 
@@ -345,7 +356,7 @@ export default function Auth() {
         </p>
 
         {/* 2-column card grid — matches 1.0 layout */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 0.75fr", gap: 10 }}>
+        <div className="auth-cards-grid" style={{ display: "grid", gridTemplateColumns: "1fr 0.75fr", gap: 10 }}>
 
           {/* LEFT column */}
           <div style={{ display: "flex", flexDirection: "column", gap: 10, alignSelf: "start" }}>
