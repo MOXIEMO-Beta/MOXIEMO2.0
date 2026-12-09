@@ -293,7 +293,7 @@ Deno.serve(async (req) => {
             "Content-Type": "application/json",
             Prefer: "return=minimal",
           },
-          body: JSON.stringify(patch),
+          body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }),
         });
       } catch (e) {
         console.warn("patchSession failed", e);

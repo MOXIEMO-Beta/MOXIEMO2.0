@@ -494,8 +494,8 @@ export default function StrategyPreview() {
     };
 
     const POLL_INTERVAL = 8_000;
-    const STUCK_MS = 160_000;
-    const MIN_REFIRE_MS = 155_000;
+    const STUCK_MS = 90_000;
+    const MIN_REFIRE_MS = 85_000;
 
     (async () => {
       const existing = await fetchStrategy();
@@ -514,7 +514,9 @@ export default function StrategyPreview() {
       if (cancelled) return;
 
       const initStatus = initSess?.synthesis_status;
-      if (!initStatus || initStatus === "pending") {
+      const initUpdated = initSess?.updated_at ? new Date(initSess.updated_at).getTime() : null;
+      const initStuck = initUpdated != null && (Date.now() - initUpdated > 90_000);
+      if (!initStatus || initStatus === "pending" || (initStatus === "in_progress" && initStuck)) {
         await fireSynthesis();
         lastFiredAt = Date.now();
       }
