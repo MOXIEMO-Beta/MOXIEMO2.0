@@ -219,6 +219,7 @@ function PaidContent({ sections }: { sections: PaidSections }) {
   const voiceAttributes: string[] = Array.isArray(voice.attributes) ? (voice.attributes as string[]) : [];
   const wordsToUse: string[] = Array.isArray(guidelines?.vocabulary?.use) ? guidelines.vocabulary.use : [];
   const wordsToAvoid: string[] = Array.isArray(guidelines?.vocabulary?.avoid) ? guidelines.vocabulary.avoid : [];
+  // messaging is stored as messagingVariations (new) or messagingFormats (legacy key)
   const messagingFormats = (pillars.messaging ?? {}) as any;
   const contentPillars: string[] = Array.isArray(pillars.pillars)
     ? (pillars.pillars as any[]).map((p) => (typeof p === "string" ? p : p?.name ?? "")).filter(Boolean)
@@ -227,10 +228,14 @@ function PaidContent({ sections }: { sections: PaidSections }) {
   const channels: any[] = Array.isArray(dist.recommendedChannels) ? dist.recommendedChannels : [];
   const competitive = (channel.competitive ?? {}) as any;
   const ap = (plan.actionPlan ?? {}) as any;
-  const weeks = [1, 2, 3, 4].map((n) => {
+  const rawWeeks = [1, 2, 3, 4].map((n) => {
     const w = ap[`week${n}`] ?? {};
-    return { n, title: w.title ?? `Week ${n}`, tasks: Array.isArray(w.tasks) ? w.tasks : [] };
+    return { n, title: w.title ?? "", tasks: Array.isArray(w.tasks) ? w.tasks : [] };
   });
+  // Fallback weeks when actionPlan is absent (older strategies pre-schema fix)
+  const hasWeeks = rawWeeks.some((w) => w.title || w.tasks.length > 0);
+  const FALLBACK_WEEK_TITLES = ["Foundation & Visibility", "Build Momentum", "Activate Outreach", "Review & Optimise"];
+  const weeks = hasWeeks ? rawWeeks : FALLBACK_WEEK_TITLES.map((title, i) => ({ n: i + 1, title, tasks: [] }));
 
   return (
     <>

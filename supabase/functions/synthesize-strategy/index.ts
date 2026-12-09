@@ -749,7 +749,7 @@ Deno.serve(async (req) => {
         }},
         { section_key: "pillars", sort_order: 3, is_paid: true, content: {
           pillars: strategy.content_pillars,
-          messaging: ef.messagingFormats,
+          messaging: ef.messagingVariations ?? ef.messagingFormats ?? null,
         }},
         { section_key: "channel", sort_order: 4, is_paid: true, content: {
           primary: strategy.primary_channel,
@@ -1490,7 +1490,47 @@ Deno.serve(async (req) => {
                       },
                     },
                   },
-                  required: ["positioningBreakdown", "brandArchetype", "coreValues", "competitivePositioning", "voiceGuidelines"],
+                    actionPlan: {
+                      type: "object",
+                      description: "A concrete 30-day action plan broken into 4 weeks. Derive tasks from the transcript — be specific, not generic.",
+                      properties: {
+                        week1: {
+                          type: "object",
+                          properties: {
+                            title: { type: "string", description: "Week 1 theme (e.g. 'Foundation & Visibility')" },
+                            tasks: { type: "array", items: { type: "object", properties: { task: { type: "string" }, estimatedTime: { type: "string" } }, required: ["task"] } },
+                          },
+                          required: ["title", "tasks"],
+                        },
+                        week2: {
+                          type: "object",
+                          properties: {
+                            title: { type: "string" },
+                            tasks: { type: "array", items: { type: "object", properties: { task: { type: "string" }, estimatedTime: { type: "string" } }, required: ["task"] } },
+                          },
+                          required: ["title", "tasks"],
+                        },
+                        week3: {
+                          type: "object",
+                          properties: {
+                            title: { type: "string" },
+                            tasks: { type: "array", items: { type: "object", properties: { task: { type: "string" }, estimatedTime: { type: "string" } }, required: ["task"] } },
+                          },
+                          required: ["title", "tasks"],
+                        },
+                        week4: {
+                          type: "object",
+                          properties: {
+                            title: { type: "string" },
+                            tasks: { type: "array", items: { type: "object", properties: { task: { type: "string" }, estimatedTime: { type: "string" } }, required: ["task"] } },
+                          },
+                          required: ["title", "tasks"],
+                        },
+                      },
+                      required: ["week1", "week2", "week3", "week4"],
+                    },
+                  },
+                  required: ["positioningBreakdown", "brandArchetype", "coreValues", "competitivePositioning", "voiceGuidelines", "actionPlan"],
                 },
               },
               required: ["positioning_statement", "ideal_client", "pain_point", "transformation", "voice_attributes", "content_pillars", "primary_channel", "success_definition"],
