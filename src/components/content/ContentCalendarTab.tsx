@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -139,7 +139,7 @@ function downloadCsv(rows: ResolvedCalendarItem[]) {
 }
 
 // ---------- Main component ----------
-export default function ContentCalendarTab({ strategy, loading: strategyLoading }: { strategy: any; loading?: boolean }) {
+export default function ContentCalendarTab({ strategy, loading: strategyLoading, onSaved }: { strategy: any; loading?: boolean; onSaved?: (item: any, status: "draft" | "scheduled") => void }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { checkGenerationLimit, handleGenerationResponse } = usePlan();
@@ -407,6 +407,7 @@ export default function ContentCalendarTab({ strategy, loading: strategyLoading 
           strategy={strategy}
           user={user}
           onClose={() => setOpenPost(null)}
+          onSaved={onSaved}
           checkGenerationLimit={checkGenerationLimit}
           handleGenerationResponse={handleGenerationResponse}
         />
@@ -502,6 +503,7 @@ function GenerateModal({
   strategy,
   user,
   onClose,
+  onSaved,
   checkGenerationLimit,
   handleGenerationResponse,
 }: {
@@ -509,6 +511,7 @@ function GenerateModal({
   strategy: any;
   user: any;
   onClose: () => void;
+  onSaved?: (item: any, status: "draft" | "scheduled") => void;
   checkGenerationLimit: () => Promise<boolean>;
   handleGenerationResponse: (data: any, error: any) => boolean;
 }) {
@@ -525,12 +528,26 @@ function GenerateModal({
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [copied, setCopied] = useState(false);
+  const loadingRef = useRef(true);
+
+  // Close modal if user switches tabs while generation is still in progress — no token wasted.
+  useEffect(() => {
+    function handleVisibility() {
+      if (document.hidden && loadingRef.current) {
+        onClose();
+      }
+    }
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const run = async () => {
     if (!(await checkGenerationLimit())) {
       onClose();
       return;
     }
+    loadingRef.current = true;
     setLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke("generate-content", {
@@ -554,6 +571,7 @@ function GenerateModal({
       toast.error(aiErrorMessage("content", e));
       onClose();
     } finally {
+      loadingRef.current = false;
       setLoading(false);
     }
   };
@@ -587,7 +605,7 @@ function GenerateModal({
         toast.error("No date set for this slot — saving as draft instead.");
         status = "draft";
       }
-      const { error } = await supabase.from("content_items").insert({
+      const { data: saved, error } = await supabase.from("content_items").insert({
         user_id: user.id,
         ...(brandId ? { brand_id: brandId } : {}),
         platform: platformLabel,
@@ -596,9 +614,10 @@ function GenerateModal({
         body,
         status,
         scheduled_for: scheduledAt,
-      });
+      }).select().single();
       if (error) throw error;
       toast.success(status === "scheduled" ? "Scheduled" : "Saved to drafts");
+      onSaved?.(saved, status);
       onClose();
     } catch (e: any) {
       toast.error("Couldn't save", { description: (e as Error)?.message });

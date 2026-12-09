@@ -729,7 +729,14 @@ export default function Content() {
 
         {/* CONTENT CALENDAR */}
         <TabsContent value="calendar" className="space-y-6">
-          <ContentCalendarTab strategy={strategy} loading={loading} />
+          <ContentCalendarTab
+            strategy={strategy}
+            loading={loading}
+            onSaved={(newItem, status) => {
+              setItems((prev) => [newItem, ...prev]);
+              setTab(status === "scheduled" ? "queue" : "drafts");
+            }}
+          />
         </TabsContent>
 
         {/* GENERATE */}

@@ -103,6 +103,10 @@ export default function Auth() {
     .auth-root *, .auth-root *::before, .auth-root *::after {
       box-sizing: border-box;
     }
+    .auth-form-panel {
+      flex: 1 1 auto !important;
+      min-width: 0 !important;
+    }
     .auth-form-panel input, .auth-form-panel button {
       max-width: 100%;
       width: 100%;
@@ -110,10 +114,29 @@ export default function Auth() {
     /* Right panel: hidden on narrow screens */
     .auth-right-panel {
       display: none !important;
+      flex: 0 0 0 !important;
+      width: 0 !important;
+      overflow: hidden !important;
+    }
+    .auth-form-inner {
+      width: 100%;
+      max-width: 420px;
+      margin: 0 auto;
     }
     @media (min-width: 640px) {
+      .auth-form-panel {
+        flex: 0 0 clamp(300px, 35vw, 460px) !important;
+        min-width: clamp(300px, 35vw, 460px) !important;
+        max-width: clamp(300px, 35vw, 460px) !important;
+      }
+      .auth-form-inner {
+        max-width: 100%;
+      }
       .auth-right-panel {
         display: flex !important;
+        flex: 1 1 auto !important;
+        width: auto !important;
+        overflow: hidden !important;
       }
     }
     /* Cards grid: always single column, two columns only on wide viewports */
@@ -129,17 +152,17 @@ export default function Auth() {
   `;
 
   return (
-    <div className="auth-root" style={{ minHeight: "100dvh", display: "flex", background: CREAM, overflowX: "hidden" }}>
+    <div className="auth-root" style={{ minHeight: "100dvh", display: "flex", background: "#fff", overflowX: "hidden" }}>
       <style>{authFormStyle}</style>
 
       {/* ── LEFT — Form ─────────────────────────────────────────────────────── */}
       <div className="auth-form-panel" style={{
-        flex: "0 0 clamp(300px, 35vw, 460px)",
         display: "flex", flexDirection: "column", justifyContent: "center",
         padding: "clamp(24px, 4vw, 56px) clamp(20px, 3.5vw, 48px)",
         background: "#fff", boxShadow: "2px 0 32px rgba(0,0,0,0.06)",
         overflowY: "auto",
       }}>
+        <div className="auth-form-inner">
         {/* Logo */}
         <div style={{ marginBottom: 36 }}>
           <MoxieLogo size="md" />
@@ -315,11 +338,12 @@ export default function Auth() {
             </p>
           </>
         )}
+        </div>{/* /auth-form-inner */}
       </div>
 
       {/* ── RIGHT — Dark panel with app preview ─────────────────────────────── */}
       <div className="auth-right-panel" style={{
-        flex: 1, background: "#1A1B2E", flexDirection: "column",
+        background: "#1A1B2E", flexDirection: "column",
         justifyContent: "flex-start", padding: "clamp(28px, 3.5vw, 56px) clamp(24px, 3.5vw, 56px) 0",
         position: "relative", overflow: "hidden", minWidth: 0,
       }}>
