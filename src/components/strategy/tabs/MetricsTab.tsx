@@ -23,12 +23,26 @@ export function MetricsTab() {
       const { data, error } = await supabase.functions.invoke("generate-execution-plan", { body: { strategy } });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
+      // Edge function already saved to DB — just update local state.
       const merged = { ...ef, quarterlyThemes: data.quarterlyThemes, contentCalendar: data.contentCalendar, channelStrategy: data.channelStrategy, successMetrics: data.successMetrics, actionPlan: data.actionPlan };
       setEnhanced([], merged);
-      await saveNow();
-      toast.success("Metrics dashboard generated");
+      toast.success("Execution plan ready — your metrics dashboard is live.");
     } catch (e: any) {
-      toast.error("Could not generate metrics", { description: e?.message || "Try again in a moment." });
+      // If user navigated away and the call was cancelled, the edge function still
+      // saved to DB. Poll once to check if data arrived anyway.
+      const { data: row } = await supabase
+        .from("strategies")
+        .select("enhanced_foundation")
+        .eq("id", strategy?.id ?? "")
+        .maybeSingle();
+      const savedEf = (row as any)?.enhanced_foundation as any;
+      if (savedEf?.successMetrics?.primary) {
+        const merged = { ...ef, ...savedEf };
+        setEnhanced([], merged);
+        toast.success("Execution plan ready — your metrics dashboard is live.");
+        return;
+      }
+      toast.error("Could not generate metrics", { description: (e as any)?.message || "Try again in a moment." });
     } finally {
       setGenerating(false);
     }
