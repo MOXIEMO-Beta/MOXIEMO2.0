@@ -595,7 +595,7 @@ function GenerateModal({
         topic: title,
         body,
         status,
-        scheduled_at: scheduledAt,
+        scheduled_for: scheduledAt,
       });
       if (error) throw error;
       toast.success(status === "scheduled" ? "Scheduled" : "Saved to drafts");
