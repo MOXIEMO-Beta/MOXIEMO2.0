@@ -32,8 +32,7 @@ const PIECE_LIBRARY: Record<string, string> = {
     "Write a newsletter introduction (150–250 words) that hooks the reader using a moment or insight from the transcript and previews what's coming.",
   "Show Notes":
     "Generate publishable show notes: episode title, one-paragraph summary (~150 words), 5–7 key takeaways as bullet points, 3 notable quotes formatted for social sharing, resources/links mentioned as placeholders, and a guest bio section if applicable.",
-  "Twitter / X Thread":
-    "Write a 6–10 tweet thread based on the most valuable insight or framework in the transcript. Number each tweet (1/, 2/, ...). Each tweet under 280 characters. Hook tweet must stop the scroll.",
+
 };
 
 function buildPrompt(opts: { transcript: string; sourceName: string; pieces: string[]; strategy: any; pillar?: string | null }) {
