@@ -210,11 +210,16 @@ export default function Auth() {
                   <Input
                     id="password" type={showPassword ? "text" : "password"} value={password}
                     onChange={(e) => setPassword(e.target.value)} required minLength={8}
-                    style={{ height: 44, borderRadius: 8, fontSize: 14, paddingRight: 44 }}
+                    style={{ height: 44, borderRadius: 8, fontSize: 14, paddingRight: 48 }}
                   />
                   <button
                     type="button" onClick={() => setShowPassword((v) => !v)}
-                    style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "#9A9890" }}
+                    style={{
+                      position: "absolute", right: 0, top: 0, bottom: 0,
+                      width: 44, display: "flex", alignItems: "center", justifyContent: "center",
+                      background: "none", border: "none", cursor: "pointer", color: "#9A9890",
+                      padding: 0,
+                    }}
                   >
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
