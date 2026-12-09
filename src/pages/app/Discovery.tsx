@@ -394,7 +394,10 @@ export default function Discovery() {
             setOfferStage("gate");
           }
         }
-        if (data.status === "completed") setCompleted(true);
+        if (data.status === "completed") {
+          navigate(strategyPath, { replace: true });
+          return;
+        }
         if (!data.messages || (data.messages as any[]).length === 0) {
           // New / empty session, show the upload gate before starting the conversation.
           setUploadStage("gate");
@@ -1171,17 +1174,12 @@ export default function Discovery() {
             <Sparkles className="h-4 w-4 text-accent" />
             <span className="text-sm font-medium">MOXIEMO Discovery</span>
             <span className="text-xs text-muted-foreground">
-              {completed || showBuildReview
+              {showBuildReview
                 ? `All ${sections.length} sections complete`
                 : `Section ${currentSection} of ${sections.length}, ${sections[currentSection - 1]}`}
             </span>
           </div>
           <div className="flex items-center gap-3">
-            <span className="text-xs font-medium text-muted-foreground">
-              {completed || showBuildReview
-                ? `${total}/${total} answered`
-                : `${answeredDisplay}/${total} answered${!isLane2 && answered >= REQUIRED_QUESTIONS && answered < TOTAL_QUESTIONS ? " · bonus questions" : ""}`}
-            </span>
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button variant="ghost" size="sm" className="h-7 text-xs gap-1.5">
@@ -1204,7 +1202,7 @@ export default function Discovery() {
           </div>
         </div>
         <div className="h-1 w-full rounded-full bg-muted overflow-hidden">
-          <div className="h-full bg-accent transition-all duration-500" style={{ width: `${completed || showBuildReview ? 100 : progress}%` }} />
+          <div className="h-full bg-accent transition-all duration-500" style={{ width: `${showBuildReview ? 100 : progress}%` }} />
         </div>
       </div>
 
@@ -1253,21 +1251,8 @@ export default function Discovery() {
             </div>
           )}
 
-          {/* Completed state */}
-          {completed && !synthesizing && (
-            <div className="flex items-center justify-center pt-4">
-              <Button
-                onClick={() => navigate(strategyPath)}
-                className="h-11 rounded-lg"
-                style={{ backgroundColor: "#FF6B5C", color: "#fff" }}
-              >
-                <CheckCircle2 className="mr-2 h-4 w-4" /> Build my strategy
-              </Button>
-            </div>
-          )}
-
           {/* Active question card */}
-          {messages.length > 0 && !showBuildReview && !completed && (
+          {messages.length > 0 && !showBuildReview && (
             <div className="rounded-2xl bg-background shadow-sm p-6 space-y-4">
 
               {/* MOXIEMO badge */}
