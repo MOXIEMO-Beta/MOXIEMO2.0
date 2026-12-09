@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, startTransition } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -38,8 +38,10 @@ export function MetricsTab() {
         successMetrics: data.successMetrics,
         actionPlan: data.actionPlan,
       };
-      setEnhanced([], freshEf);
-      toast.success("Execution plan ready — your metrics dashboard is live.");
+      setGenerating(false);
+      startTransition(() => setEnhanced([], freshEf));
+      requestAnimationFrame(() => toast.success("Metrics dashboard ready"));
+      return;
     } catch (e: any) {
       // Edge function may have saved to DB even if connection dropped — poll once.
       const { data: row } = await supabase
@@ -50,8 +52,9 @@ export function MetricsTab() {
       const savedEf = (row as any)?.enhanced_foundation as any;
       if (savedEf?.successMetrics?.primary) {
         const freshEf = typeof savedEf === "object" && !Array.isArray(savedEf) ? savedEf : ef;
-        setEnhanced([], freshEf);
-        toast.success("Execution plan ready — your metrics dashboard is live.");
+        setGenerating(false);
+        startTransition(() => setEnhanced([], freshEf));
+        requestAnimationFrame(() => toast.success("Metrics dashboard ready"));
         return;
       }
       toast.error("Could not generate metrics", { description: (e as any)?.message || "Try again in a moment." });

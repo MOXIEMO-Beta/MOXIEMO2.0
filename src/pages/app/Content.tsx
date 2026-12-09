@@ -386,9 +386,6 @@ export default function Content() {
           .maybeSingle(),
       ]);
       if (cancelled) return;
-      if (stratRes.error) console.error(stratRes.error);
-      if (itemsRes.error) console.error(itemsRes.error);
-      if (profileRes.error) console.error(profileRes.error);
       setStrategy(stratRes.data ?? null);
       setItems((itemsRes.data ?? []) as ContentItem[]);
       setProfile((profileRes.data as any) ?? null);
@@ -482,7 +479,6 @@ export default function Content() {
       setRefineText("");
       setTimeout(() => outputRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
     } catch (e: any) {
-      console.error(e);
       if (e?.message !== "limit_reached") {
         toast.error(aiErrorMessage("content", e));
       }
@@ -501,7 +497,6 @@ export default function Content() {
       setOriginalGenerated(body);
       setRefineText("");
     } catch (e: any) {
-      console.error(e);
       if (e?.message !== "limit_reached") {
         toast.error(aiErrorMessage("content", e));
       }
@@ -533,7 +528,6 @@ export default function Content() {
       if (body) setGenerated(body);
       setRefineText("");
     } catch (e: any) {
-      console.error(e);
       toast.error(aiErrorMessage("content", e));
     } finally {
       setRefining(false);
@@ -567,8 +561,7 @@ export default function Content() {
         setTimeout(() => setQueuedState(false), 2000);
       }
     } catch (e: any) {
-      console.error(e);
-      toast.error("Couldn't save", { description: e?.message ?? "Try again." });
+      toast.error("Couldn't save", { description: (e as Error)?.message ?? "Try again." });
     } finally {
       setSavingAction(false);
     }
@@ -589,28 +582,27 @@ export default function Content() {
     setItems((cur) => cur.map((it) => (it.id === id ? { ...it, ...patch } : it)));
     const { error } = await supabase.from("content_items").update(patch).eq("id", id);
     if (error) {
-      console.error(error);
       setItems(prev);
       toast.error("Couldn't update", { description: error.message });
     }
   }
 
   async function deleteItem(id: string) {
+    setDeleteId(null);
     const prev = items;
     setItems((cur) => cur.filter((it) => it.id !== id));
     const { error } = await supabase.from("content_items").delete().eq("id", id);
     if (error) {
-      console.error(error);
       setItems(prev);
       toast.error("Couldn't delete", { description: error.message });
     } else {
       toast.success("Deleted");
     }
-    setDeleteId(null);
   }
 
-  async function handlePublishNow(it: ContentItem) {
+  async function handlePublishNow(it: ContentItem, setPublishing?: (v: boolean) => void) {
     if (!user) return;
+    setPublishing?.(true);
     const rawPlatform = (it.platform ?? "").toLowerCase();
     const targetPlatform = rawPlatform.includes("linkedin")
       ? "linkedin"
@@ -629,18 +621,18 @@ export default function Content() {
     );
 
     if (!isConnected) {
+      setPublishing?.(false);
       toast.error(`Connect ${it.platform ?? "platform"} in Settings to publish directly`, {
         action: {
           label: "Settings",
-          onClick: () => {
-            navigate("/app/settings");
-          },
+          onClick: () => navigate("/app/settings"),
         },
       });
       return;
     }
 
     if (targetPlatform !== "linkedin") {
+      setPublishing?.(false);
       toast.error(`Direct publishing not yet supported for ${it.platform}`);
       return;
     }
@@ -674,8 +666,9 @@ export default function Content() {
       });
       toast.success("Published to LinkedIn.");
     } catch (err) {
-      console.error(err);
       toast.error("Publish failed", { description: (err as Error).message });
+    } finally {
+      setPublishing?.(false);
     }
   }
 
@@ -1622,8 +1615,7 @@ function EditPanel({
       });
       setImageUrl(pub.publicUrl);
     } catch (err: any) {
-      console.error(err);
-      toast.error("Upload failed", { description: err?.message });
+      toast.error("Upload failed", { description: (err as Error)?.message });
     } finally {
       setUploading(false);
     }
@@ -1746,9 +1738,10 @@ function QueueCardActions({
 }: {
   item: ContentItem;
   onPatch: (id: string, patch: Partial<ContentItem>) => void;
-  onPublish: (item: ContentItem) => void;
+  onPublish: (item: ContentItem, setPublishing: (v: boolean) => void) => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   return (
     <div className="space-y-3">
       {editing && (
@@ -1774,11 +1767,12 @@ function QueueCardActions({
           className="h-9 w-56"
         />
         <StatusBadge status={item.status} />
-        <Button size="sm" variant="ghost" onClick={() => setEditing((v) => !v)}>
+        <Button size="sm" variant="ghost" onClick={() => setEditing((v) => !v)} disabled={publishing}>
           <Pencil className="mr-2 h-3.5 w-3.5" /> {editing ? "Close" : "Edit"}
         </Button>
-        <Button size="sm" variant="outline" onClick={() => onPublish(item)}>
-          <Send className="mr-2 h-3.5 w-3.5" /> Publish now
+        <Button size="sm" variant="outline" onClick={() => onPublish(item, setPublishing)} disabled={publishing}>
+          {publishing ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-2 h-3.5 w-3.5" />}
+          {publishing ? "Publishing..." : "Publish now"}
         </Button>
       </div>
     </div>
@@ -1793,16 +1787,18 @@ function DraftActions({
 }: {
   item: ContentItem;
   onPatch: (id: string, patch: Partial<ContentItem>) => void;
-  onPublish: (item: ContentItem) => void;
+  onPublish: (item: ContentItem, setPublishing: (v: boolean) => void) => void;
   onDelete: () => void;
 }) {
   const [scheduling, setScheduling] = useState(false);
   const [when, setWhen] = useState<string>("");
+  const [publishing, setPublishing] = useState(false);
   return (
     <div className="space-y-2 mt-3">
       <div className="flex items-center gap-2 flex-wrap">
-        <Button size="sm" variant="outline" onClick={() => onPublish(item)}>
-          <Send className="mr-2 h-3.5 w-3.5" /> Publish now
+        <Button size="sm" variant="outline" onClick={() => onPublish(item, setPublishing)} disabled={publishing}>
+          {publishing ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-2 h-3.5 w-3.5" />}
+          {publishing ? "Publishing..." : "Publish now"}
         </Button>
         <Button size="sm" variant="outline" onClick={() => setScheduling((v) => !v)}>
           <CalendarClock className="mr-2 h-3.5 w-3.5" /> Schedule
@@ -1946,6 +1942,7 @@ function RepurposeTab({
   const [results, setResults] = useState<{ type: string; body: string }[]>([]);
   const [copyIdx, setCopyIdx] = useState<number | null>(null);
   const [savedIdx, setSavedIdx] = useState<number | null>(null);
+  const [savingIdx, setSavingIdx] = useState<number | null>(null);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [activePillar, setActivePillar] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -1990,8 +1987,7 @@ function RepurposeTab({
       }
       setTranscript(text);
     } catch (e: any) {
-      console.error(e);
-      toast.error(e?.message || "Couldn't read that file.");
+      toast.error((e as Error)?.message || "Couldn't read that file.");
       setFile(null);
       setTranscript("");
     } finally {
@@ -2048,7 +2044,6 @@ function RepurposeTab({
       }));
       setResults(cleaned);
     } catch (e: any) {
-      console.error(e);
       toast.error(aiErrorMessage("content", e));
     } finally {
       setGenerating(false);
@@ -2067,29 +2062,33 @@ function RepurposeTab({
   }
 
   async function handleSaveToDrafts(idx: number, piece: { type: string; body: string }) {
-    if (!userId) return;
+    if (!userId || savingIdx === idx) return;
+    setSavingIdx(idx);
     const platform = REPURPOSE_TO_PLATFORM[piece.type] ?? "LinkedIn Post";
-    const { data, error } = await supabase
-      .from("content_items")
-      .insert({
-        user_id: userId,
-        ...(brandId ? { brand_id: brandId } : {}),
-        platform,
-        content_type: piece.type,
-        topic: `Repurposed from ${file?.name ?? "transcript"}`,
-        body: piece.body,
-        status: "draft",
-        source_filename: file?.name ?? null,
-      } as any)
-      .select()
-      .single();
-    if (error) {
-      toast.error("Couldn't save", { description: error.message });
-      return;
+    try {
+      const { data, error } = await supabase
+        .from("content_items")
+        .insert({
+          user_id: userId,
+          ...(brandId ? { brand_id: brandId } : {}),
+          platform,
+          content_type: piece.type,
+          topic: `Repurposed from ${file?.name ?? "transcript"}`,
+          body: piece.body,
+          status: "draft",
+          source_filename: file?.name ?? null,
+        } as any)
+        .select()
+        .single();
+      if (error) throw error;
+      onSavedToDrafts(data as ContentItem);
+      setSavedIdx(idx);
+      setTimeout(() => setSavedIdx((c) => (c === idx ? null : c)), 2000);
+    } catch (e: any) {
+      toast.error("Couldn't save", { description: (e as Error)?.message });
+    } finally {
+      setSavingIdx(null);
     }
-    onSavedToDrafts(data as ContentItem);
-    setSavedIdx(idx);
-    setTimeout(() => setSavedIdx((c) => (c === idx ? null : c)), 2000);
   }
 
   function handleEditBody(idx: number, body: string) {
@@ -2327,8 +2326,15 @@ function RepurposeTab({
                   variant="outline"
                   className="flex-1"
                   onClick={() => handleSaveToDrafts(idx, piece)}
+                  disabled={savingIdx === idx || savedIdx === idx}
                 >
-                  {savedIdx === idx ? <><Check className="mr-2 h-4 w-4" /> Saved to Drafts</> : "Save to Drafts"}
+                  {savingIdx === idx ? (
+                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...</>
+                  ) : savedIdx === idx ? (
+                    <><Check className="mr-2 h-4 w-4" /> Saved to Drafts</>
+                  ) : (
+                    "Save to Drafts"
+                  )}
                 </Button>
                 <Button
                   variant="outline"

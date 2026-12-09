@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, startTransition } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -334,8 +334,12 @@ function ActionSection({ strategy }: { strategy: any }) {
         successMetrics: data.successMetrics,
         actionPlan: data.actionPlan,
       };
-      applyServerPatch({ enhanced_foundation: freshEf });
-      toast.success("Action plan generated");
+      setGenerating(false);
+      startTransition(() => {
+        applyServerPatch({ enhanced_foundation: freshEf });
+      });
+      requestAnimationFrame(() => toast.success("Action plan ready"));
+      return;
     } catch (e: any) {
       toast.error("Could not generate action plan", { description: e?.message });
     } finally {
