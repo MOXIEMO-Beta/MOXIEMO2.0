@@ -1,3 +1,8 @@
+import { Buffer } from "buffer";
+if (typeof globalThis.Buffer === "undefined") {
+  (globalThis as any).Buffer = Buffer;
+}
+
 import { createRoot } from "react-dom/client";
 import { HelmetProvider } from "react-helmet-async";
 import * as Sentry from "@sentry/react";

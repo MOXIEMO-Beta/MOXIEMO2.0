@@ -303,7 +303,7 @@ function TestsSection({ strategy }: { strategy: any }) {
 
 // 4-week action plan
 function ActionSection({ strategy }: { strategy: any }) {
-  const { setField, saveNow } = useStrategyEditor();
+  const { setField, applyServerPatch } = useStrategyEditor();
   const [generating, setGenerating] = useState(false);
   const ef = (strategy?.enhanced_foundation || {}) as any;
   const plan = ef.actionPlan || ef.weeklyActionPlan || null;
@@ -318,16 +318,23 @@ function ActionSection({ strategy }: { strategy: any }) {
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
       if (!data?.actionPlan?.week1) throw new Error("Plan returned incomplete — please try again.");
-      const mergedEf = {
-        ...strategy?.enhanced_foundation,
+      // Edge function already wrote merged data to DB via merge_enhanced_foundation RPC.
+      // Fetch the fresh row so local state reflects exactly what DB has — no client-side merge.
+      const { data: fresh } = await supabase
+        .from("strategies")
+        .select("enhanced_foundation")
+        .eq("id", strategy.id)
+        .maybeSingle();
+      const freshEf = (fresh as any)?.enhanced_foundation ?? {
+        ...(typeof strategy?.enhanced_foundation === "object" && !Array.isArray(strategy?.enhanced_foundation)
+          ? strategy.enhanced_foundation : {}),
         quarterlyThemes: data.quarterlyThemes,
         contentCalendar: data.contentCalendar,
         channelStrategy: data.channelStrategy,
         successMetrics: data.successMetrics,
         actionPlan: data.actionPlan,
       };
-      setField("enhanced_foundation", mergedEf);
-      await saveNow();
+      applyServerPatch({ enhanced_foundation: freshEf });
       toast.success("Action plan generated");
     } catch (e: any) {
       toast.error("Could not generate action plan", { description: e?.message });

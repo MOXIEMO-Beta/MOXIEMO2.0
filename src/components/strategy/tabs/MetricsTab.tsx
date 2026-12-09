@@ -12,7 +12,7 @@ function NoDataNote({ children }: { children: React.ReactNode }) {
 }
 
 export function MetricsTab() {
-  const { strategy, setEnhanced, saveNow } = useStrategyEditor();
+  const { strategy, setEnhanced } = useStrategyEditor();
   const [generating, setGenerating] = useState(false);
   const ef = (strategy?.enhanced_foundation || {}) as any;
   const sm = ef.successMetrics;
@@ -23,13 +23,25 @@ export function MetricsTab() {
       const { data, error } = await supabase.functions.invoke("generate-execution-plan", { body: { strategy } });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
-      // Edge function already saved to DB — just update local state.
-      const merged = { ...ef, quarterlyThemes: data.quarterlyThemes, contentCalendar: data.contentCalendar, channelStrategy: data.channelStrategy, successMetrics: data.successMetrics, actionPlan: data.actionPlan };
-      setEnhanced([], merged);
+      // Edge function wrote merged data to DB via merge_enhanced_foundation RPC.
+      // Fetch fresh row so local state reflects exactly what DB has.
+      const { data: fresh } = await supabase
+        .from("strategies")
+        .select("enhanced_foundation")
+        .eq("id", strategy?.id ?? "")
+        .maybeSingle();
+      const freshEf = (fresh as any)?.enhanced_foundation ?? {
+        ...(typeof ef === "object" && !Array.isArray(ef) ? ef : {}),
+        quarterlyThemes: data.quarterlyThemes,
+        contentCalendar: data.contentCalendar,
+        channelStrategy: data.channelStrategy,
+        successMetrics: data.successMetrics,
+        actionPlan: data.actionPlan,
+      };
+      setEnhanced([], freshEf);
       toast.success("Execution plan ready — your metrics dashboard is live.");
     } catch (e: any) {
-      // If user navigated away and the call was cancelled, the edge function still
-      // saved to DB. Poll once to check if data arrived anyway.
+      // Edge function may have saved to DB even if connection dropped — poll once.
       const { data: row } = await supabase
         .from("strategies")
         .select("enhanced_foundation")
@@ -37,8 +49,8 @@ export function MetricsTab() {
         .maybeSingle();
       const savedEf = (row as any)?.enhanced_foundation as any;
       if (savedEf?.successMetrics?.primary) {
-        const merged = { ...ef, ...savedEf };
-        setEnhanced([], merged);
+        const freshEf = typeof savedEf === "object" && !Array.isArray(savedEf) ? savedEf : ef;
+        setEnhanced([], freshEf);
         toast.success("Execution plan ready — your metrics dashboard is live.");
         return;
       }
