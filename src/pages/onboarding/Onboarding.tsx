@@ -992,9 +992,9 @@ function StepComplete({
 
   return (
     <div>
-      <h1 className="text-3xl font-semibold tracking-tight">You are ready to build.</h1>
+      <h1 className="text-3xl font-semibold tracking-tight">You are ready to begin.</h1>
       <p className="text-muted-foreground mt-2">
-        Here is what MOXIEMO will build your strategy around.
+        MOXIEMO will ask a few quick questions to build your strategy around this.
       </p>
 
       <div className="mt-8 rounded-2xl border border-border bg-card px-6 py-6 space-y-4">
@@ -1037,7 +1037,7 @@ function StepComplete({
             onClick={() => setConfirmed(true)}
             className="bg-accent text-accent-foreground hover:bg-accent/90 text-base px-8 py-5"
           >
-            Build my strategy <ArrowRight className="h-4 w-4 ml-2" />
+            Start Discovery <ArrowRight className="h-4 w-4 ml-2" />
           </Button>
           <p className="text-xs text-muted-foreground">
             This locks your goal, timeframe, and business type. You will not be able to change them without contacting support.
@@ -1047,7 +1047,7 @@ function StepComplete({
         <div className="mt-8 rounded-2xl border-2 border-accent bg-accent/5 px-6 py-5 space-y-4">
           <p className="font-semibold text-base">Ready to lock this in?</p>
           <p className="text-sm text-muted-foreground">
-            Once you confirm, MOXIEMO will start building your strategy. This cannot be undone.
+            Once you confirm, MOXIEMO will begin your Discovery session to build your strategy. This cannot be undone.
           </p>
           <div className="flex gap-3">
             <Button
@@ -1056,9 +1056,9 @@ function StepComplete({
               className="bg-accent text-accent-foreground hover:bg-accent/90"
             >
               {finalizing ? (
-                <><Loader2 className="h-4 w-4 animate-spin mr-1" /> Building…</>
+                <><Loader2 className="h-4 w-4 animate-spin mr-1" /> Starting…</>
               ) : (
-                <>Yes, build my strategy</>
+                <>Yes, start Discovery</>
               )}
             </Button>
             <Button
