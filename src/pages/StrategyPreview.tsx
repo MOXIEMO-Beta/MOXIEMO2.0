@@ -498,6 +498,10 @@ export default function StrategyPreview() {
     const MIN_REFIRE_MS = 85_000;
 
     (async () => {
+      // Small delay so DB write from SSE complete event has time to commit
+      await new Promise((r) => setTimeout(r, 1500));
+      if (cancelled) return;
+
       const existing = await fetchStrategy();
       if (cancelled) return;
       if (existing) {
@@ -520,6 +524,9 @@ export default function StrategyPreview() {
         await fireSynthesis();
         lastFiredAt = Date.now();
       }
+
+      let fastPollCount = 0;
+      const MAX_FAST_POLLS = 10; // poll every 2s for first 20s, then slow to 8s
 
       const poll = async () => {
         if (cancelled) return;
@@ -546,12 +553,16 @@ export default function StrategyPreview() {
         if (frozenTooLong && canRefire) {
           await fireSynthesis();
           lastFiredAt = Date.now();
+          fastPollCount = 0; // reset fast poll on refire
         }
 
-        pollRef.current = setTimeout(poll, POLL_INTERVAL);
+        // Poll fast for first 20s (catches the SSE→DB race), then normal cadence
+        const interval = fastPollCount < MAX_FAST_POLLS ? 2_000 : POLL_INTERVAL;
+        fastPollCount++;
+        pollRef.current = setTimeout(poll, interval);
       };
 
-      pollRef.current = setTimeout(poll, POLL_INTERVAL);
+      pollRef.current = setTimeout(poll, 2_000);
     })();
 
     return () => {
