@@ -353,7 +353,10 @@ export default function Onboarding() {
       if (brandErr) console.warn("[onboarding] brand name update failed (non-blocking)", brandErr);
 
       markOnboardingDone(user.id);
-      window.location.assign("/discovery?welcome=true");
+      // Advance funnel cache optimistically so the gate doesn't bounce on the next page.
+      try { localStorage.setItem(`moxie_funnel_${user.id}`, "discovery"); } catch { /* ignore */ }
+      // Use location.href so the browser does a full reload — clears all stale React state.
+      window.location.href = "/discovery?welcome=true";
     } catch (e: unknown) {
       toast.error(friendlyAuthError("complete_onboarding", e));
       setFinalizing(false);

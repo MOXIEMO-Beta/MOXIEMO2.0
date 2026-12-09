@@ -566,6 +566,10 @@ export default function Strategy() {
 
   const handleDownload = async () => {
     if (!strategy) return;
+    if (isLocked) {
+      toast.error("Upgrade to Clarity or Momentum to download your strategy PDF.");
+      return;
+    }
     setExporting(true);
     try {
       const { downloadStrategyPdf } = await import("@/lib/strategyPdf");

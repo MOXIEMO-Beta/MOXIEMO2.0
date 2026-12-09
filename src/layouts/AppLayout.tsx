@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
-import { Bell, X } from "lucide-react";
+import { Bell, X, AlertTriangle } from "lucide-react";
 import { AppSidebar, APP_NAV_ITEMS } from "@/components/AppSidebar";
 import { MoxieFloatButton } from "@/components/MoxieFloatButton";
 import { useAuth } from "@/hooks/useAuth";
 import { useAppProgress } from "@/hooks/useAppProgress";
 import { usePlan } from "@/hooks/usePlan";
 import { PageLoader } from "@/components/ui/PageLoader";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
 function initialsFromUser(name?: string | null, email?: string | null): string {
   const src = (name && name.trim()) || (email && email.split("@")[0]) || "";
@@ -69,6 +71,15 @@ export default function AppLayout() {
     (user?.user_metadata?.name as string | undefined) ||
     null;
   const initials = initialsFromUser(fullName, user?.email ?? null);
+
+  const emailUnconfirmed = user && !user.email_confirmed_at;
+
+  async function resendConfirmation() {
+    if (!user?.email) return;
+    const { error } = await supabase.auth.resend({ type: "signup", email: user.email });
+    if (error) toast.error("Could not resend — try again shortly.");
+    else toast.success("Confirmation email sent — check your inbox.");
+  }
 
   return (
     <div className="moxie-app-shell min-h-dvh w-full" style={{ background: "#F7F5F1", minWidth: 390 }}>
@@ -134,6 +145,20 @@ export default function AppLayout() {
             </div>
           </div>
         </header>
+        {emailUnconfirmed && (
+          <div style={{ background: "#FFF3CD", borderBottom: "1px solid #FDDFA0", padding: "10px 20px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" as const }}>
+            <AlertTriangle size={15} style={{ color: "#92710A", flexShrink: 0 }} />
+            <span style={{ fontSize: 13, color: "#6B5109", flex: 1 }}>
+              Please confirm your email address. Without it, you will be locked out when your session expires.
+            </span>
+            <button
+              onClick={resendConfirmation}
+              style={{ fontSize: 12, fontWeight: 700, color: "#92710A", background: "none", border: "1.5px solid #FDDFA0", borderRadius: 8, padding: "4px 12px", cursor: "pointer", flexShrink: 0 }}
+            >
+              Resend email
+            </button>
+          </div>
+        )}
         <main className="flex-1">
           <Outlet />
         </main>

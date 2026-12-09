@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useBrand } from "@/hooks/useBrand";
 import { useAppProgress } from "@/hooks/useAppProgress";
+import { useFunnelProgress } from "@/hooks/useFunnelProgress";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { MoxieLogo } from "@/components/MoxieLogo";
@@ -161,6 +162,7 @@ export default function Discovery() {
   const { user } = useAuth();
   const { brandId } = useBrand();
   const { refresh: refreshProgress } = useAppProgress();
+  const { advance: advanceFunnel } = useFunnelProgress();
   const userId = user?.id;
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -956,7 +958,10 @@ export default function Discovery() {
       <StrategyEngineInterstitial
         active={synthesizing || strategyReady}
         done={strategyReady}
-        onFadedOut={() => navigate(strategyPath, { replace: true })}
+        onFadedOut={() => {
+          advanceFunnel("strategy").catch(() => {});
+          navigate(strategyPath, { replace: true });
+        }}
       />
       {showHangTight && !synthesizing && !strategyReady && (
         <div
