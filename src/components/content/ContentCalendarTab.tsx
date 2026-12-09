@@ -145,10 +145,7 @@ export default function ContentCalendarTab({ strategy, loading: strategyLoading,
 
   async function handleGenerate() {
     if (generating) return;
-    if (!strategy?.id) {
-      toast.error("Complete your Discovery session first to generate a content calendar.");
-      return;
-    }
+    if (!strategy?.id) return;
     const allowed = await checkGenerationLimit();
     if (!allowed) return;
     setGenerating(true);

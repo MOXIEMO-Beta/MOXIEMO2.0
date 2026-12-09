@@ -374,7 +374,7 @@ export default function Content() {
       if (!silent) setLoading(true);
       const stratQ = supabase
         .from("strategies")
-        .select("positioning_statement, ideal_client, pain_point, transformation, voice_attributes, anti_positioning, methodology, primary_channel, content_pillars, enhanced_foundation");
+        .select("id, positioning_statement, ideal_client, pain_point, transformation, voice_attributes, anti_positioning, methodology, primary_channel, content_pillars, enhanced_foundation");
       const itemsQ = supabase.from("content_items").select("*");
       const [stratRes, itemsRes, profileRes] = await Promise.all([
         (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", user.id)).maybeSingle(),
