@@ -109,7 +109,8 @@ export function DiscoveryUploadGate({ onSkip, onComplete }: Props) {
         payload.text = text;
       } else {
         setStage("Fetching the URL...");
-        payload.url = url.trim();
+        const rawUrl = url.trim();
+        payload.url = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
       }
       setStage("MOXIEMO is finding your answers...");
       const result = await callPrefill(payload);
@@ -250,7 +251,7 @@ export function DiscoveryUploadGate({ onSkip, onComplete }: Props) {
         <div className="mt-4 flex items-center gap-2 rounded-2xl bg-white p-2"
           style={{ border: "1px solid rgba(21,23,28,0.08)" }}>
           <input
-            type="url"
+            type="text"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="Or paste your website URL, LinkedIn profile, or Google Doc link"
