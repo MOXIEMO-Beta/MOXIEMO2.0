@@ -273,7 +273,7 @@ export default function Admin() {
 
   const loadStrategies = useCallback(async () => {
     const { data, error } = await (supabase.from("strategies") as ReturnType<typeof supabase.from>)
-      .select("id,user_id,brand_id,status,lane,synthesis_status,created_at,updated_at")
+      .select("id,user_id,brand_id,strategy_lane,created_at,updated_at")
       .order("created_at", { ascending: false })
       .limit(100);
     if (error) toast.error("Failed to load strategies.");
@@ -726,9 +726,8 @@ export default function Admin() {
                     const planInfo = PLAN_LABELS[m.plan ?? ""] ?? { label: m.plan ?? "—", color: C.muted };
                     const subInfo  = SUB_LABELS[m.subscription_status ?? ""] ?? { label: m.subscription_status ?? "—", color: C.muted };
                     const memberStrategy = (strategies as Record<string, unknown>[]).find((s) => String(s.user_id ?? "") === m.id);
-                    const synthStatus = memberStrategy ? String(memberStrategy.synthesis_status ?? "pending") : null;
-                    const synthColor = synthStatus === "completed" ? C.green : synthStatus === "failed" ? C.red : synthStatus ? C.amber : C.muted;
-                    const synthLabel = synthStatus === "completed" ? "Ready" : synthStatus === "failed" ? "Failed" : synthStatus ? "Processing" : "None";
+                    const synthColor = memberStrategy ? C.green : C.muted;
+                    const synthLabel = memberStrategy ? "Ready" : "None";
                     return (
                       <tr key={m.id} style={{ background: m.is_admin ? C.warmPaper : C.white }}>
                         <td style={td}>
@@ -785,15 +784,12 @@ export default function Admin() {
                   <tr>
                     <th style={th}>Member</th>
                     <th style={th}>Lane</th>
-                    <th style={th}>Status</th>
-                    <th style={th}>Synthesis</th>
                     <th style={th}>Created</th>
+                    <th style={th}>Last updated</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(strategies as Record<string, unknown>[]).map((s, i) => {
-                    const synthStatus = String(s.synthesis_status ?? "—");
-                    const synthColor = synthStatus === "completed" ? C.green : synthStatus === "failed" ? C.red : C.amber;
                     const member = members.find((m) => m.id === String(s.user_id ?? ""));
                     return (
                       <tr key={String(s.id ?? i)}>
@@ -801,15 +797,14 @@ export default function Admin() {
                           <div style={{ fontWeight: 600, fontSize: 13 }}>{member?.full_name ?? member?.business_name ?? "Unknown"}</div>
                           <div style={{ color: C.muted, fontSize: 11 }}>{member?.email ?? String(s.user_id ?? "—").slice(0, 8) + "…"}</div>
                         </td>
-                        <td style={td}>{pill(String(s.lane ?? "—"), C.navy)}</td>
-                        <td style={td}>{pill(String(s.status ?? "—"), C.sage)}</td>
-                        <td style={td}>{pill(synthStatus, synthColor)}</td>
+                        <td style={td}>{pill(String(s.strategy_lane ?? "—"), C.navy)}</td>
                         <td style={{ ...td, color: C.muted }}>{relativeTime(String(s.created_at ?? ""))}</td>
+                        <td style={{ ...td, color: C.muted }}>{relativeTime(String(s.updated_at ?? ""))}</td>
                       </tr>
                     );
                   })}
                   {strategies.length === 0 && (
-                    <tr><td colSpan={5} style={{ ...td, color: C.muted, fontStyle: "italic", textAlign: "center" }}>No strategies yet.</td></tr>
+                    <tr><td colSpan={4} style={{ ...td, color: C.muted, fontStyle: "italic", textAlign: "center" }}>No strategies yet.</td></tr>
                   )}
                 </tbody>
               </table>
