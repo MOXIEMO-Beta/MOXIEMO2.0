@@ -282,7 +282,7 @@ export default function Admin() {
 
   const loadHealth = useCallback(async () => {
     const { data, error } = await (supabase.from("generation_jobs") as ReturnType<typeof supabase.from>)
-      .select("id,job_type,status,model,cost_usd,duration_ms,created_at,error_message")
+      .select("id,job_type,status,model,cost_usd,duration_ms,created_at,error_detail")
       .in("status", ["failed", "running"])
       .order("created_at", { ascending: false })
       .limit(50);
@@ -868,7 +868,7 @@ export default function Admin() {
                             </td>
                             <td style={{ ...td, color: C.muted }}>{relativeTime(String(j.created_at ?? ""))}</td>
                             <td style={{ ...td, fontSize: 11, color: C.red, maxWidth: 200, wordBreak: "break-all" }}>
-                              {String(j.error_message ?? "").slice(0, 120) || "—"}
+                              {String(j.error_detail ?? "").slice(0, 120) || "—"}
                             </td>
                           </tr>
                         );
