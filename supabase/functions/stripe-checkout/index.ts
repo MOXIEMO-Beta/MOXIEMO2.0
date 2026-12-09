@@ -137,7 +137,8 @@ Deno.serve(async (req) => {
       }
     }
 
-    const session = await stripe.checkout.sessions.create(sessionParams);
+    const idempotencyKey = `checkout_${user.id}_${plan}_${new Date().toISOString().split("T")[0]}`;
+    const session = await stripe.checkout.sessions.create(sessionParams, { idempotencyKey });
     return json({ url: session.url });
 
   } catch (err) {

@@ -949,8 +949,11 @@ Deno.serve(async (req) => {
         }
       }
 
-      // Update the generation_jobs row to completed
-      const jobId = (globalThis as Record<string, unknown>).__currentJobId as string | undefined;
+      // Update the generation_jobs row to completed with token usage + cost.
+      const jobId       = (globalThis as Record<string, unknown>).__currentJobId     as string | undefined;
+      const inputTok    = (globalThis as Record<string, unknown>).__lastInputTokens  as number | undefined ?? 0;
+      const outputTok   = (globalThis as Record<string, unknown>).__lastOutputTokens as number | undefined ?? 0;
+      const costUsd     = (globalThis as Record<string, unknown>).__lastCostUsd      as number | undefined ?? 0;
       if (jobId && supabaseUrl && serviceKey) {
         fetch(`${supabaseUrl}/rest/v1/generation_jobs?id=eq.${jobId}`, {
           method: "PATCH",
@@ -962,6 +965,10 @@ Deno.serve(async (req) => {
           },
           body: JSON.stringify({
             status: "completed",
+            model: "claude-sonnet-4-6",
+            prompt_chars: inputTok,
+            output_chars: outputTok,
+            cost_usd: costUsd,
             snapshot_id: resolvedSnapshotId,
             completed_at: new Date().toISOString(),
           }),
@@ -1585,7 +1592,7 @@ Deno.serve(async (req) => {
     // function runtime never exceeds Supabase's 150s hard limit.
     async function callAnthropicOnce(opts: {
       onProgress: (bytes: number) => void;
-    }): Promise<{ ok: true; toolJson: string } | { ok: false; status: number; detail: string }> {
+    }): Promise<{ ok: true; toolJson: string; inputTokens: number; outputTokens: number; costUsd: number } | { ok: false; status: number; detail: string }> {
       const controller = new AbortController();
       // Leave 40s buffer for DB writes + possible retry. Each attempt gets up to 240s.
       // SSE path keeps connection alive via heartbeat — 240s is safe (Supabase isolate max ~400s).
@@ -1626,6 +1633,8 @@ Deno.serve(async (req) => {
         const decoder = new TextDecoder();
         let buffer = "";
         let toolJson = "";
+        let inputTokens = 0;
+        let outputTokens = 0;
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -1644,6 +1653,10 @@ Deno.serve(async (req) => {
                   toolJson += d.partial_json;
                   opts.onProgress(toolJson.length);
                 }
+              } else if (evt.type === "message_start" && evt.message?.usage) {
+                inputTokens = evt.message.usage.input_tokens ?? 0;
+              } else if (evt.type === "message_delta" && evt.usage) {
+                outputTokens = evt.usage.output_tokens ?? 0;
               }
             } catch {
               // ignore malformed line
@@ -1651,8 +1664,10 @@ Deno.serve(async (req) => {
           }
         }
         try { reader.releaseLock(); } catch {}
-        console.log(`[synthesize-strategy] lane=${isLane3 ? "lane3" : isLane2 ? "lane2" : "lane1"} generation_ms=${Date.now() - startedAt} tool_json_chars=${toolJson.length}`);
-        return { ok: true, toolJson };
+        // claude-sonnet-4-6: $3/M input, $15/M output
+        const costUsd = (inputTokens * 3 + outputTokens * 15) / 1_000_000;
+        console.log(`[synthesize-strategy] lane=${isLane3 ? "lane3" : isLane2 ? "lane2" : "lane1"} generation_ms=${Date.now() - startedAt} tool_json_chars=${toolJson.length} input_tokens=${inputTokens} output_tokens=${outputTokens} cost_usd=${costUsd.toFixed(6)}`);
+        return { ok: true, toolJson, inputTokens, outputTokens, costUsd };
       } catch (e) {
         const err = e as Error;
         if (err?.name === "AbortError") {
@@ -1758,6 +1773,12 @@ Deno.serve(async (req) => {
         } as const;
       }
 
+      // Store token usage on globalThis so saveStrategyForUser can write it to generation_jobs.
+      if (attempt.ok) {
+        (globalThis as Record<string, unknown>).__lastInputTokens  = attempt.inputTokens ?? 0;
+        (globalThis as Record<string, unknown>).__lastOutputTokens = attempt.outputTokens ?? 0;
+        (globalThis as Record<string, unknown>).__lastCostUsd      = attempt.costUsd ?? 0;
+      }
       return { ok: true, strategy: finishStrategy(validation.parsed) } as const;
     }
 

@@ -18,7 +18,7 @@ const C = {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type AdminTab = "members" | "strategies" | "costs" | "health" | "flags" | "reservations" | "playbook" | "content" | "questions";
+type AdminTab = "members" | "strategies" | "health" | "flags" | "reservations" | "playbook" | "content" | "questions";
 
 type Member = {
   id: string;
@@ -92,6 +92,7 @@ type QuestionRow = {
   stable_key: string;
   sort_order: number;
   is_active: boolean;
+  question_text?: string | null;
 };
 
 type QuestionExample = {
@@ -125,6 +126,14 @@ const GOAL_LABELS: Record<string, string> = {
   first_100:       "First 100 customers",
   grow_visibility: "Grow my visibility",
   launch_offer:    "Launch an offer",
+};
+
+const QUESTION_LABELS: Record<string, string> = {
+  q_transformation:   "What transformation do you deliver?",
+  q_ideal_client:     "Who is your ideal client?",
+  q_pain_point:       "What pain point do you solve?",
+  q_differentiation:  "How are you different?",
+  q_c6_guardrails:    "What do you NOT do (guardrails)?",
 };
 
 const Q_LABELS: Record<number, { first_100: string; launch_offer: string }> = {
@@ -206,8 +215,6 @@ export default function Admin() {
   // Strategies
   const [strategies, setStrategies] = useState<unknown[]>([]);
 
-  // Costs
-  const [costSummary, setCostSummary] = useState<unknown[]>([]);
 
   // Health
   const [healthJobs, setHealthJobs] = useState<unknown[]>([]);
@@ -273,15 +280,6 @@ export default function Admin() {
     setStrategies(data ?? []);
   }, []);
 
-  const loadCosts = useCallback(async () => {
-    const { data, error } = await (supabase.from("admin_cost_summary") as ReturnType<typeof supabase.from>)
-      .select("*")
-      .order("day", { ascending: false })
-      .limit(30);
-    if (error) toast.error("Failed to load cost summary.");
-    setCostSummary(data ?? []);
-  }, []);
-
   const loadHealth = useCallback(async () => {
     const { data, error } = await (supabase.from("generation_jobs") as ReturnType<typeof supabase.from>)
       .select("id,job_type,status,model,cost_usd,duration_ms,created_at,error_message")
@@ -295,7 +293,7 @@ export default function Admin() {
   const loadQuestions = useCallback(async () => {
     const [{ data: qs }, { data: exs }] = await Promise.all([
       (supabase.from("questions") as ReturnType<typeof supabase.from>)
-        .select("id,stable_key,sort_order,is_active")
+        .select("id,stable_key,sort_order,is_active,question_text")
         .eq("is_active", true)
         .order("sort_order"),
       (supabase.from("question_examples") as ReturnType<typeof supabase.from>)
@@ -325,10 +323,9 @@ export default function Admin() {
       loadCoaching(),
       loadQuestions(),
       loadStrategies(),
-      loadCosts(),
       loadHealth(),
     ]).finally(() => setPageLoading(false));
-  }, [isAdmin, loadMembers, loadFlags, loadReservations, loadPlaybookRules, loadCoaching, loadQuestions, loadStrategies, loadCosts, loadHealth]);
+  }, [isAdmin, loadMembers, loadFlags, loadReservations, loadPlaybookRules, loadCoaching, loadQuestions, loadStrategies, loadHealth]);
 
   // ── Auth guard ────────────────────────────────────────────────────────────────
 
@@ -672,9 +669,9 @@ export default function Admin() {
 
         {/* Tabs */}
         <div style={{ display: "flex", gap: 0, borderBottom: `1.5px solid ${C.border}`, marginBottom: 24, flexWrap: "wrap" }}>
-          {(["members", "strategies", "costs", "health", "flags", "reservations", "playbook", "content", "questions"] as AdminTab[]).map((t) => {
+          {(["members", "strategies", "health", "flags", "reservations", "playbook", "content", "questions"] as AdminTab[]).map((t) => {
             const labels: Record<AdminTab, string> = {
-              members: "Members", strategies: "Strategies", costs: "Costs", health: "Health",
+              members: "Members", strategies: "Strategies", health: "Health",
               flags: "Feature flags", reservations: "Reservations",
               playbook: "Playbook rules", content: "Gate coaching", questions: "Question examples",
             };
@@ -718,7 +715,8 @@ export default function Admin() {
                     <th style={th}>Name / Business</th>
                     <th style={th}>Email</th>
                     <th style={th}>Plan</th>
-                    <th style={th}>Status</th>
+                    <th style={th}>Sub status</th>
+                    <th style={th}>Strategy</th>
                     <th style={th}>Joined</th>
                     <th style={th}>Change plan</th>
                   </tr>
@@ -727,6 +725,10 @@ export default function Admin() {
                   {filtered.map((m) => {
                     const planInfo = PLAN_LABELS[m.plan ?? ""] ?? { label: m.plan ?? "—", color: C.muted };
                     const subInfo  = SUB_LABELS[m.subscription_status ?? ""] ?? { label: m.subscription_status ?? "—", color: C.muted };
+                    const memberStrategy = (strategies as Record<string, unknown>[]).find((s) => String(s.user_id ?? "") === m.id);
+                    const synthStatus = memberStrategy ? String(memberStrategy.synthesis_status ?? "pending") : null;
+                    const synthColor = synthStatus === "completed" ? C.green : synthStatus === "failed" ? C.red : synthStatus ? C.amber : C.muted;
+                    const synthLabel = synthStatus === "completed" ? "Ready" : synthStatus === "failed" ? "Failed" : synthStatus ? "Processing" : "None";
                     return (
                       <tr key={m.id} style={{ background: m.is_admin ? C.warmPaper : C.white }}>
                         <td style={td}>
@@ -737,6 +739,7 @@ export default function Admin() {
                         <td style={{ ...td, color: C.muted, fontSize: 12 }}>{m.email ?? "—"}</td>
                         <td style={td}>{pill(planInfo.label, planInfo.color)}</td>
                         <td style={td}>{pill(subInfo.label, subInfo.color)}</td>
+                        <td style={td}>{pill(synthLabel, synthColor)}</td>
                         <td style={{ ...td, color: C.muted }}>{relativeTime(m.created_at)}</td>
                         <td style={td}>
                           <select
@@ -754,7 +757,7 @@ export default function Admin() {
                   })}
                   {filtered.length === 0 && (
                     <tr>
-                      <td colSpan={6} style={{ ...td, color: C.muted, fontStyle: "italic", textAlign: "center" }}>
+                      <td colSpan={7} style={{ ...td, color: C.muted, fontStyle: "italic", textAlign: "center" }}>
                         No members found.
                       </td>
                     </tr>
@@ -780,7 +783,7 @@ export default function Admin() {
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
                 <thead>
                   <tr>
-                    <th style={th}>Strategy ID</th>
+                    <th style={th}>Member</th>
                     <th style={th}>Lane</th>
                     <th style={th}>Status</th>
                     <th style={th}>Synthesis</th>
@@ -791,10 +794,12 @@ export default function Admin() {
                   {(strategies as Record<string, unknown>[]).map((s, i) => {
                     const synthStatus = String(s.synthesis_status ?? "—");
                     const synthColor = synthStatus === "completed" ? C.green : synthStatus === "failed" ? C.red : C.amber;
+                    const member = members.find((m) => m.id === String(s.user_id ?? ""));
                     return (
                       <tr key={String(s.id ?? i)}>
-                        <td style={{ ...td, fontFamily: "'JetBrains Mono Variable',monospace", fontSize: 11, color: C.muted }}>
-                          {String(s.id ?? "—").slice(0, 8)}…
+                        <td style={td}>
+                          <div style={{ fontWeight: 600, fontSize: 13 }}>{member?.full_name ?? member?.business_name ?? "Unknown"}</div>
+                          <div style={{ color: C.muted, fontSize: 11 }}>{member?.email ?? String(s.user_id ?? "—").slice(0, 8) + "…"}</div>
                         </td>
                         <td style={td}>{pill(String(s.lane ?? "—"), C.navy)}</td>
                         <td style={td}>{pill(String(s.status ?? "—"), C.sage)}</td>
@@ -805,53 +810,6 @@ export default function Admin() {
                   })}
                   {strategies.length === 0 && (
                     <tr><td colSpan={5} style={{ ...td, color: C.muted, fontStyle: "italic", textAlign: "center" }}>No strategies yet.</td></tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* ── COSTS ── */}
-        {tab === "costs" && (
-          <div style={card}>
-            <div style={{ marginBottom: 12, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, color: C.muted }}>
-                Daily AI spend — last 30 days
-              </span>
-              <button onClick={loadCosts} style={{ background: "none", border: `1.5px solid ${C.border}`, borderRadius: 7, padding: "5px 14px", fontFamily: "'DM Sans',sans-serif", fontSize: 12, cursor: "pointer", color: C.muted }}>
-                Refresh
-              </button>
-            </div>
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                <thead>
-                  <tr>
-                    <th style={th}>Day</th>
-                    <th style={th}>Model</th>
-                    <th style={th}>Job type</th>
-                    <th style={th}>Jobs</th>
-                    <th style={th}>Total cost (USD)</th>
-                    <th style={th}>Avg duration</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(costSummary as Record<string, unknown>[]).map((r, i) => (
-                    <tr key={i}>
-                      <td style={{ ...td, fontWeight: 600 }}>{String(r.day ?? "—")}</td>
-                      <td style={{ ...td, fontSize: 12, color: C.muted }}>{String(r.model ?? "—")}</td>
-                      <td style={{ ...td, fontSize: 12, color: C.muted }}>{String(r.job_type ?? "—")}</td>
-                      <td style={td}>{String(r.job_count ?? "—")}</td>
-                      <td style={{ ...td, fontWeight: 700, color: C.coral }}>
-                        ${Number(r.total_cost_usd ?? 0).toFixed(4)}
-                      </td>
-                      <td style={{ ...td, color: C.muted }}>
-                        {r.avg_duration_ms ? `${Math.round(Number(r.avg_duration_ms) / 1000)}s` : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                  {costSummary.length === 0 && (
-                    <tr><td colSpan={6} style={{ ...td, color: C.muted, fontStyle: "italic", textAlign: "center" }}>No cost data yet. Costs are logged per completed generation job.</td></tr>
                   )}
                 </tbody>
               </table>
@@ -1426,11 +1384,18 @@ export default function Admin() {
                 return (
                   <div key={q.id} style={{ border: `1.5px solid ${C.border}`, borderRadius: 10, overflow: "hidden" }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", background: C.warmPaper }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 700, color: C.muted, minWidth: 24 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
+                        <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 700, color: C.muted, minWidth: 24, flexShrink: 0 }}>
                           #{q.sort_order}
                         </span>
-                        <code style={{ fontSize: 12, color: C.navy, fontWeight: 600 }}>{q.stable_key}</code>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, fontWeight: 700, color: C.ink }}>
+                            {q.question_text ?? QUESTION_LABELS[q.stable_key] ?? q.stable_key}
+                          </div>
+                          <div style={{ fontFamily: "'JetBrains Mono Variable',monospace", fontSize: 10, color: C.muted, marginTop: 1 }}>
+                            {q.stable_key}
+                          </div>
+                        </div>
                         {filledCount === 3
                           ? pill("All 3 done", C.green)
                           : filledCount > 0
@@ -1444,15 +1409,16 @@ export default function Admin() {
                     {!isEditing && filledCount > 0 && (
                       <div style={{ padding: "12px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
                         {(["E", "G", "R"] as const).map((biz) => {
+                          const bizLabel = biz === "E" ? "Expertise" : biz === "G" ? "Growing" : "Hospitality";
                           const ex = exs.find((e) => e.business_type === biz);
                           return ex ? (
                             <div key={biz} style={{ display: "flex", gap: 10 }}>
-                              <span style={{ fontSize: 11, fontWeight: 700, color: C.muted, minWidth: 16, paddingTop: 2 }}>{biz}</span>
+                              <span style={{ fontSize: 11, fontWeight: 700, color: C.muted, minWidth: 72, flexShrink: 0, paddingTop: 2 }}>{bizLabel}</span>
                               <span style={{ fontSize: 13, color: C.ink, lineHeight: 1.5 }}>{ex.example_text}</span>
                             </div>
                           ) : (
                             <div key={biz} style={{ display: "flex", gap: 10 }}>
-                              <span style={{ fontSize: 11, fontWeight: 700, color: C.muted, minWidth: 16, paddingTop: 2 }}>{biz}</span>
+                              <span style={{ fontSize: 11, fontWeight: 700, color: C.muted, minWidth: 72, flexShrink: 0, paddingTop: 2 }}>{bizLabel}</span>
                               <span style={{ fontSize: 12, color: C.muted, fontStyle: "italic" }}>Not written yet</span>
                             </div>
                           );

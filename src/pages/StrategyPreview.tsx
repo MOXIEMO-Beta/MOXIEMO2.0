@@ -342,6 +342,7 @@ export default function StrategyPreview() {
   const [diagnosis, setDiagnosis] = useState<DiagnosisSection | null>(null);
   const [strategyReady, setStrategyReady] = useState(false);
   const [paidSections, setPaidSections] = useState<PaidSections | null>(null);
+  const [fetchFailed, setFetchFailed] = useState(false);
   const [activatingPlan, setActivatingPlan] = useState(false);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -405,10 +406,12 @@ export default function StrategyPreview() {
   }, [user, brandId]);
 
   // Fetch all paid strategy_sections. Called when isPaid becomes true.
-  // Retries up to 10 times (every 2s, 20s total) so webhook delay doesn't leave content blank.
+  // Polls every 3s for up to 45s. If nothing arrives, sets fetchFailed so the
+  // effect auto-retries after a short cooldown — user never has to do anything.
   const fetchPaidSections = useCallback(async (strategyId: string) => {
+    setFetchFailed(false);
     const PAID_KEYS = ["voice", "pillars", "channel", "plan"] as const;
-    for (let attempt = 0; attempt < 10; attempt++) {
+    for (let attempt = 0; attempt < 15; attempt++) {
       const { data: rows } = await supabase
         .from("strategy_sections")
         .select("section_key,content")
@@ -423,17 +426,25 @@ export default function StrategyPreview() {
         setPaidSections(map);
         return;
       }
-      if (attempt < 9) await new Promise((r) => setTimeout(r, 2000));
+      if (attempt < 14) await new Promise((r) => setTimeout(r, 3000));
     }
-    // After 10 attempts, set empty map so spinner clears (sections may genuinely be absent).
-    setPaidSections({ voice: null, pillars: null, channel: null, plan: null });
+    // Nothing after 45s — flag so the effect below auto-retries after cooldown.
+    setFetchFailed(true);
   }, []);
 
   // When plan becomes active (either on load or after payment), fetch paid content.
+  // If the previous round timed out (fetchFailed), wait 10s then retry automatically.
   useEffect(() => {
     if (!isPaid || !strategy?.id || paidSections) return;
+    if (fetchFailed) {
+      const t = setTimeout(() => {
+        setFetchFailed(false);
+        fetchPaidSections(strategy.id!);
+      }, 10000);
+      return () => clearTimeout(t);
+    }
     fetchPaidSections(strategy.id);
-  }, [isPaid, strategy?.id, paidSections, fetchPaidSections]);
+  }, [isPaid, strategy?.id, paidSections, fetchFailed, fetchPaidSections]);
 
   // Fire synthesis edge function.
   const fireSynthesis = useCallback(async (): Promise<boolean> => {
@@ -645,7 +656,11 @@ export default function StrategyPreview() {
               : (
                 <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "32px 0" }}>
                   <Loader2 size={20} style={{ color: C.coral, animation: "spin 1s linear infinite" }} />
-                  <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted }}>Loading your full strategy…</span>
+                  <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted }}>
+                    {fetchFailed
+                      ? "Still working on your strategy — checking again shortly…"
+                      : "Loading your full strategy…"}
+                  </span>
                 </div>
               )
             }
