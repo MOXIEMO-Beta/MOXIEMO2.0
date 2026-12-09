@@ -43,7 +43,6 @@ import {
   ArrowUp,
   FileText,
   Mail,
-  Twitter,
   Newspaper,
   Copy as CopyIcon,
   Check,
@@ -84,7 +83,7 @@ const PLATFORMS = [
   { value: "LinkedIn Post", icon: Linkedin, limit: 3000 },
   { value: "Instagram Caption", icon: Instagram, limit: 2200 },
   { value: "Facebook Post", icon: Facebook, limit: 63206 },
-  { value: "X / Twitter", icon: Twitter, limit: 280 },
+
   { value: "Newsletter Section", icon: Mail, limit: null },
   { value: "Long-Form Article", icon: Newspaper, limit: null },
   { value: "Standalone Newsletter (full)", icon: Mail, limit: null },
@@ -147,7 +146,6 @@ const PROFILE_BIO_TYPES = [
   "LinkedIn Headline",
   "LinkedIn About Section",
   "Instagram Bio",
-  "Twitter / X Bio",
 ];
 
 const SCRIPT_PLATFORMS = new Set(["Short-Form Video Script", "Long-Form Video Script", "Podcast Script"]);
@@ -313,8 +311,6 @@ export default function Content() {
       email: "Newsletter Section",
       newsletter: "Newsletter Section",
       facebook: "Facebook Post",
-      twitter: "X / Twitter",
-      x: "X / Twitter",
     };
     if (qpPlatform) {
       const mapped =
@@ -836,7 +832,7 @@ export default function Content() {
                     {(() => {
                       const available = new Set(PLATFORMS.map((p) => p.value));
                       const groups: { label: string; items: string[] }[] = [
-                        { label: "Social", items: ["LinkedIn Post", "Instagram Caption", "Facebook Post", "X / Twitter"] },
+                        { label: "Social", items: ["LinkedIn Post", "Instagram Caption", "Facebook Post"] },
                         { label: "Written", items: ["Newsletter Section", "Standalone Newsletter (full)", "Long-Form Article"] },
                         { label: "Video & Audio", items: ["Short-Form Video Script", "Long-Form Video Script", "Podcast Script"] },
                         { label: "Paid", items: ["Meta Ads", "Google Ads"] },
@@ -1882,7 +1878,6 @@ const REPURPOSE_PIECES = [
   "Email Section",
   "Newsletter Introduction",
   "Show Notes",
-  "Twitter / X Thread",
 ] as const;
 
 const DEFAULT_REPURPOSE_SELECTION = new Set<string>([
@@ -1898,7 +1893,6 @@ const REPURPOSE_TO_PLATFORM: Record<string, string> = {
   "Email Section": "Newsletter Section",
   "Newsletter Introduction": "Newsletter Section",
   "Show Notes": "Podcast Script",
-  "Twitter / X Thread": "X / Twitter",
 };
 
 const REPURPOSE_MAX_BYTES = 10 * 1024 * 1024;
