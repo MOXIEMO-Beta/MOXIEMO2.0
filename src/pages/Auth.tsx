@@ -107,29 +107,19 @@ export default function Auth() {
       max-width: 100%;
       width: 100%;
     }
-    /* Right panel: show from md (768px) upward */
-    @media (min-width: 768px) {
+    /* Right panel hidden on mobile, flex on anything wider */
+    .auth-right-panel { display: none; }
+    @media (min-width: 640px) {
       .auth-right-panel { display: flex !important; }
     }
-    /* On mobile: form panel fills screen */
-    @media (max-width: 767px) {
-      .auth-form-panel {
-        max-width: 100% !important;
-        width: 100% !important;
-        box-shadow: none !important;
-        padding: 32px 24px !important;
-      }
+    /* Cards: single column when right panel is narrow, two columns when wide */
+    .auth-cards-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
     }
-    /* Narrow desktop (768–1100px): single column cards, smaller form panel */
-    @media (min-width: 768px) and (max-width: 1100px) {
-      .auth-form-panel { max-width: 360px !important; }
-      .auth-cards-grid { grid-template-columns: 1fr !important; }
-      .auth-right-panel { padding: 32px 24px 0 !important; }
-    }
-    /* Wide desktop (1100px+): restore full layout */
-    @media (min-width: 1100px) {
-      .auth-form-panel { max-width: 440px !important; }
-      .auth-cards-grid { grid-template-columns: 1fr 0.75fr !important; }
+    @media (min-width: 1024px) {
+      .auth-cards-grid { grid-template-columns: 1fr 0.75fr; }
     }
   `;
 
@@ -139,10 +129,11 @@ export default function Auth() {
 
       {/* ── LEFT — Form ─────────────────────────────────────────────────────── */}
       <div className="auth-form-panel" style={{
-        width: "100%", maxWidth: 440, flexShrink: 0, display: "flex", flexDirection: "column",
-        justifyContent: "center", padding: "clamp(32px, 5vw, 56px) clamp(28px, 5vw, 48px)",
+        flex: "0 0 clamp(300px, 35vw, 460px)",
+        display: "flex", flexDirection: "column", justifyContent: "center",
+        padding: "clamp(24px, 4vw, 56px) clamp(20px, 3.5vw, 48px)",
         background: "#fff", boxShadow: "2px 0 32px rgba(0,0,0,0.06)",
-        boxSizing: "border-box", minWidth: 0,
+        overflowY: "auto",
       }}>
         {/* Logo */}
         <div style={{ marginBottom: 36 }}>
@@ -318,8 +309,8 @@ export default function Auth() {
 
       {/* ── RIGHT — Dark panel with app preview ─────────────────────────────── */}
       <div className="auth-right-panel" style={{
-        flex: 1, background: "#1A1B2E", display: "none", flexDirection: "column",
-        justifyContent: "flex-start", padding: "clamp(32px, 4vw, 56px) clamp(28px, 4vw, 56px) 0",
+        flex: 1, background: "#1A1B2E", flexDirection: "column",
+        justifyContent: "flex-start", padding: "clamp(28px, 3.5vw, 56px) clamp(24px, 3.5vw, 56px) 0",
         position: "relative", overflow: "hidden", minWidth: 0,
       }}>
 
@@ -437,7 +428,7 @@ export default function Auth() {
                 YOUR MONTH ON ONE PAGE
               </div>
               <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 2 }}>
-                <span style={{ fontSize: 24, fontWeight: 800, color: INK }}>$12,000</span>
+                <span style={{ fontSize: "clamp(18px, 2vw, 24px)", fontWeight: 800, color: INK }}>$12,000</span>
                 <span style={{ fontSize: 11, color: "#9A9890" }}>November goal</span>
               </div>
               {/* Progress bar — green + orange like 1.0 */}
