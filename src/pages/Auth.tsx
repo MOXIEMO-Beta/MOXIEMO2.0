@@ -107,19 +107,24 @@ export default function Auth() {
       max-width: 100%;
       width: 100%;
     }
-    /* Right panel hidden on mobile, flex on anything wider */
-    .auth-right-panel { display: none; }
+    /* Right panel: hidden on narrow screens */
+    .auth-right-panel {
+      display: none !important;
+    }
     @media (min-width: 640px) {
-      .auth-right-panel { display: flex !important; }
+      .auth-right-panel {
+        display: flex !important;
+      }
     }
-    /* Cards: single column when right panel is narrow, two columns when wide */
+    /* Cards grid: always single column, two columns only on wide viewports */
     .auth-cards-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 10px;
+      display: grid !important;
+      grid-template-columns: 1fr !important;
     }
-    @media (min-width: 1024px) {
-      .auth-cards-grid { grid-template-columns: 1fr 0.75fr; }
+    @media (min-width: 1100px) {
+      .auth-cards-grid {
+        grid-template-columns: 1fr 0.75fr !important;
+      }
     }
   `;
 
@@ -347,7 +352,7 @@ export default function Auth() {
         </p>
 
         {/* 2-column card grid — matches 1.0 layout */}
-        <div className="auth-cards-grid" style={{ display: "grid", gridTemplateColumns: "1fr 0.75fr", gap: 10 }}>
+        <div className="auth-cards-grid" style={{ gap: 10 }}>
 
           {/* LEFT column */}
           <div style={{ display: "flex", flexDirection: "column", gap: 10, alignSelf: "start" }}>
