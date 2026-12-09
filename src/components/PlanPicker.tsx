@@ -77,10 +77,8 @@ function useSeatCount() {
   const [taken, setTaken] = useState<number | null>(null);
   useEffect(() => {
     supabase
-      .from("profiles")
-      .select("id", { count: "exact", head: true })
-      .eq("subscription_status", "active")
-      .then(({ count }) => setTaken(count ?? 0));
+      .rpc("get_founding_seats_taken")
+      .then(({ data }) => setTaken(typeof data === "number" ? data : 0));
   }, []);
   return taken;
 }
