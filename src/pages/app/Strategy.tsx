@@ -738,7 +738,7 @@ export default function Strategy() {
           </div>
 
           {/* Right content */}
-          <div style={{ flex: 1, minWidth: 0, maxWidth: 760 }}>
+          <div style={{ flex: 1, minWidth: 0, maxWidth: 960 }}>
             {activeSection === "where-you-stand" && (
               <PositioningSection strategy={strategy} />
             )}
