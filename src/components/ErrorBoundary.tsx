@@ -17,6 +17,17 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: unknown) {
+    // Chunk load failures (SyntaxError "Unexpected token '<'") happen when a
+    // new deploy invalidates cached JS chunks. Auto-reload once to get fresh HTML.
+    const isChunkError =
+      error?.name === "SyntaxError" ||
+      error?.message?.includes("Failed to fetch dynamically imported module") ||
+      error?.message?.includes("Importing a module script failed") ||
+      error?.message?.includes("Unexpected token '<'");
+    if (isChunkError) {
+      window.location.reload();
+      return;
+    }
     console.error("[MOXIEMO Error Boundary]", error, info);
   }
 
