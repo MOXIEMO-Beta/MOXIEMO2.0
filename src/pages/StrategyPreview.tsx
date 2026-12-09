@@ -382,10 +382,14 @@ export default function StrategyPreview() {
   // Fetch free columns + diagnosis section. Called on first load.
   const fetchStrategy = useCallback(async (): Promise<Strategy | null> => {
     if (!user) return null;
-    const q = supabase
+    // Always query by user_id — it always exists and covers all brand cases.
+    const { data } = await supabase
       .from("strategies")
-      .select("id,where_you_stand,positioning_statement,strategy_lane");
-    const { data } = await (brandId ? q.eq("brand_id", brandId) : q.eq("user_id", user.id)).maybeSingle();
+      .select("id,where_you_stand,positioning_statement,strategy_lane")
+      .eq("user_id", user.id)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
     if (!data) return null;
     setStrategy(data as Strategy);
 
@@ -512,8 +516,10 @@ export default function StrategyPreview() {
         return;
       }
 
-      const sessQ = supabase.from("discovery_sessions").select("synthesis_status,updated_at");
-      const { data: initSess } = await (brandId ? sessQ.eq("brand_id", brandId) : sessQ.eq("user_id", user.id))
+      const { data: initSess } = await supabase
+        .from("discovery_sessions")
+        .select("synthesis_status,updated_at")
+        .eq("user_id", user.id)
         .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();

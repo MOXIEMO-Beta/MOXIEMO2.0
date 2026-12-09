@@ -293,7 +293,8 @@ Deno.serve(async (req) => {
             "Content-Type": "application/json",
             Prefer: "return=minimal",
           },
-          body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }),
+          // Only bump updated_at on terminal states so frozenTooLong detection works.
+          body: JSON.stringify(patch.synthesis_status === "in_progress" ? patch : { ...patch, updated_at: new Date().toISOString() }),
         });
       } catch (e) {
         console.warn("patchSession failed", e);
