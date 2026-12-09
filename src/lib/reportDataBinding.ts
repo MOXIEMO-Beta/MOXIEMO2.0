@@ -1,6 +1,11 @@
 // ─── MAIN BUILDER ───────────────────────────────────────────────
 export function buildReportData(strategy: any = {}, profile: any = {}) {
-  const ef  = strategy.enhanced_foundation ?? {};
+  // enhanced_foundation can be stored as a string or array due to old synthesis bugs.
+  // Coerce to object so all downstream reads work correctly.
+  let efRaw = strategy.enhanced_foundation ?? {};
+  if (typeof efRaw === 'string') { try { efRaw = JSON.parse(efRaw); } catch { efRaw = {}; } }
+  if (Array.isArray(efRaw)) { efRaw = efRaw.length > 0 && typeof efRaw[0] === 'string' ? (() => { try { return JSON.parse(efRaw[0]); } catch { return {}; } })() : (efRaw[0] ?? {}); }
+  const ef  = (efRaw && typeof efRaw === 'object' && !Array.isArray(efRaw)) ? efRaw : {};
   const raw = strategy.raw_foundation      ?? {};
   const get = (efKey: string, rawKey: string, colVal: any, fallback = '—') =>
     ef[efKey] ?? raw[rawKey] ?? colVal ?? fallback;
