@@ -1215,19 +1215,16 @@ Deno.serve(async (req) => {
       console.warn("[synthesize-strategy] diagnosis stage failed (non-blocking):", diagErr);
     }
 
-    // max_tokens capped at 8192 to stay within Supabase's 150s wall-clock limit.
-    // A complete strategy JSON (all sections + enhanced_foundation) is ~4000-6000
-    // tokens. Previous values (16k-32k) caused Claude to run for 150s+ and get
-    // killed by the runtime before writing any DB rows.
+    // max_tokens: enough for full output but not so large Claude runs forever.
+    // Lane2 has extra service-business sections so needs more headroom.
+    // The abort timer is 350s (background path) so Claude has time to finish.
     let maxTokensForCall: number;
     if (isLane3) {
-      maxTokensForCall = 8192;
-    } else if (compressedJson) {
-      maxTokensForCall = 8192;
-    } else if (transcript.length < 15_000) {
-      maxTokensForCall = 8192;
+      maxTokensForCall = 12000;
+    } else if (isLane2) {
+      maxTokensForCall = 12000;
     } else {
-      maxTokensForCall = 8192;
+      maxTokensForCall = 10000;
     }
 
     // Pre-synthesis prompt length logging so we can see when prompts balloon.
@@ -1596,9 +1593,10 @@ Deno.serve(async (req) => {
       onProgress: (bytes: number) => void;
     }): Promise<{ ok: true; toolJson: string; inputTokens: number; outputTokens: number; costUsd: number } | { ok: false; status: number; detail: string }> {
       const controller = new AbortController();
-      // 8192 max_tokens → Claude finishes in ~20-40s. Leave 50s for DB writes.
-      // Hard cap at 100s so we always finish within Supabase's 150s wall-clock limit.
-      const abortMs = Math.min(remainingMs() - 50_000, 100_000);
+      // Background (202) path: EdgeRuntime.waitUntil gives 400s — let Claude finish.
+      // SSE path: also generous — the heartbeat keeps the connection alive.
+      // Leave 40s for DB writes after Claude responds.
+      const abortMs = Math.min(remainingMs() - 40_000, 350_000);
       const timer = setTimeout(() => controller.abort(), abortMs);
       const startedAt = Date.now();
       try {
