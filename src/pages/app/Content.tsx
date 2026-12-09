@@ -1941,6 +1941,7 @@ function RepurposeTab({
   onSavedToDrafts: (item: ContentItem) => void;
 }) {
   const { checkGenerationLimit, handleGenerationResponse } = usePlan();
+  const { brandId } = useBrand();
   const [file, setFile] = useState<File | null>(null);
   const [transcript, setTranscript] = useState("");
   const [extracting, setExtracting] = useState(false);
