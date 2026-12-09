@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, Component, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -95,6 +95,25 @@ const queryClient = new QueryClient();
 
 const PageLoader = () => <BrandedPageLoader />;
 
+class ChunkErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: Error) {
+    const isChunk =
+      error?.name === "SyntaxError" ||
+      error?.message?.includes("Failed to fetch dynamically imported module") ||
+      error?.message?.includes("Importing a module script failed") ||
+      error?.message?.includes("Unexpected token '<'") ||
+      error?.message?.includes("error loading dynamically imported module");
+    if (isChunk) window.location.reload();
+  }
+  render() {
+    if (this.state.failed) return <BrandedPageLoader />;
+    return this.props.children;
+  }
+}
+
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <BrowserRouter>
@@ -108,6 +127,7 @@ const App = () => (
             <UpgradeDialog />
             <ScrollToTop />
             <CookieConsent />
+            <ChunkErrorBoundary>
             <Suspense fallback={<PageLoader />}>
               <Routes>
                 <Route path="/" element={<Navigate to="/auth" replace />} />
@@ -183,6 +203,7 @@ const App = () => (
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
+            </ChunkErrorBoundary>
           </TooltipProvider>
         </PlanProvider>
         </AppProgressProvider>

@@ -144,16 +144,19 @@ export default function ContentCalendarTab({ strategy, loading: strategyLoading,
   const [generating, setGenerating] = useState(false);
 
   async function handleGenerate() {
-    if (!strategy?.id || generating) return;
-    const check = await checkGenerationLimit();
-    if (!check.allowed) { handleGenerationResponse({ limit_reached: true } as any); return; }
+    if (generating) return;
+    if (!strategy?.id) {
+      toast.error("Complete your Discovery session first to generate a content calendar.");
+      return;
+    }
+    const allowed = await checkGenerationLimit();
+    if (!allowed) return;
     setGenerating(true);
     try {
       const { data, error } = await supabase.functions.invoke("generate-execution-plan", { body: { strategy } });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
       if (!data?.contentCalendar?.length) throw new Error("Calendar returned empty — please try again.");
-      // Fetch fresh strategy from DB so local state reflects exactly what was saved
       const { data: fresh } = await supabase
         .from("strategies")
         .select("positioning_statement, ideal_client, pain_point, transformation, voice_attributes, anti_positioning, methodology, primary_channel, content_pillars, enhanced_foundation")
