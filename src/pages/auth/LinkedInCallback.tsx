@@ -39,7 +39,7 @@ export default function LinkedInCallback() {
         } catch {
           /* ignore */
         }
-        navigate("/app/social?connected=linkedin", { replace: true });
+        navigate("/app/settings?connected=linkedin", { replace: true });
       }
     };
 
@@ -105,7 +105,7 @@ export default function LinkedInCallback() {
             {errorMsg && (
               <p className="text-xs text-muted-foreground mb-4">{errorMsg}</p>
             )}
-            <Button onClick={() => navigate("/app/social", { replace: true })}>
+            <Button onClick={() => navigate("/app/settings", { replace: true })}>
               Back to Settings
             </Button>
           </>

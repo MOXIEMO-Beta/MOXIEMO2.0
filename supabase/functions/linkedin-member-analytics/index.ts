@@ -112,17 +112,18 @@ Deno.serve(async (req) => {
     if (rowsErr) throw rowsErr;
 
     const conns = (rows ?? []).filter((r) => !!r.access_token);
-    const companyConns = conns.filter(
-      (c) => (c.connection_type ?? "personal") === "company",
-    );
-    if (companyConns.length === 0) {
+    // Prefer the company/pages token (has r_member_postAnalytics via Pages app).
+    // Fall back to the personal token (MOXIE app — also has w_member_social).
+    const companyConns = conns.filter((c) => (c.connection_type ?? "personal") === "company");
+    const personalConns = conns.filter((c) => (c.connection_type ?? "personal") === "personal");
+    const conn = companyConns[0] ?? personalConns[0] ?? null;
+    if (!conn) {
       return new Response(JSON.stringify({ status: "not_connected" }), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const conn = companyConns[0];
     const token = conn.access_token as string;
     const profileName = conn.profile_name ?? conn.organization_name ?? null;
 

@@ -1,10 +1,13 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { usePlan } from "@/hooks/usePlan";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { PLAN_LABEL, PLAN_SOCIAL_ACCOUNTS } from "@/lib/planConfig";
+
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -96,6 +99,7 @@ export default function Settings() {
   const { user } = useAuth();
   const { plan } = usePlan();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [, setProfile] = useState<Profile | null>(null);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [name, setName] = useState("");
@@ -183,13 +187,71 @@ export default function Settings() {
     setConnections((data ?? []) as Connection[]);
   };
 
+  // Handle ?connected=linkedin redirect back from LinkedIn OAuth
+  useEffect(() => {
+    if (searchParams.get("connected") !== "linkedin") return;
+    setSearchParams({}, { replace: true });
+    reloadConnections();
+    toast.success("LinkedIn connected successfully.");
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Direct LinkedIn OAuth — bypasses Zernio entirely
+  const connectLinkedIn = async () => {
+    if (!user) return;
+    const limit = PLAN_SOCIAL_ACCOUNTS[plan];
+    const alreadyConnected = connections.filter((c) => c.platform !== "linkedin").length;
+    if (alreadyConnected >= limit) {
+      toast.error(`${PLAN_LABEL[plan]} allows up to ${limit} social account${limit === 1 ? "" : "s"}. Upgrade to Momentum to connect more.`);
+      return;
+    }
+    setConnecting("linkedin");
+    try {
+      const redirectUri = `${window.location.origin}/auth/linkedin/callback`;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token ?? SUPABASE_ANON_KEY;
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/social-oauth-start`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+          apikey: SUPABASE_ANON_KEY,
+        },
+        body: JSON.stringify({ platform: "linkedin", user_id: user.id, redirect_uri: redirectUri }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.url) throw new Error(data?.error ?? "Could not start LinkedIn connection");
+      window.location.href = data.url;
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Could not start LinkedIn connection");
+      setConnecting(null);
+    }
+  };
+
+  const disconnectLinkedIn = async () => {
+    setDisconnecting("linkedin");
+    try {
+      const { error } = await supabase
+        .from("social_connections")
+        .delete()
+        .eq("user_id", user!.id)
+        .eq("platform", "linkedin");
+      if (error) throw error;
+      await reloadConnections();
+      toast.success("LinkedIn disconnected.");
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Could not disconnect LinkedIn");
+    } finally {
+      setDisconnecting(null);
+    }
+  };
+
+  // Zernio for Instagram / Facebook / X
   const connectViaZernio = async (platform: ZernioPlatform) => {
     if (!user) return;
     const limit = PLAN_SOCIAL_ACCOUNTS[plan];
     const alreadyConnected = connections.filter((c) => c.platform !== platform).length;
     if (alreadyConnected >= limit) {
-      const planLabel = PLAN_LABEL[plan];
-      toast.error(`${planLabel} allows up to ${limit} social account${limit === 1 ? "" : "s"}. Upgrade to Momentum to connect more.`);
+      toast.error(`${PLAN_LABEL[plan]} allows up to ${limit} social account${limit === 1 ? "" : "s"}. Upgrade to Momentum to connect more.`);
       return;
     }
     setConnecting(platform);
@@ -317,7 +379,7 @@ export default function Settings() {
         <div className="bg-card border border-border rounded-2xl p-6 mb-4">
           <SectionLabel className="mb-1">Connected channels</SectionLabel>
           <p className="text-[13px] text-muted-foreground mb-4">
-            Powered by Zernio. Connect once to publish and read results across all channels.
+            Connect your channels to publish posts directly from MOXIEMO.
           </p>
 
           <ChannelRow
@@ -325,8 +387,8 @@ export default function Settings() {
             name="LinkedIn"
             connected={!!linkedInConn}
             profileName={linkedInConn?.profile_name}
-            onConnect={() => connectViaZernio("linkedin")}
-            onDisconnect={() => disconnectViaZernio("linkedin")}
+            onConnect={connectLinkedIn}
+            onDisconnect={disconnectLinkedIn}
             connecting={connecting === "linkedin" || disconnecting === "linkedin"}
           />
           <ChannelRow

@@ -28,6 +28,7 @@ type Strategy = {
   where_you_stand?: string | null;
   positioning_statement?: string | null;
   strategy_lane?: string | null;
+  enhanced_foundation?: Record<string, unknown> | null;
 };
 
 type DiagnosisSection = {
@@ -45,25 +46,25 @@ type PaidSections = {
 
 type Phase = "generating" | "glimpse" | "paying";
 
-// Hardcoded locked section cards shown to unpaid users.
+// Locked section cards shown to unpaid users.
 const LOCKED_SECTIONS = [
   {
     key: "who_you_are",
     label: "Who you are",
-    teaser: "Your brand core, archetype, core values and what you do not compete on.",
+    teaser: "Your brand archetype, core values, anti-positioning and 6 brand pillars — defined from your answers.",
     count: "6 brand pillars defined",
   },
   {
     key: "how_you_sound",
     label: "How you sound",
-    teaser: "Your voice, messaging, one-liner, elevator pitch and the phrases to avoid.",
+    teaser: "Your voice attributes, one-liner, elevator pitch, words to use and phrases to avoid.",
     count: "8 voice and messaging elements",
   },
   {
     key: "how_you_grow",
     label: "How you grow",
-    teaser: "Channels, your 90-day plan, 2 tests planned and 18 posts written for your first month.",
-    count: "18 posts written",
+    teaser: "Your recommended channels, a 30-day action plan and 18 posts written for your first month.",
+    count: "18 posts written, 2 tests planned",
   },
 ];
 
@@ -105,41 +106,54 @@ function LockedMonthGrid() {
   );
 }
 
-const WEEK1_POSTS = [
-  { platform: "LinkedIn", pillar: "Authority", free: true },
-  { platform: "Instagram", pillar: "Connection", free: false },
-  { platform: "Facebook", pillar: "Visibility", free: false },
-  { platform: "LinkedIn", pillar: "Education", free: false },
-  { platform: "Instagram", pillar: "Social proof", free: false },
+// Locked Week 1 post placeholders — platform/pillar from real content calendar if available
+const WEEK1_POST_PLACEHOLDERS = [
+  { platform: "Instagram", pillar: "Connection" },
+  { platform: "Facebook", pillar: "Visibility" },
+  { platform: "LinkedIn", pillar: "Education" },
+  { platform: "Instagram", pillar: "Social proof" },
 ];
 
-function LockedWeek1Posts() {
+type FirstPostData = { platform?: string; pillar?: string; body?: string } | null;
+
+function LockedWeek1Posts({ firstPost }: { firstPost: FirstPostData }) {
+  const fp = firstPost ?? {};
+  const fpPlatform = fp.platform ?? "LinkedIn";
+  const fpPillar = fp.pillar ?? "Authority";
+  const fpBody = fp.body ?? "";
+
   return (
     <div style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 16, padding: 28, marginBottom: 16 }}>
       <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, color: C.muted, marginBottom: 4 }}>
         Week 1: Your posts are ready
       </div>
       <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted, margin: "0 0 16px", lineHeight: 1.5 }}>
-        5 posts written for week one. Your first post is below. Unlock to read, approve and publish all of them.
+        {fpBody
+          ? "5 posts written for week one. Your first post is fully readable below. Unlock to read, approve and publish all of them."
+          : "5 posts written for week one. Unlock to read, approve and publish all of them."}
       </p>
       <div style={{ display: "flex", flexDirection: "column" as const, gap: 10 }}>
-        <div style={{ borderRadius: 10, border: `1.5px solid ${C.coral}`, padding: "16px 18px", background: "#FFF8F7" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-            <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, color: C.coral }}>
-              {WEEK1_POSTS[0].platform}
+        {/* First post — fully readable, only shown when AI has generated real copy */}
+        {fpBody && (
+          <div style={{ borderRadius: 10, border: `1.5px solid ${C.coral}`, padding: "16px 18px", background: "#FFF8F7" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+              <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, color: C.coral }}>
+                {fpPlatform}
+              </div>
+              <div style={{ fontSize: 11, color: C.muted, background: C.paper, border: `1px solid ${C.border}`, borderRadius: 12, padding: "2px 8px" }}>
+                {fpPillar}
+              </div>
+              <div style={{ marginLeft: "auto", fontSize: 11, fontWeight: 600, color: C.coral }}>
+                Post 1 of 5
+              </div>
             </div>
-            <div style={{ fontSize: 11, color: C.muted, background: C.paper, border: `1px solid ${C.border}`, borderRadius: 12, padding: "2px 8px" }}>
-              {WEEK1_POSTS[0].pillar}
-            </div>
-            <div style={{ marginLeft: "auto", fontSize: 11, fontWeight: 600, color: C.coral }}>
-              Start here
-            </div>
+            <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.ink, lineHeight: 1.65, margin: 0, whiteSpace: "pre-wrap" as const }}>
+              {fpBody}
+            </p>
           </div>
-          <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.ink, lineHeight: 1.6, margin: 0 }}>
-            Most people think marketing is about being loud. It is not. It is about being clear. This week I am sharing what clarity actually looks like in a business like yours, and what happens when you stop trying to reach everyone.
-          </p>
-        </div>
-        {WEEK1_POSTS.slice(1).map((post, i) => (
+        )}
+        {/* Posts 2–5 — locked, platform + pillar visible */}
+        {WEEK1_POST_PLACEHOLDERS.map((post, i) => (
           <div key={i} style={{ borderRadius: 10, border: `1.5px solid ${C.border}`, padding: "14px 16px", display: "flex", alignItems: "center", gap: 12 }}>
             <div style={{ flex: 1 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -397,7 +411,7 @@ export default function StrategyPreview() {
     // Always query by user_id — it always exists and covers all brand cases.
     const { data } = await supabase
       .from("strategies")
-      .select("id,where_you_stand,positioning_statement,strategy_lane")
+      .select("id,where_you_stand,positioning_statement,strategy_lane,enhanced_foundation")
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false })
       .limit(1)
@@ -630,6 +644,33 @@ export default function StrategyPreview() {
     return s ? (s.split(/(?<=[.!?])\s+/)[0]?.trim() ?? s) : "";
   })();
 
+  // Parse diagnosisText into 3 short findings: what's working / the gap / cost of the gap.
+  // If the text has 3+ sentences split by sentence boundaries, use them directly.
+  // Otherwise fall back to the full paragraph.
+  function parseDiagnosisFindings(text: string): string[] {
+    if (!text) return [];
+    const sentences = text.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+    if (sentences.length >= 3) return [sentences[0], sentences[1], sentences[2]];
+    if (sentences.length === 2) return [sentences[0], sentences[1]];
+    return [text];
+  }
+  const diagnosisFindings = parseDiagnosisFindings(diagnosisText);
+  const findingLabels = ["What is working", "The gap", "What it is costing you"];
+
+  // Extract first move from enhanced_foundation
+  const ef = strategy?.enhanced_foundation as Record<string, any> | null | undefined;
+  const firstMove = ef?.firstMove as { type?: string; copy?: string; audience?: string; why?: string } | undefined;
+
+  // Extract first post from AI-generated firstMove — the only real post copy available pre-payment.
+  // No fallback to hardcoded text: if the AI hasn't generated it yet, show nothing.
+  const firstPostData: FirstPostData = firstMove?.copy
+    ? {
+        platform: firstMove.type === "dm" ? "Direct Message" : firstMove.type === "email" ? "Email" : "LinkedIn",
+        pillar: "Authority",
+        body: firstMove.copy,
+      }
+    : null;
+
   return (
     <div style={{ minHeight: "100dvh", background: C.paper }}>
       {/* Header */}
@@ -673,18 +714,57 @@ export default function StrategyPreview() {
         </div>
 
         {/* Free content — always shown */}
-        {diagnosisText && (
-          <FreeCard kicker="MOXIEMO's read">
-            <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 15, color: C.ink, lineHeight: 1.7, margin: 0 }}>
-              {diagnosisText}
-            </p>
+        {diagnosisFindings.length > 0 && (
+          <FreeCard kicker="Where you stand">
+            <div style={{ display: "flex", flexDirection: "column" as const, gap: 14 }}>
+              {diagnosisFindings.map((finding, i) => (
+                <div key={i} style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                  <div style={{ flexShrink: 0, marginTop: 3, width: 20, height: 20, borderRadius: "50%", background: i === 0 ? "#E8F5E9" : i === 1 ? "#FFF3E0" : "#FDECEA", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    <span style={{ fontSize: 11 }}>{i === 0 ? "✓" : i === 1 ? "→" : "!"}</span>
+                  </div>
+                  <div>
+                    <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 10, fontWeight: 700, letterSpacing: "0.07em", textTransform: "uppercase" as const, color: C.muted, marginBottom: 3 }}>
+                      {findingLabels[i] ?? ""}
+                    </div>
+                    <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.ink, lineHeight: 1.65, margin: 0 }}>
+                      {finding}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
           </FreeCard>
         )}
 
         {posOneLine && (
           <FreeCard kicker="Your positioning">
-            <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 17, color: C.ink, lineHeight: 1.5, margin: 0, fontWeight: 600 }}>
+            <p style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 16, color: C.ink, lineHeight: 1.4, margin: 0, fontWeight: 700 }}>
               {posOneLine}
+            </p>
+          </FreeCard>
+        )}
+
+        {/* First move — shown free for all users */}
+        {firstMove?.copy && !isPaid && (
+          <FreeCard kicker="Your first move">
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "#FFF8F7", border: `1px solid ${C.coral}`, borderRadius: 12, padding: "3px 10px" }}>
+                <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, color: C.coral }}>High impact</span>
+              </div>
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 5, background: C.paper, border: `1px solid ${C.border}`, borderRadius: 12, padding: "3px 10px" }}>
+                <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 600, color: C.muted }}>Low effort</span>
+              </div>
+              <div style={{ marginLeft: "auto", fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, color: C.coral }}>
+                Start here
+              </div>
+            </div>
+            {firstMove.why && (
+              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted, margin: "0 0 10px", lineHeight: 1.5, fontStyle: "italic" as const }}>
+                {firstMove.why}
+              </p>
+            )}
+            <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.ink, lineHeight: 1.65, margin: 0, whiteSpace: "pre-wrap" as const }}>
+              {firstMove.copy}
             </p>
           </FreeCard>
         )}
@@ -755,7 +835,7 @@ export default function StrategyPreview() {
             ))}
 
             <LockedMonthGrid />
-            <LockedWeek1Posts />
+            <LockedWeek1Posts firstPost={firstPostData} />
 
             <div style={{ marginTop: 40 }}>
               <div style={{ textAlign: "center" as const, marginBottom: 28 }}>
