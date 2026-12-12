@@ -11,7 +11,7 @@ const corsHeaders = {
 
 function appRedirect(path: string): string {
   const explicit = Deno.env.get("APP_URL");
-  const base = explicit ? explicit.replace(/\/$/, "") : "https://buildwithmoxiemo.com";
+  const base = explicit ? explicit.replace(/\/$/, "") : "https://app.buildwithmoxiemo.com";
   return `${base}${path}`;
 }
 

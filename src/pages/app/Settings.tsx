@@ -187,12 +187,32 @@ export default function Settings() {
     setConnections((data ?? []) as Connection[]);
   };
 
-  // Handle ?connected=linkedin redirect back from LinkedIn OAuth
+  // Handle OAuth redirect params: ?connected=linkedin, ?pages_connected, ?pages_error
   useEffect(() => {
-    if (searchParams.get("connected") !== "linkedin") return;
-    setSearchParams({}, { replace: true });
-    reloadConnections();
-    toast.success("LinkedIn connected successfully.");
+    const connected = searchParams.get("connected");
+    const pagesConnected = searchParams.get("pages_connected");
+    const pagesError = searchParams.get("pages_error");
+    const error = searchParams.get("error");
+
+    if (connected === "linkedin" || pagesConnected) {
+      setSearchParams({}, { replace: true });
+      reloadConnections();
+      toast.success("LinkedIn connected successfully.");
+    } else if (pagesError) {
+      setSearchParams({}, { replace: true });
+      const msg: Record<string, string> = {
+        not_configured: "LinkedIn Pages is not configured. Contact support.",
+        token_exchange_failed: "LinkedIn authentication failed. Please try again.",
+        acl_lookup_failed: "Could not read your LinkedIn pages. Please try again.",
+        no_pages_found: "No LinkedIn Pages found. Make sure you're an admin of a page.",
+        save_failed: "Could not save LinkedIn connection. Please try again.",
+        callback_failed: "LinkedIn connection failed. Please try again.",
+      };
+      toast.error(msg[pagesError] ?? "LinkedIn connection failed. Please try again.");
+    } else if (error) {
+      setSearchParams({}, { replace: true });
+      toast.error("LinkedIn connection failed. Please try again.");
+    }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Direct LinkedIn OAuth — bypasses Zernio entirely

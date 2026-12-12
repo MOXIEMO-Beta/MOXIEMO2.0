@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
 
     if (error) {
       if (isPost) return jsonResp(400, { ok: false, error });
-      return Response.redirect(appRedirect(`/app/social?error=${encodeURIComponent(error)}`), 302);
+      return Response.redirect(appRedirect(`/app/settings?error=${encodeURIComponent(error)}`), 302);
     }
     if (!code || !stateRaw) {
       if (isPost) return jsonResp(400, { ok: false, error: "missing_code_or_state" });
@@ -95,7 +95,7 @@ Deno.serve(async (req) => {
       const txt = await tokenRes.text();
       console.error("LinkedIn token exchange failed", txt);
       if (isPost) return jsonResp(400, { ok: false, error: "token_exchange_failed" });
-      return Response.redirect(appRedirect(`/app/social?error=token_exchange_failed`), 302);
+      return Response.redirect(appRedirect(`/app/settings?error=token_exchange_failed`), 302);
     }
     const token = await tokenRes.json();
 
@@ -156,13 +156,13 @@ Deno.serve(async (req) => {
       const detail = upsertErr.message ?? "save_failed";
       if (isPost) return jsonResp(500, { ok: false, error: "save_failed", detail });
       return Response.redirect(
-        appRedirect(`/app/social?error=save_failed&detail=${encodeURIComponent(detail)}`),
+        appRedirect(`/app/settings?error=save_failed&detail=${encodeURIComponent(detail)}`),
         302,
       );
     }
 
     if (isPost) return jsonResp(200, { ok: true, platform });
-    return Response.redirect(appRedirect(`/app/social?connected=${platform}`), 302);
+    return Response.redirect(appRedirect(`/app/settings?connected=${platform}`), 302);
   } catch (err) {
     console.error("social-oauth-callback error", err);
     if (req.method === "POST") {
@@ -171,6 +171,6 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    return Response.redirect(appRedirect(`/app/social?error=callback_failed`), 302);
+    return Response.redirect(appRedirect(`/app/settings?error=callback_failed`), 302);
   }
 });

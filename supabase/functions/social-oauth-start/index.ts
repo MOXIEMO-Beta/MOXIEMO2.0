@@ -57,7 +57,6 @@ Deno.serve(async (req) => {
       "profile",
       "email",
       "w_member_social",
-      "r_basicprofile",
     ].join(" ");
     const url =
       `https://www.linkedin.com/oauth/v2/authorization` +
