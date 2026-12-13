@@ -204,7 +204,7 @@ export default function Dashboard() {
           (brandId ? supabase.from("content_items").select("id, status, platform, topic, body, created_at").eq("brand_id", brandId) : supabase.from("content_items").select("id, status, platform, topic, body, created_at").eq("user_id", user.id)).order("created_at", { ascending: false }).limit(20),
           (brandId ? supabase.from("goal_entries").select("*").eq("brand_id", brandId) : supabase.from("goal_entries").select("*").eq("user_id", user.id)).order("week_of", { ascending: false }).limit(24),
           (brandId ? supabase.from("email_sends").select("id, subject, sent_at, recipient_count, status").eq("brand_id", brandId) : supabase.from("email_sends").select("id, subject, sent_at, recipient_count, status").eq("user_id", user.id)).order("sent_at", { ascending: false }).limit(10),
-          (brandId ? supabase.from("social_connections").select("platform, profile_name, connected_at").eq("brand_id", brandId) : supabase.from("social_connections").select("platform, profile_name, connected_at").eq("user_id", user.id)),
+          supabase.from("social_connections").select("platform, profile_name, connected_at").eq("user_id", user.id),
           (brandId ? discoveryQ.eq("brand_id", brandId) : discoveryQ.eq("user_id", user.id)).maybeSingle(),
           (brandId ? supabase.from("social_analytics").select("impressions, engagement_rate, post_id, platform, social_posts(content_by_platform, topic, pillar)").eq("brand_id", brandId) : supabase.from("social_analytics").select("impressions, engagement_rate, post_id, platform, social_posts(content_by_platform, topic, pillar)").eq("user_id", user.id)).eq("platform", "linkedin").order("impressions", { ascending: false }).limit(1),
         ]);
