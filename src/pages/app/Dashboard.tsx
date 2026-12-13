@@ -241,10 +241,11 @@ export default function Dashboard() {
   );
   const { goals: goalDefs } = useGoalDefinitions(goalDefOpts);
 
-  // Live LinkedIn Page leaderboard — powers Best post + "Your marketing is landing".
-  // No dependency on personal analytics; quiet state only if the Page genuinely has none.
+  // Live LinkedIn analytics — only invoke when user has a LinkedIn connection.
   useEffect(() => {
     if (!user) return;
+    const hasLinkedIn = (socialConnections ?? []).some((c: any) => c.platform === "linkedin");
+    if (!hasLinkedIn) { setPageHasData(false); return; }
     (async () => {
       try {
         const { data, error } = await supabase.functions.invoke("linkedin-page-analytics", {
@@ -266,13 +267,13 @@ export default function Dashboard() {
           });
           setPageHasData(true);
         } else {
-          setPageHasData(resp?.status === "ok" || resp?.status === "empty" ? false : null);
+          setPageHasData(false);
         }
       } catch {
-        setPageHasData(null);
+        setPageHasData(false);
       }
     })();
-  }, [user]);
+  }, [user, socialConnections]);
 
   // ---------- derived ----------
   const firstName = profile?.full_name?.split(" ")[0] || "there";

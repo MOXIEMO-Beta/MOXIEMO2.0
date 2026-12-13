@@ -100,7 +100,7 @@ export default function Social() {
         .lte("scheduled_at", windowEnd.toISOString())
         .order("scheduled_at", { ascending: true, nullsFirst: false })
         .limit(500),
-      (brandId ? connsQ.eq("brand_id", brandId) : connsQ.eq("user_id", user.id)),
+      connsQ.eq("user_id", user.id),
     ]);
     setPosts((postsRes.data ?? []) as Post[]);
     setConnections((connsRes.data ?? []) as Connection[]);
@@ -116,7 +116,7 @@ export default function Social() {
     if (!selectedPost) return;
     setApproving(true);
     const { data, error } = await supabase.functions.invoke("publish-social-post", {
-      body: { post_id: selectedPost.id },
+      body: { post_id: selectedPost.id, user_id: user?.id },
     });
     setApproving(false);
     if (error || data?.error) {

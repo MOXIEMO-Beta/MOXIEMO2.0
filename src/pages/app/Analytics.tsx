@@ -91,13 +91,26 @@ export default function Analytics() {
   const loadData = useCallback(async () => {
     if (!user) return;
     const stratQ = supabase.from("strategies").select("content_pillars,strength_score");
-    const [postsRes, analyticsRes, strategyRes, profileRes] = await Promise.all([
+    const [postsRes, contentItemsRes, analyticsRes, strategyRes, profileRes] = await Promise.all([
       (brandId ? supabase.from("social_posts").select("id,platforms,content_by_platform,pillar,status,published_at,topic,platform_post_ids").eq("brand_id", brandId) : supabase.from("social_posts").select("id,platforms,content_by_platform,pillar,status,published_at,topic,platform_post_ids").eq("user_id", user.id)).order("created_at", { ascending: false }).limit(1000),
-      (brandId ? supabase.from("social_analytics").select("post_id,platform,impressions,reach,likes,comments,shares,engagement_rate,fetched_at").eq("brand_id", brandId) : supabase.from("social_analytics").select("post_id,platform,impressions,reach,likes,comments,shares,engagement_rate,fetched_at").eq("user_id", user.id)).order("fetched_at", { ascending: false }).limit(1000),
+      (brandId ? supabase.from("content_items").select("id,platform,body,status,published_at,topic").eq("brand_id", brandId) : supabase.from("content_items").select("id,platform,body,status,published_at,topic").eq("user_id", user.id)).order("created_at", { ascending: false }).limit(1000),
+      supabase.from("social_analytics").select("post_id,platform,impressions,reach,likes,comments,shares,engagement_rate,fetched_at").eq("user_id", user.id).order("fetched_at", { ascending: false }).limit(1000),
       (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", user.id)).maybeSingle(),
       supabase.from("profiles").select("onboarding_goal,onboarding_timeframe_days").eq("id", user.id).maybeSingle(),
     ]);
-    setPosts((postsRes.data ?? []) as Post[]);
+    // Merge content_items (direct LinkedIn posts) into social_posts format.
+    const ciPosts: Post[] = (contentItemsRes.data ?? []).map((ci: any) => ({
+      id: ci.id,
+      platforms: [ci.platform ?? "linkedin"],
+      content_by_platform: { [ci.platform ?? "linkedin"]: ci.body ?? "" },
+      pillar: null,
+      status: ci.status ?? "draft",
+      published_at: ci.published_at ?? null,
+      topic: ci.topic ?? null,
+      platform_post_ids: null,
+    }));
+    const allPosts = [...(postsRes.data ?? []) as Post[], ...ciPosts];
+    setPosts(allPosts);
     setAnalytics((analyticsRes.data ?? []) as Analytic[]);
     setStrategy(strategyRes.data as Strategy | null);
     setProfileGoal((profileRes.data as ProfileGoal | null) ?? null);

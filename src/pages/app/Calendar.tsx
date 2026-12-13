@@ -66,7 +66,7 @@ export default function CalendarPage() {
       (brandId ? contentQ.eq("brand_id", brandId) : contentQ.eq("user_id", user.id)).limit(200),
       (brandId ? emailQ.eq("brand_id", brandId) : emailQ.eq("user_id", user.id)).limit(200),
       (brandId ? campQ.eq("brand_id", brandId) : campQ.eq("user_id", user.id)).order("start_date", { ascending: false }).limit(50),
-      (brandId ? connQ.eq("brand_id", brandId) : connQ.eq("user_id", user.id)).limit(20),
+      connQ.eq("user_id", user.id).limit(20),
       (brandId ? subQ.eq("brand_id", brandId) : subQ.eq("user_id", user.id)).limit(1),
       (brandId ? ideasQ.eq("brand_id", brandId) : ideasQ.eq("user_id", user.id)).eq("dismissed", false).order("generated_at", { ascending: false }).limit(50),
       (brandId ? supabase.from("campaign_execution_items").select("*").eq("brand_id", brandId) : supabase.from("campaign_execution_items").select("*").eq("user_id", user.id)).order("date", { ascending: true }).limit(200),
