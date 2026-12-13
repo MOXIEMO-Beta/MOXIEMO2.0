@@ -678,8 +678,7 @@ function GenerateModal({
 
     setPublishing(true);
     try {
-      const connsQ = supabase.from("social_connections").select("platform");
-      const { data: conns } = await (brandId ? connsQ.eq("brand_id", brandId) : connsQ.eq("user_id", user.id));
+      const { data: conns } = await supabase.from("social_connections").select("platform").eq("user_id", user.id);
       const isConnected = (conns ?? []).some((c) => (c.platform ?? "").toLowerCase() === targetPlatform);
       if (!isConnected) {
         toast.error("Connect LinkedIn in Settings to publish directly", {
