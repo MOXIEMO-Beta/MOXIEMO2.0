@@ -305,7 +305,53 @@ export default function Settings() {
     }
   };
 
-  const linkedInConn = connections.find((c) => c.platform === "linkedin");
+  // LinkedIn Company Page — uses MOXIEMO Pages app (separate OAuth app)
+  const connectLinkedInPages = async () => {
+    if (!user) return;
+    setConnecting("linkedin-pages");
+    try {
+      const redirectUri = `${SUPABASE_URL}/functions/v1/social-oauth-pages-callback`;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token ?? SUPABASE_ANON_KEY;
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/social-oauth-pages-start`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+          apikey: SUPABASE_ANON_KEY,
+        },
+        body: JSON.stringify({ user_id: user.id, redirect_uri: redirectUri, intent: "company" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.url) throw new Error(data?.error ?? "Could not start LinkedIn Pages connection");
+      window.location.href = data.url;
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Could not start LinkedIn Pages connection");
+      setConnecting(null);
+    }
+  };
+
+  const disconnectLinkedInPages = async () => {
+    setDisconnecting("linkedin-pages");
+    try {
+      const { error } = await supabase
+        .from("social_connections")
+        .delete()
+        .eq("user_id", user!.id)
+        .eq("platform", "linkedin")
+        .eq("connection_type", "company");
+      if (error) throw error;
+      await reloadConnections();
+      toast.success("LinkedIn Company Page disconnected.");
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Could not disconnect LinkedIn Company Page");
+    } finally {
+      setDisconnecting(null);
+    }
+  };
+
+  const linkedInConn = connections.find((c) => c.platform === "linkedin" && c.connection_type !== "company");
+  const linkedInPageConn = connections.find((c) => c.platform === "linkedin" && c.connection_type === "company");
   const instagramConn = connections.find((c) => c.platform === "instagram");
   const facebookConn = connections.find((c) => c.platform === "facebook");
   const xConn = connections.find((c) => c.platform === "x" || c.platform === "twitter");
@@ -404,12 +450,22 @@ export default function Settings() {
 
           <ChannelRow
             emoji="💼"
-            name="LinkedIn"
+            name="LinkedIn (Personal)"
             connected={!!linkedInConn}
             profileName={linkedInConn?.profile_name}
             onConnect={connectLinkedIn}
             onDisconnect={disconnectLinkedIn}
             connecting={connecting === "linkedin" || disconnecting === "linkedin"}
+          />
+          <ChannelRow
+            emoji="🏢"
+            name="LinkedIn (Company Page)"
+            connected={!!linkedInPageConn}
+            profileName={linkedInPageConn?.organization_name ?? linkedInPageConn?.profile_name}
+            onConnect={connectLinkedInPages}
+            onDisconnect={disconnectLinkedInPages}
+            connecting={connecting === "linkedin-pages" || disconnecting === "linkedin-pages"}
+            note="Connect your LinkedIn Company Page to publish as your business"
           />
           <ChannelRow
             emoji="📸"
