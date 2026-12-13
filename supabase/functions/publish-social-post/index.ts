@@ -50,14 +50,35 @@ Deno.serve(async (req) => {
       return json({ error: "post_id and authenticated user required" }, 400);
     }
 
-    // Load the post to derive platform + content if not provided.
-    const { data: post, error: postErr } = await supabase
-      .from("social_posts")
-      .select("id, user_id, platforms, content_by_platform, media_urls")
-      .eq("id", post_id)
-      .eq("user_id", user_id)
-      .maybeSingle();
-    if (postErr || !post) return json({ error: "post_not_found" }, 404);
+    // Load the post — check content_items first (primary store), fall back to social_posts.
+    let post: any = null;
+    {
+      const { data: ci } = await supabase
+        .from("content_items")
+        .select("id, user_id, platform, body, image_url")
+        .eq("id", post_id)
+        .eq("user_id", user_id)
+        .maybeSingle();
+      if (ci) {
+        // Normalise content_items shape to what the rest of this function expects.
+        post = {
+          id: ci.id,
+          user_id: ci.user_id,
+          platforms: [ci.platform ?? "linkedin"],
+          content_by_platform: { [ci.platform ?? "linkedin"]: ci.body ?? "" },
+          media_urls: ci.image_url ? [ci.image_url] : [],
+        };
+      } else {
+        const { data: sp } = await supabase
+          .from("social_posts")
+          .select("id, user_id, platforms, content_by_platform, media_urls")
+          .eq("id", post_id)
+          .eq("user_id", user_id)
+          .maybeSingle();
+        post = sp ?? null;
+      }
+    }
+    if (!post) return json({ error: "post_not_found" }, 404);
 
     if (!platform) {
       const raw = (post.platforms ?? [])[0] ?? "linkedin";
@@ -202,25 +223,36 @@ Deno.serve(async (req) => {
       return json({ error: result?.message ?? `LinkedIn publish failed (${postRes.status})` }, 500);
     }
 
-    const { data: existing } = await supabase
-      .from("social_posts")
-      .select("platform_post_ids")
-      .eq("id", post_id)
-      .maybeSingle();
-    const prevIds = (existing?.platform_post_ids ?? {}) as Record<string, unknown>;
-    const key = connection.connection_type === "company"
-      ? `linkedin:org:${connection.organization_id}`
-      : "linkedin";
-    const nextIds = { ...prevIds, [key]: result.id };
-
-    await supabase
-      .from("social_posts")
-      .update({
-        status: "published",
-        published_at: new Date().toISOString(),
-        platform_post_ids: nextIds,
-      })
+    // Update status in whichever table owns this post.
+    const publishedAt = new Date().toISOString();
+    const { count: ciCount } = await supabase
+      .from("content_items")
+      .select("id", { count: "exact", head: true })
       .eq("id", post_id);
+    if ((ciCount ?? 0) > 0) {
+      await supabase
+        .from("content_items")
+        .update({ status: "published", published_at: publishedAt })
+        .eq("id", post_id);
+    } else {
+      const { data: existing } = await supabase
+        .from("social_posts")
+        .select("platform_post_ids")
+        .eq("id", post_id)
+        .maybeSingle();
+      const prevIds = (existing?.platform_post_ids ?? {}) as Record<string, unknown>;
+      const key = connection.connection_type === "company"
+        ? `linkedin:org:${connection.organization_id}`
+        : "linkedin";
+      await supabase
+        .from("social_posts")
+        .update({
+          status: "published",
+          published_at: publishedAt,
+          platform_post_ids: { ...prevIds, [key]: result.id },
+        })
+        .eq("id", post_id);
+    }
 
     return json({
       success: true,
