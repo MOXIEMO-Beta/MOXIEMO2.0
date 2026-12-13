@@ -531,10 +531,7 @@ export function CampaignWizardModal({
       : (ef.voiceAttributes || (Array.isArray(strategy?.voice_attributes) ? strategy.voice_attributes.join(", ") : ""));
 
     try {
-      const timeout = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("timeout")), 30000),
-      );
-      const invoke = supabase.functions.invoke("generate-campaign-content-plan", {
+      const { data: gen, error: genErr } = await supabase.functions.invoke("generate-campaign-content-plan", {
         body: {
           campaignName: finalName,
           campaignType: goalLabel,
@@ -545,13 +542,15 @@ export function CampaignWizardModal({
           voiceAttributes,
         },
       });
-      const { data: gen } = await Promise.race([invoke, timeout]) as any;
+      if (genErr) throw genErr;
       if (gen?.plan) {
         await supabase.from("campaigns").update({ plan: gen.plan }).eq("id", inserted.id);
       }
     } catch (e) {
-      console.error("plan generation failed or timed out", e);
-      // Campaign is already saved — proceed without plan, it can be generated later.
+      console.error("plan generation failed", e);
+      setSaveError("Campaign saved but plan generation failed. Please try again.");
+      setSaving(false);
+      return;
     }
     setSaving(false);
     onCreated?.();

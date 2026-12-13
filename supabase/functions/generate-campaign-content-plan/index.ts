@@ -80,8 +80,8 @@ Return this exact JSON structure:
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "claude-sonnet-4-6",
-        max_tokens: 4000,
+        model: "claude-haiku-4-5-20251001",
+        max_tokens: 2000,
         system,
         messages: [{ role: "user", content: userPrompt }],
       }),
