@@ -60,6 +60,8 @@ type SocialPost = {
   status: string;
   scheduled_at: string | null;
   published_at: string | null;
+  approved_at: string | null;
+  moxie_note: string | null;
   media_urls: any;
   sort_order: number | null;
   created_at: string;
@@ -184,7 +186,7 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
       const [{ data: rows }, { data: conns }] = await Promise.all([
         supabase
           .from("social_posts")
-          .select("id, user_id, platforms, content_by_platform, pillar, status, scheduled_at, published_at, media_urls, sort_order, created_at")
+          .select("id, user_id, platforms, content_by_platform, pillar, status, scheduled_at, published_at, approved_at, moxie_note, media_urls, sort_order, created_at")
           .eq("user_id", userId)
           .order("sort_order", { ascending: true })
           .order("scheduled_at", { ascending: true, nullsFirst: false })
@@ -253,7 +255,7 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
       status: "draft",
       pillar: suggestion.pillar,
       sort_order: 0,
-    }).select("id, user_id, platforms, content_by_platform, pillar, status, scheduled_at, published_at, media_urls, sort_order, created_at").single();
+    }).select("id, user_id, platforms, content_by_platform, pillar, status, scheduled_at, published_at, approved_at, moxie_note, media_urls, sort_order, created_at").single();
     if (error) { toast.error(error.message); return; }
     setPosts((arr) => [data as any, ...arr]);
     dismissSuggestion(suggestion.angle);
@@ -302,7 +304,7 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
       status: "draft",
       pillar: suggestion.pillar,
       sort_order: 0,
-    }).select("id, user_id, platforms, content_by_platform, pillar, status, scheduled_at, published_at, media_urls, sort_order, created_at").single();
+    }).select("id, user_id, platforms, content_by_platform, pillar, status, scheduled_at, published_at, approved_at, moxie_note, media_urls, sort_order, created_at").single();
     if (error) { toast.error(error.message); return; }
     setPosts((arr) => [data as any, ...arr]);
     dismissSuggestion(suggestion.angle);
@@ -390,19 +392,68 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
     else toast.success("Post deleted");
   }
 
+  // Returns the ISO week string "YYYY-Www" for a given ISO date string.
+  function isoWeek(iso: string): string {
+    const d = new Date(iso);
+    // ISO week: Monday-based. Shift to nearest Thursday to determine week year.
+    const thu = new Date(d);
+    thu.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + 3);
+    const yearStart = new Date(Date.UTC(thu.getUTCFullYear(), 0, 4));
+    const week = Math.round(
+      ((thu.getTime() - yearStart.getTime()) / 86400000 - 3 + ((yearStart.getUTCDay() + 6) % 7)) / 7
+    ) + 1;
+    return `${thu.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+  }
+
+  async function checkAndFireActivation(uid: string, bid: string | null | undefined) {
+    // Count distinct ISO weeks where at least one post has approved_at set.
+    const { data: rows } = await supabase
+      .from("social_posts")
+      .select("scheduled_at, approved_at")
+      .eq("user_id", uid)
+      .in("status", ["draft", "published"])
+      .not("approved_at", "is", null);
+
+    const weeks = new Set<string>();
+    for (const r of (rows ?? [])) {
+      const dateStr = r.scheduled_at ?? r.approved_at;
+      if (dateStr) weeks.add(isoWeek(dateStr));
+    }
+    if (weeks.size < 4) return;
+
+    // Check if activation row already exists.
+    const q = supabase
+      .from("activation_events")
+      .select("id")
+      .eq("user_id", uid)
+      .eq("event_type", "four_weeks_approved");
+    const { data: existing } = await (bid ? q.eq("brand_id", bid) : q).maybeSingle();
+    if (existing) return;
+
+    await supabase.from("activation_events").insert({
+      user_id: uid,
+      ...(bid ? { brand_id: bid } : {}),
+      event_type: "four_weeks_approved",
+      activated_at: new Date().toISOString(),
+    } as any);
+  }
+
   async function handleApprove(post: SocialPost) {
     const { data: { user } } = await supabase.auth.getUser();
     const now = new Date().toISOString();
-    setPosts((arr) => arr.map((p) => (p.id === post.id ? { ...p, status: "draft" } : p)));
+    setPosts((arr) => arr.map((p) => (p.id === post.id ? { ...p, status: "draft", approved_at: now } : p)));
     const { error } = await supabase
       .from("social_posts")
       .update({ status: "draft", approved_at: now, approved_by: user?.id ?? null } as any)
       .eq("id", post.id);
     if (error) {
-      setPosts((arr) => arr.map((p) => (p.id === post.id ? { ...p, status: "pending_approval" } : p)));
+      setPosts((arr) => arr.map((p) => (p.id === post.id ? { ...p, status: "pending_approval", approved_at: null } : p)));
       toast.error("Could not approve post. Please try again.");
     } else {
       toast.success("Post approved and moved to queue.");
+      if (user?.id) {
+        checkAndFireActivation(user.id, brandId).catch(() => null);
+      }
     }
   }
 
@@ -761,6 +812,12 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
                       {previewText(post) || <span style={{ color: "#9A9896" }}>(empty)</span>}
                     </div>
                     {post.pillar && <div className="text-[11px]" style={{ color: "#9A9896" }}>{post.pillar}</div>}
+                    {post.moxie_note && post.moxie_note.trim() && (
+                      <div className="flex items-baseline gap-1 mt-1">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap" style={{ color: "#E85A46" }}>Why this post</span>
+                        <span className="text-[11px]" style={{ color: "#6B6860", lineHeight: 1.4 }}>{post.moxie_note}</span>
+                      </div>
+                    )}
                   </div>
                   {!hasMedia && (
                     <button
@@ -1574,7 +1631,7 @@ function ComposeBlock({
         status: "draft",
         pillar: pillarUsed,
         sort_order: 0,
-      }).select("id, user_id, platforms, content_by_platform, pillar, status, scheduled_at, published_at, media_urls, sort_order, created_at").single();
+      }).select("id, user_id, platforms, content_by_platform, pillar, status, scheduled_at, published_at, approved_at, moxie_note, media_urls, sort_order, created_at").single();
       if (error) throw error;
       onSaved(data as any);
       setText("");
@@ -1890,7 +1947,7 @@ function EditPostPanel({
         content_by_platform: cbp,
         media_urls: mediaPath ? [mediaPath] : [],
       }).eq("id", post.id)
-        .select("id, user_id, platforms, content_by_platform, pillar, status, scheduled_at, published_at, media_urls, sort_order, created_at")
+        .select("id, user_id, platforms, content_by_platform, pillar, status, scheduled_at, published_at, approved_at, moxie_note, media_urls, sort_order, created_at")
         .single();
       if (error) throw error;
       onSaved(data as any);

@@ -166,6 +166,7 @@ export default function Dashboard() {
   const [socialConnections, setSocialConnections] = useState<AnyRow[]>([]);
   const [discovery, setDiscovery] = useState<AnyRow>(null);
   const [goalEntries, setGoalEntries] = useState<AnyRow[]>([]);
+  const [activationEvent, setActivationEvent] = useState<AnyRow>(null);
   const [bestPost, setBestPost] = useState<{ impressions: number; engagement: number; text: string; pillar: string | null } | null>(null);
   const [pageTopPost, setPageTopPost] = useState<{
     text: string; impressions: number; reactions: number; comments: number; clicks: number; engagementPct: number | null;
@@ -192,21 +193,22 @@ export default function Dashboard() {
     // Reset on user change to prevent prior session data bleeding through.
     setProfile(null); setStrategy(null); setSocialPosts([]); setContentItems([]);
     setEmailSends([]); setSocialConnections([]); setDiscovery(null); setGoalEntries([]);
-    setBestPost(null); setPageTopPost(null); setPageHasData(null);
+    setActivationEvent(null); setBestPost(null); setPageTopPost(null); setPageHasData(null);
     (async () => {
       try {
         const strategyQ = supabase.from("strategies").select("positioning_statement, strength_score, success_definition, business_goal, content_pillars, primary_channel, posting_frequency, ideal_client, voice_attributes, enhanced_foundation, archetype, strategy_lane, created_at");
         const discoveryQ = supabase.from("discovery_sessions").select("status, messages");
-        const [profileRes, strategyRes, socialPostsRes, contentItemsRes, goalRes, emailSendsRes, socialConnectionsRes, discoveryRes, analyticsRes] = await Promise.all([
+        const [profileRes, strategyRes, socialPostsRes, contentItemsRes, goalRes, emailSendsRes, socialConnectionsRes, discoveryRes, analyticsRes, activationRes] = await Promise.all([
           supabase.from("profiles").select("full_name, business_name, role, plan, intended_use").eq("id", user.id).maybeSingle(),
           (brandId ? strategyQ.eq("brand_id", brandId) : strategyQ.eq("user_id", user.id)).maybeSingle(),
-          (brandId ? supabase.from("social_posts").select("id, status, platforms, pillar, scheduled_at, published_at, content_by_platform, topic, created_at").eq("brand_id", brandId) : supabase.from("social_posts").select("id, status, platforms, pillar, scheduled_at, published_at, content_by_platform, topic, created_at").eq("user_id", user.id)).order("created_at", { ascending: false }).limit(50),
+          (brandId ? supabase.from("social_posts").select("id, status, platforms, pillar, scheduled_at, published_at, approved_at, content_by_platform, topic, created_at").eq("brand_id", brandId) : supabase.from("social_posts").select("id, status, platforms, pillar, scheduled_at, published_at, approved_at, content_by_platform, topic, created_at").eq("user_id", user.id)).order("created_at", { ascending: false }).limit(50),
           (brandId ? supabase.from("content_items").select("id, status, platform, topic, body, created_at").eq("brand_id", brandId) : supabase.from("content_items").select("id, status, platform, topic, body, created_at").eq("user_id", user.id)).order("created_at", { ascending: false }).limit(20),
           (brandId ? supabase.from("goal_entries").select("*").eq("brand_id", brandId) : supabase.from("goal_entries").select("*").eq("user_id", user.id)).order("week_of", { ascending: false }).limit(24),
           (brandId ? supabase.from("email_sends").select("id, subject, sent_at, recipient_count, status").eq("brand_id", brandId) : supabase.from("email_sends").select("id, subject, sent_at, recipient_count, status").eq("user_id", user.id)).order("sent_at", { ascending: false }).limit(10),
           supabase.from("social_connections").select("platform, profile_name, connected_at").eq("user_id", user.id),
           (brandId ? discoveryQ.eq("brand_id", brandId) : discoveryQ.eq("user_id", user.id)).maybeSingle(),
           (brandId ? supabase.from("social_analytics").select("impressions, engagement_rate, post_id, platform, social_posts(content_by_platform, topic, pillar)").eq("brand_id", brandId) : supabase.from("social_analytics").select("impressions, engagement_rate, post_id, platform, social_posts(content_by_platform, topic, pillar)").eq("user_id", user.id)).eq("platform", "linkedin").order("impressions", { ascending: false }).limit(1),
+          supabase.from("activation_events").select("event_type, activated_at").eq("user_id", user.id).limit(1).maybeSingle(),
         ]);
 
         setProfile(profileRes.data ?? null);
@@ -217,6 +219,7 @@ export default function Dashboard() {
         setSocialConnections(socialConnectionsRes.data ?? []);
         setDiscovery(discoveryRes.data ?? null);
         setGoalEntries(goalRes.data ?? []);
+        setActivationEvent(activationRes.data ?? null);
         const top = (analyticsRes.data ?? [])[0];
         if (top) {
           const postData = (top as any).social_posts ?? null;
@@ -287,6 +290,35 @@ export default function Dashboard() {
   const hasStrategy = !!strategy?.positioning_statement;
   const discoveryStarted = !!discovery && Array.isArray(discovery.messages) && discovery.messages.length > 0;
   const discoveryComplete = discovery?.status === "completed";
+
+  // ISO week key (e.g. "2026-W50") for activation progress computation.
+  function isoWeekKey(iso: string | null | undefined): string | null {
+    if (!iso) return null;
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return null;
+    const thu = new Date(d);
+    thu.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + 3);
+    const yearStart = new Date(Date.UTC(thu.getUTCFullYear(), 0, 4));
+    const week = Math.round(
+      ((thu.getTime() - yearStart.getTime()) / 86400000 - 3 + ((yearStart.getUTCDay() + 6) % 7)) / 7
+    ) + 1;
+    return `${thu.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+  }
+
+  const approvedWeeksCount = useMemo(() => {
+    const weeks = new Set<string>();
+    for (const p of socialPosts) {
+      if (p.approved_at) {
+        const key = isoWeekKey(p.scheduled_at ?? p.approved_at);
+        if (key) weeks.add(key);
+      }
+    }
+    return weeks.size;
+  }, [socialPosts]);
+
+  const pendingApprovalThisWeek = socialPosts.filter(
+    (p) => p.status === "pending_approval" && isNext7Days(p.scheduled_at),
+  );
 
   const postsScheduledToday = socialPosts.filter((p) => p.status === "scheduled" && isToday(p.scheduled_at));
   const draftPosts = socialPosts.filter((p) => p.status === "draft");
@@ -699,6 +731,90 @@ export default function Dashboard() {
           />
         </section>
       )}
+
+      {/* THIS WEEK CARD */}
+      <section
+        style={{
+          background: "#FFFFFF",
+          border: `1px solid ${HAIRLINE}`,
+          borderRadius: 16,
+          padding: "20px 24px",
+          boxShadow: CARD_SHADOW,
+        }}
+      >
+        <div className="flex items-center justify-between gap-4 flex-wrap">
+          <div className="flex items-center gap-3">
+            <div
+              style={{
+                width: 36, height: 36, borderRadius: 10,
+                background: CORAL_TINT,
+                display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
+              }}
+            >
+              <CalendarIcon className="h-4 w-4" style={{ color: CORAL }} />
+            </div>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: INK, letterSpacing: "-0.01em" }}>This week</div>
+              {pendingApprovalThisWeek.length > 0 ? (
+                <div style={{ fontSize: 12, color: "#6B6860", marginTop: 1 }}>
+                  {pendingApprovalThisWeek.length} post{pendingApprovalThisWeek.length === 1 ? "" : "s"} need{pendingApprovalThisWeek.length === 1 ? "s" : ""} your approval
+                </div>
+              ) : (
+                <div style={{ fontSize: 12, color: "#6B6860", marginTop: 1 }}>You're on track this week</div>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-4 flex-wrap">
+            {!activationEvent && (
+              <div className="flex items-center gap-3">
+                <div style={{ fontSize: 12, color: "#6B6860", whiteSpace: "nowrap" }}>
+                  {approvedWeeksCount} of 4 weeks approved
+                </div>
+                <div
+                  style={{
+                    width: 100, height: 6, borderRadius: 999,
+                    background: HAIRLINE, overflow: "hidden", flexShrink: 0,
+                  }}
+                >
+                  <div
+                    style={{
+                      height: "100%",
+                      width: `${Math.min(100, (approvedWeeksCount / 4) * 100)}%`,
+                      background: CORAL,
+                      borderRadius: 999,
+                      transition: "width 400ms ease",
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+            {activationEvent && (
+              <div
+                style={{
+                  fontSize: 11, fontWeight: 600,
+                  background: "#EAF3DE", color: "#3B6D11",
+                  borderRadius: 20, padding: "4px 12px",
+                }}
+              >
+                4 weeks approved
+              </div>
+            )}
+            {pendingApprovalThisWeek.length > 0 && (
+              <Link
+                to="/app/social"
+                style={{
+                  fontSize: 12, fontWeight: 700,
+                  background: CORAL, color: "#fff",
+                  borderRadius: 8, padding: "7px 16px",
+                  textDecoration: "none", whiteSpace: "nowrap",
+                }}
+              >
+                Review posts
+              </Link>
+            )}
+          </div>
+        </div>
+      </section>
 
       {/* Setup checklist — show until strategy exists */}
       {!hasStrategy ? (

@@ -1804,12 +1804,29 @@ function DraftActions({
   const [scheduling, setScheduling] = useState(false);
   const [when, setWhen] = useState<string>("");
   const [publishing, setPublishing] = useState(false);
+  const [copiedPosted, setCopiedPosted] = useState(false);
+
+  async function handleCopyAndMarkPosted() {
+    const text = htmlToPlain(item.body ?? "").trim();
+    if (text) {
+      await navigator.clipboard.writeText(text).catch(() => null);
+    }
+    const now = new Date().toISOString();
+    await onPatch(item.id, { status: "published", published_at: now });
+    setCopiedPosted(true);
+    setTimeout(() => setCopiedPosted(false), 2000);
+    toast.success(text ? "Copied and marked as posted." : "Marked as posted.");
+  }
+
   return (
     <div className="space-y-2 mt-3">
       <div className="flex items-center gap-2 flex-wrap">
         <Button size="sm" variant="outline" onClick={() => onPublish(item, setPublishing)} disabled={publishing}>
           {publishing ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-2 h-3.5 w-3.5" />}
           {publishing ? "Publishing..." : "Publish now"}
+        </Button>
+        <Button size="sm" variant="outline" onClick={handleCopyAndMarkPosted} disabled={publishing || copiedPosted}>
+          {copiedPosted ? <><Check className="mr-2 h-3.5 w-3.5" /> Copied!</> : <><CopyIcon className="mr-2 h-3.5 w-3.5" /> Copy &amp; mark as posted</>}
         </Button>
         <Button size="sm" variant="outline" onClick={() => setScheduling((v) => !v)}>
           <CalendarClock className="mr-2 h-3.5 w-3.5" /> Schedule
