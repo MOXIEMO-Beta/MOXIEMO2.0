@@ -662,11 +662,12 @@ export default function Content() {
         return;
       }
       if (data?.error) throw new Error(data.error);
+      const isPending = data?.pending === true;
       await patchItem(it.id, {
-        status: "published",
-        published_at: new Date().toISOString(),
+        status: isPending ? "publishing" : "published",
+        published_at: isPending ? null : new Date().toISOString(),
       });
-      toast.success("Published to LinkedIn.");
+      toast.success(isPending ? "Sending to LinkedIn…" : "Published to LinkedIn.");
     } catch (err) {
       toast.error("Publish failed", { description: (err as Error).message });
     } finally {

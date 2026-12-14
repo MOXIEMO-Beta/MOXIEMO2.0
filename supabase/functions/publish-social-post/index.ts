@@ -475,24 +475,36 @@ async function publishViaZernio(args: {
   }
 
   const zernioPostId: string | undefined = parsed?.id ?? parsed?.data?.id;
+  const publishingAt = new Date().toISOString();
 
-  // Store zernio_post_id; final published/failed state comes via webhook
-  const { data: existing } = await supabase
-    .from("social_posts")
-    .select("platform_post_ids")
-    .eq("id", post_id)
-    .maybeSingle();
-  const prevIds = (existing?.platform_post_ids ?? {}) as Record<string, unknown>;
-  const nextIds = {
-    ...prevIds,
-    zernio_post_id: zernioPostId,
-    zernio_accepted_at: new Date().toISOString(),
-  };
-
-  await supabase
-    .from("social_posts")
-    .update({ status: "publishing", platform_post_ids: nextIds })
+  // Update whichever table owns this post.
+  const { count: ciCount } = await supabase
+    .from("content_items")
+    .select("id", { count: "exact", head: true })
     .eq("id", post_id);
+
+  if ((ciCount ?? 0) > 0) {
+    await supabase
+      .from("content_items")
+      .update({ status: "publishing" })
+      .eq("id", post_id);
+  } else {
+    const { data: existing } = await supabase
+      .from("social_posts")
+      .select("platform_post_ids")
+      .eq("id", post_id)
+      .maybeSingle();
+    const prevIds = (existing?.platform_post_ids ?? {}) as Record<string, unknown>;
+    const nextIds = {
+      ...prevIds,
+      zernio_post_id: zernioPostId,
+      zernio_accepted_at: publishingAt,
+    };
+    await supabase
+      .from("social_posts")
+      .update({ status: "publishing", platform_post_ids: nextIds })
+      .eq("id", post_id);
+  }
 
   return json({
     success: true,
