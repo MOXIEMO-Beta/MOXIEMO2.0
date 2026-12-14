@@ -7,6 +7,7 @@ type AppProgress = {
   strategyExists: boolean;
   synthesizing: boolean;
   loading: boolean;
+  verified: boolean;
   refresh: () => void;
 };
 
@@ -15,6 +16,7 @@ const Ctx = createContext<AppProgress>({
   strategyExists: false,
   synthesizing: false,
   loading: true,
+  verified: false,
   refresh: () => {},
 });
 
@@ -42,6 +44,8 @@ export function AppProgressProvider({ children }: { children: ReactNode }) {
   const [synthesizing, setSynthesizing] = useState(false);
   // If we have a cache hit, don't block — load: false immediately, refresh in background.
   const [loading, setLoading] = useState(cached === null);
+  // verified = true only after the first real DB fetch completes (not just cache).
+  const [verified, setVerified] = useState(false);
 
   const fetch = useCallback(async () => {
     if (!user) {
@@ -94,6 +98,7 @@ export function AppProgressProvider({ children }: { children: ReactNode }) {
     setStrategyExists(se);
     setSynthesizing(sy);
     setLoading(false);
+    setVerified(true);
     writeCache(user.id, { discoveryComplete: dc, strategyExists: se });
   }, [user]);
 
@@ -106,7 +111,7 @@ export function AppProgressProvider({ children }: { children: ReactNode }) {
   }, [fetch, user]);
 
   return (
-    <Ctx.Provider value={{ discoveryComplete, strategyExists, synthesizing, loading, refresh: fetch }}>
+    <Ctx.Provider value={{ discoveryComplete, strategyExists, synthesizing, loading, verified, refresh: fetch }}>
       {children}
     </Ctx.Provider>
   );

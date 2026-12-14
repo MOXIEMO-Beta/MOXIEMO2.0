@@ -663,7 +663,19 @@ export default function Discovery() {
       }
 
       const isComplete = assistantText.includes("<STRATEGY_COMPLETE>") || assistantText.includes("<DISCOVERY_COMPLETE>");
-      const cleanText = assistantText.replace(/<STRATEGY_COMPLETE>|<DISCOVERY_COMPLETE>/g, "").trim();
+      // When complete: keep only the text before the token — the AI sometimes dumps
+      // strategy content after it. Strip all tokens and trailing internal metadata.
+      let cleanText: string;
+      if (isComplete) {
+        const tokenIdx = Math.min(
+          assistantText.includes("<STRATEGY_COMPLETE>") ? assistantText.indexOf("<STRATEGY_COMPLETE>") : Infinity,
+          assistantText.includes("<DISCOVERY_COMPLETE>") ? assistantText.indexOf("<DISCOVERY_COMPLETE>") : Infinity,
+        );
+        const beforeToken = assistantText.slice(0, tokenIdx).replace(/\[MODE:[^\]]*\]\s*\[Q:\d+\]/g, "").trim();
+        cleanText = beforeToken || "Your answers are locked in. I am building your strategy now.";
+      } else {
+        cleanText = assistantText.replace(/<STRATEGY_COMPLETE>|<DISCOVERY_COMPLETE>/g, "").trim();
+      }
       const finalAssistant: Msg = { role: "assistant", content: cleanText };
       const newHistory = [...history, finalAssistant];
       if (isComplete) {

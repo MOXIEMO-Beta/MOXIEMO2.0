@@ -23,25 +23,22 @@ const ALWAYS_ALLOWED = ["/app/settings", "/app/admin", "/app/discovery", "/app/u
 export default function AppLayout() {
   const { pathname } = useLocation();
   const { user, isAdmin, adminLoading } = useAuth();
-  const { discoveryComplete, strategyExists, synthesizing, loading: progressLoading } = useAppProgress();
-  const { plan, subscriptionStatus, loading: planLoading } = usePlan();
+  const { discoveryComplete, strategyExists, synthesizing, loading: progressLoading, verified: progressVerified } = useAppProgress();
+  const { plan, subscriptionStatus, loading: planLoading, verified: planVerified } = usePlan();
   const [notifOpen, setNotifOpen] = useState(false);
 
-  // Read the just-paid flag once into state so it persists across re-renders
-  // while usePlan catches up after Stripe redirect. Without this, the flag is
-  // consumed on the first render and gone by the time usePlan re-fetches,
-  // causing the gate to fire and bounce the user back to /strategy/preview.
+  // Peek at the just-paid flag without consuming it — usePlan clears it after
+  // its fresh DB fetch completes. AppLayout just uses it to hold the gate open
+  // while usePlan is still loading.
   const [justPaid] = useState(() => {
-    try {
-      const v = sessionStorage.getItem("moxie_just_paid");
-      if (v) { sessionStorage.removeItem("moxie_just_paid"); return true; }
-    } catch { /* ignore */ }
-    return false;
+    try { return !!sessionStorage.getItem("moxie_just_paid"); } catch { return false; }
   });
 
-  // Block only on first-ever load (no localStorage cache).
-  // All subsequent visits use cached state and render immediately.
-  if (progressLoading || planLoading) return <PageLoader />;
+  // Block until BOTH hooks have made a real DB round-trip, not just read cache.
+  // verified = true only after the first fetch() completes. This prevents stale
+  // localStorage cache from bouncing a paid user back to /strategy/preview when
+  // they open the app days/weeks later or from a new device.
+  if (progressLoading || planLoading || !progressVerified || !planVerified) return <PageLoader />;
 
   // Admin check: if still loading AND we don't yet know if admin, let them through
   // to allowed routes. Admin nav only appears once adminLoading resolves.
@@ -51,7 +48,6 @@ export default function AppLayout() {
   const isActivePaid =
     ["clarity", "momentum"].includes(plan) &&
     ["active"].includes(subscriptionStatus);
-
 
   // Funnel gate — only for non-admins on non-allowed routes.
   if (!knownAdmin && !onAllowedRoute && !justPaid) {

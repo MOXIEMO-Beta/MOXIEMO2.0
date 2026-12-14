@@ -118,7 +118,7 @@ export default function Strategy() {
   const { user } = useAuth();
   const { brandId } = useBrand();
   const { plan, subscriptionStatus, refresh: refreshPlan } = usePlan();
-  const { discoveryComplete, loading: progressLoading } = useAppProgress();
+  const { discoveryComplete, loading: progressLoading, verified: progressVerified } = useAppProgress();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -153,10 +153,11 @@ export default function Strategy() {
   const isLocked = !justPaidUnlocked && subscriptionStatus !== "active";
 
   useEffect(() => {
-    if (!progressLoading && !discoveryComplete) {
+    // Only redirect after DB verify completes — not on stale cache.
+    if (progressVerified && !discoveryComplete) {
       navigate("/app/discovery", { replace: true });
     }
-  }, [progressLoading, discoveryComplete, navigate]);
+  }, [progressVerified, discoveryComplete, navigate]);
 
   const fetchStrategy = useCallback(async () => {
     if (!user) return;

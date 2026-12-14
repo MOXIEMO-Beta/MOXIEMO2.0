@@ -63,7 +63,7 @@ async function deriveFunnelStep(userId: string): Promise<FunnelStep> {
 
   if (isActivePaid) return "paid";
   if (strategyRes.data) return "strategy";
-  if (discoveryRes.data) return "strategy";
+  if (discoveryRes.data) return "discovery";
   if (profile?.onboarding_completed) return "discovery";
   return "onboarding";
 }

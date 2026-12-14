@@ -102,7 +102,7 @@ HOW TO WORK:
 FORMAT:
 - Announce a short section header when you shift focus, for example "Sharpening: the buyer" or "Sharpening: the goal".
 - At the END of every response, append on its own line: [MODE:standard|coaching|placeholder] [Q:1-6]
-- After you have sharpened the last item and confirmed it, output the token <STRATEGY_COMPLETE> on its own line, then on the next line write exactly this closing message and nothing else: "Your answers are locked in. The full go to market build for this offer is next."
+- After you have sharpened the last item and confirmed it, output the token <STRATEGY_COMPLETE> on its own line, then write EXACTLY and ONLY this closing message and nothing else: "Your answers are locked in. The full go to market build for this offer is next." — Do NOT output any strategy content, markdown, JSON, or additional text after <STRATEGY_COMPLETE>.
 
 FOUNDER INTAKE:
 ${intakeBlock}

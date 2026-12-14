@@ -12,6 +12,7 @@ type Ctx = {
   subscriptionStatus: string;
   usage: Usage;
   loading: boolean;
+  verified: boolean;
   refresh: () => Promise<void>;
   /** Check before firing a generation. Returns true if allowed. If false, opens upgrade dialog. */
   checkGenerationLimit: () => Promise<boolean>;
@@ -55,6 +56,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const [usage, setUsage] = useState<Usage>(null);
   // If cache hit AND user didn't just pay, don't block rendering.
   const [loading, setLoading] = useState(planCache === null || justPaid);
+  const [verified, setVerified] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState<PlanId | null>(null);
 
   const fetchAll = useCallback(async () => {
@@ -83,6 +85,9 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     setPlan(p);
     setSubscriptionStatus(status);
     writePlanCache(user.id, { plan: p, subscriptionStatus: status });
+    setVerified(true);
+    // Clear the just-paid flag now that the fresh fetch has landed.
+    try { sessionStorage.removeItem("moxie_just_paid"); } catch { /* ignore */ }
     if (usage) {
       // If the stored period has already elapsed, the next server-side
       // generation will reset to 0. Reflect that optimistically in the UI.
@@ -156,8 +161,8 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   }, [plan, applyServerUsage]);
 
   const value = useMemo<Ctx>(
-    () => ({ plan, subscriptionStatus, usage, loading, refresh: fetchAll, checkGenerationLimit, incrementUsage, handleGenerationResponse, applyServerUsage, openUpgrade, upgradeOpen, closeUpgrade }),
-    [plan, subscriptionStatus, usage, loading, fetchAll, checkGenerationLimit, incrementUsage, handleGenerationResponse, applyServerUsage, openUpgrade, upgradeOpen, closeUpgrade],
+    () => ({ plan, subscriptionStatus, usage, loading, verified, refresh: fetchAll, checkGenerationLimit, incrementUsage, handleGenerationResponse, applyServerUsage, openUpgrade, upgradeOpen, closeUpgrade }),
+    [plan, subscriptionStatus, usage, loading, verified, fetchAll, checkGenerationLimit, incrementUsage, handleGenerationResponse, applyServerUsage, openUpgrade, upgradeOpen, closeUpgrade],
   );
 
   return <PlanContext.Provider value={value}>{children}</PlanContext.Provider>;
