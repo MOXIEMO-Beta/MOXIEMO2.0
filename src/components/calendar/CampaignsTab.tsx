@@ -286,6 +286,7 @@ export default function CampaignsTab({ ctx }: { ctx: any }) {
         seed={campaignSeed}
         strategy={strategy}
         user={user}
+        brandId={brandId}
         onCreated={() => { void refresh(); setOpenNew(false); setCampaignSeed(null); }}
       />
 
@@ -633,7 +634,7 @@ function CampaignCard({ c, ctx, onOpen, onChanged }: any) {
   );
 }
 
-function NewCampaignFlow({ open, onClose, seed, strategy, user, onCreated }: any) {
+function NewCampaignFlow({ open, onClose, seed, strategy, user, brandId, onCreated }: any) {
   const [step, setStep] = useState(1);
   const [name, setName] = useState("");
   const [type, setType] = useState("quarterly");
