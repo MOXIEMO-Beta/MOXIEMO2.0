@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useBrand } from "@/hooks/useBrand";
 import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
 const C = {
   coral: "#FF6B5C", navy: "#14243D", paper: "#F7F5F1",
@@ -39,6 +40,18 @@ type Analytic = {
 type Strategy = {
   content_pillars?: unknown;
   strength_score?: number | null;
+};
+
+type LearningRecord = {
+  id: string;
+  read_day: number;
+  version_a_label: string | null;
+  version_b_label: string | null;
+  test_variable: string | null;
+  summary: string;
+  evidence_strength: "early" | "moderate" | "strong";
+  what_changed: string | null;
+  created_at: string;
 };
 
 type ProfileGoal = {
@@ -78,6 +91,160 @@ function SkeletonCard() {
   return <div style={{ ...card, height: 80, background: C.border, opacity: 0.4 }} />;
 }
 
+const evidencePill: Record<string, { bg: string; color: string; label: string }> = {
+  early:    { bg: "#FEF9ED", color: "#B45309", label: "Early read — day 7" },
+  moderate: { bg: "#F0FDF4", color: "#16A34A", label: "Moderate evidence" },
+  strong:   { bg: "#EFF6FF", color: "#2563EB", label: "Strong evidence" },
+};
+
+function WhatWeLearned({
+  records, running, onRunReads,
+}: {
+  records: LearningRecord[];
+  running: boolean;
+  onRunReads: () => void;
+}) {
+  if (records.length === 0) {
+    return (
+      <div style={card}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+          <div style={sectionLabel}>What we learned</div>
+          <button
+            onClick={onRunReads}
+            disabled={running}
+            style={{
+              height: 32, padding: "0 14px", borderRadius: 8,
+              border: `1.5px solid ${C.border}`, background: C.white,
+              fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 600,
+              cursor: running ? "default" : "pointer", display: "flex", alignItems: "center",
+              gap: 6, opacity: running ? 0.6 : 1, color: C.ink,
+            }}
+          >
+            <span style={{ display: "inline-block", animation: running ? "spin 1s linear infinite" : "none" }}>↻</span>
+            {running ? "Reading…" : "Run reads"}
+          </button>
+        </div>
+        <div style={{ background: C.warmPaper, borderRadius: 12, padding: "24px 20px", textAlign: "center" as const }}>
+          <p style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 15, fontWeight: 600, color: C.ink, marginBottom: 8 }}>
+            Nothing here yet.
+          </p>
+          <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted, marginBottom: 16, maxWidth: 380, margin: "0 auto 16px" }}>
+            Reads run automatically on day 7 and day 14 after each post publishes.
+            Once your posts have been live for a week, your first insight appears here.
+          </p>
+          <button
+            onClick={onRunReads}
+            disabled={running}
+            style={{
+              background: C.coral, color: "#fff", border: "none", borderRadius: 8,
+              padding: "10px 18px", fontFamily: "'DM Sans Variable',sans-serif",
+              fontSize: 13, fontWeight: 600, cursor: running ? "default" : "pointer", opacity: running ? 0.7 : 1,
+            }}
+          >
+            {running ? "Running reads…" : "Check for reads now"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={card}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+        <div style={sectionLabel}>What we learned</div>
+        <button
+          onClick={onRunReads}
+          disabled={running}
+          style={{
+            height: 32, padding: "0 14px", borderRadius: 8,
+            border: `1.5px solid ${C.border}`, background: C.white,
+            fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 600,
+            cursor: running ? "default" : "pointer", display: "flex", alignItems: "center",
+            gap: 6, opacity: running ? 0.6 : 1, color: C.ink,
+          }}
+        >
+          <span style={{ display: "inline-block", animation: running ? "spin 1s linear infinite" : "none" }}>↻</span>
+          {running ? "Reading…" : "Re-run reads"}
+        </button>
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        {records.map((rec) => {
+          const pill = evidencePill[rec.evidence_strength] ?? evidencePill.early;
+          const readDate = new Date(rec.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+          return (
+            <div
+              key={rec.id}
+              style={{
+                borderRadius: 12,
+                border: `1.5px solid ${C.border}`,
+                overflow: "hidden",
+              }}
+            >
+              {/* Card header */}
+              <div style={{ background: C.warmPaper, padding: "12px 18px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" as const }}>
+                <span style={{
+                  fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700,
+                  letterSpacing: "0.07em", color: C.navy, background: "rgba(20,36,61,0.08)",
+                  borderRadius: 20, padding: "3px 10px",
+                }}>
+                  Day {rec.read_day} read
+                </span>
+                <span style={{
+                  fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 600,
+                  borderRadius: 20, padding: "3px 10px",
+                  background: pill.bg, color: pill.color,
+                }}>
+                  {pill.label}
+                </span>
+                <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 11, color: C.muted, marginLeft: "auto" }}>
+                  {readDate}
+                </span>
+              </div>
+
+              {/* Versions compared */}
+              {(rec.version_a_label || rec.version_b_label) && (
+                <div style={{ padding: "10px 18px", borderBottom: `1px solid ${C.border}`, display: "flex", gap: 16 }}>
+                  {rec.version_a_label && (
+                    <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted }}>
+                      <strong style={{ color: C.ink }}>A:</strong> {rec.version_a_label}
+                    </span>
+                  )}
+                  {rec.version_b_label && (
+                    <>
+                      <span style={{ color: C.border }}>vs</span>
+                      <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted }}>
+                        <strong style={{ color: C.ink }}>B:</strong> {rec.version_b_label}
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* Summary */}
+              <div style={{ padding: "16px 18px" }}>
+                <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.ink, lineHeight: 1.65, margin: "0 0 12px" }}>
+                  {rec.summary}
+                </p>
+                {rec.what_changed && (
+                  <div style={{ background: "rgba(255,107,92,0.06)", border: `1px solid rgba(255,107,92,0.2)`, borderRadius: 8, padding: "10px 14px" }}>
+                    <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", color: C.coral, display: "block", marginBottom: 4 }}>
+                      NEXT MONTH
+                    </span>
+                    <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.ink, margin: 0, lineHeight: 1.5 }}>
+                      {rec.what_changed}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function Analytics() {
   const { user } = useAuth();
   const { brandId } = useBrand();
@@ -88,6 +255,8 @@ export default function Analytics() {
   const [profileGoal, setProfileGoal] = useState<ProfileGoal | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [learnings, setLearnings] = useState<LearningRecord[]>([]);
+  const [runningReads, setRunningReads] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!user) return;
@@ -114,7 +283,38 @@ export default function Analytics() {
     setAnalytics((analyticsRes.data ?? []) as Analytic[]);
     setStrategy(strategyRes.data as Strategy | null);
     setProfileGoal((profileRes.data as ProfileGoal | null) ?? null);
+
+    // Load learning records (what we learned)
+    const { data: learningData } = await supabase
+      .from("learning_records")
+      .select("id,read_day,version_a_label,version_b_label,test_variable,summary,evidence_strength,what_changed,created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    setLearnings((learningData ?? []) as LearningRecord[]);
   }, [user, brandId]);
+
+  const runReads = useCallback(async () => {
+    if (!user || runningReads) return;
+    setRunningReads(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("run-test-read", {
+        body: { force: false },
+      });
+      if (error) throw error;
+      const records = (data?.records ?? []) as LearningRecord[];
+      setLearnings(records);
+      if ((data?.processed ?? 0) === 0) {
+        toast.info("No posts due for a read yet — check back after day 7.");
+      } else {
+        toast.success(`${data.processed} read${data.processed !== 1 ? "s" : ""} complete.`);
+      }
+    } catch (e: any) {
+      toast.error("Could not run reads", { description: e?.message });
+    } finally {
+      setRunningReads(false);
+    }
+  }, [user, runningReads]);
 
   // Fetch fresh analytics from all connected platforms (Zernio + LinkedIn direct),
   // then reload DB rows so the UI reflects real numbers.
@@ -361,6 +561,13 @@ export default function Analytics() {
             </div>
           </div>
         ) : null}
+
+        {/* What we learned */}
+        <WhatWeLearned
+          records={learnings}
+          running={runningReads}
+          onRunReads={runReads}
+        />
       </div>
     </div>
   );
