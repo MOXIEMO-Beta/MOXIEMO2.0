@@ -424,12 +424,13 @@ export default function Dashboard() {
   const focusItems = useMemo(() => {
     const items: any[] = [];
 
-    // Lane 3 (offer_gtm) surfaces the strategy's firstMove as the top focus,
-    // pinned until the founder marks it done. Never rendered for other lanes.
     const ef = strategy?.enhanced_foundation ?? {};
+    const lane = strategy?.strategy_lane ?? null;
+    const isFirstSession = !activationEvent && strategy && socialPosts.length === 0 && contentItems.length === 0;
+
+    // Lane 3 (offer_gtm): surface firstMove pinned until dismissed.
     const fm = ef?.firstMove ?? null;
-    const isOfferGtm = strategy?.strategy_lane === "offer_gtm";
-    if (isOfferGtm && fm && typeof fm === "object" && fm.copy && !firstMoveDismissed) {
+    if (lane === "offer_gtm" && fm && typeof fm === "object" && fm.copy && !firstMoveDismissed) {
       const typeLabel = fm.type === "dm" ? "Send DM"
         : fm.type === "email" ? "Send email"
         : fm.type === "post" ? "Publish post"
@@ -442,6 +443,22 @@ export default function Dashboard() {
         route: "/app/strategy",
         urgent: true,
         onClick: () => setFirstMoveOpen(true),
+      });
+    }
+
+    // Lane 1 & 2 first-session activation: pinned "Start here" nudge.
+    // Shown once — disappears after user generates their first post.
+    if (isFirstSession && lane && lane !== "offer_gtm") {
+      const laneNudge = lane === "content_gtm"
+        ? { label: "Generate your first content piece", detail: "Your strategy is ready — create your first post to activate your plan.", route: "/app/content" }
+        : { label: "Review your strategy and generate your first post", detail: "Your plan is set. Start publishing to build momentum.", route: "/app/strategy" };
+      items.push({
+        icon: Rocket,
+        label: laneNudge.label,
+        detail: laneNudge.detail,
+        action: "Start",
+        route: laneNudge.route,
+        urgent: true,
       });
     }
 
@@ -489,7 +506,7 @@ export default function Dashboard() {
       });
     }
     return [...items].sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0)).slice(0, 3);
-  }, [postsScheduledToday, socialPosts, totalDrafts, pillars, strategy, firstMoveDismissed]);
+  }, [postsScheduledToday, socialPosts, contentItems, totalDrafts, pillars, strategy, activationEvent, firstMoveDismissed]);
 
   // ---------- quick actions w/ live subtitles ----------
   const lastGeneratedPost = socialPosts[0]?.created_at || contentItems[0]?.created_at || null;

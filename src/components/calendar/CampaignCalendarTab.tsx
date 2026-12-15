@@ -130,31 +130,20 @@ type TaskItem = {
 };
 
 export default function CampaignCalendarTab({ ctx }: { ctx: any }) {
-  const { setTab, strategy, socialConnections } = ctx;
+  const { setTab, strategy, socialConnections, campaigns: ctxCampaigns, loading: ctxLoading, refresh } = ctx;
   const { user } = useAuth();
   const [anchor, setAnchor] = useState<Date>(new Date());
-  const [campaigns, setCampaigns] = useState<any[]>([]);
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(true);
   const [openTask, setOpenTask] = useState<TaskItem | null>(null);
 
+  // Use campaigns from ctx (already filtered by brandId correctly) instead of re-fetching
+  const [campaigns, setCampaigns] = useState<any[]>([]);
+  const loading = ctxLoading;
+
   useEffect(() => {
-    if (!user) return;
-    let cancel = false;
-    (async () => {
-      setLoading(true);
-      const { data } = await supabase
-        .from("campaigns")
-        .select("id, name, color, start_date, status, plan, goals, pillars")
-        .eq("user_id", user.id)
-        .in("status", ["active", "paused"]);
-      if (!cancel) {
-        setCampaigns(data ?? []);
-        setLoading(false);
-      }
-    })();
-    return () => { cancel = true; };
-  }, [user]);
+    const active = (ctxCampaigns ?? []).filter((c: any) => c.status === "active" || c.status === "paused");
+    setCampaigns(active);
+  }, [ctxCampaigns]);
 
   const allTasks = useMemo<TaskItem[]>(() => {
     const out: TaskItem[] = [];

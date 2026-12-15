@@ -252,14 +252,15 @@ Deno.serve(async (req) => {
       .select("id", { count: "exact", head: true });
     if ((ciUpdated ?? 0) === 0) {
       // social_posts stores platform_post_ids as jsonb — merge via RPC to avoid a read-modify-write
-      await supabase.rpc("merge_platform_post_id", {
+      const { error: rpcErr } = await supabase.rpc("merge_platform_post_id", {
         p_post_id: post_id,
         p_key: key,
         p_value: result.id,
         p_status: "published",
         p_published_at: publishedAt,
-      }).throwOnError().catch(async () => {
-        // RPC may not exist yet — fall back to read-modify-write (safe, single post)
+      });
+      if (rpcErr) {
+        // RPC may not exist yet — fall back to direct update
         const { data: existing } = await supabase
           .from("social_posts").select("platform_post_ids").eq("id", post_id).maybeSingle();
         const prevIds = (existing?.platform_post_ids ?? {}) as Record<string, unknown>;
@@ -267,7 +268,7 @@ Deno.serve(async (req) => {
           status: "published", published_at: publishedAt,
           platform_post_ids: { ...prevIds, [key]: result.id },
         }).eq("id", post_id);
-      });
+      }
     }
 
     return json({
@@ -502,11 +503,12 @@ async function publishViaZernio(args: {
 
   if ((ciUpdated ?? 0) === 0) {
     // Merge zernio IDs into social_posts.platform_post_ids without a read-modify-write.
-    await supabase.rpc("merge_zernio_post_id", {
+    const { error: rpcZernioErr } = await supabase.rpc("merge_zernio_post_id", {
       p_post_id: post_id,
       p_zernio_post_id: zernioPostId ?? null,
       p_accepted_at: publishingAt,
-    }).throwOnError().catch(async () => {
+    });
+    if (rpcZernioErr) {
       // RPC fallback — safe, single post
       const { data: existing } = await supabase
         .from("social_posts").select("platform_post_ids").eq("id", post_id).maybeSingle();
@@ -515,7 +517,7 @@ async function publishViaZernio(args: {
         status: "publishing",
         platform_post_ids: { ...prevIds, zernio_post_id: zernioPostId, zernio_accepted_at: publishingAt },
       }).eq("id", post_id);
-    });
+    }
   }
 
   return json({

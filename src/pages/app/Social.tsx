@@ -5,6 +5,7 @@ import { useBrand } from "@/hooks/useBrand";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Check } from "lucide-react";
+import ReportsTab from "@/components/social/ReportsTab";
 
 const C = {
   coral: "#FF6B5C", navy: "#14243D", paper: "#F7F5F1",
@@ -84,25 +85,40 @@ export default function Social() {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
-  const [panelTab, setPanelTab] = useState<"queue" | "calendar">("queue");
+  const [panelTab, setPanelTab] = useState<"queue" | "calendar" | "reports">("queue");
   const [approving, setApproving] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!user) return;
-    const postsQ = supabase.from("social_posts").select("*");
+    const baseQ = () => {
+      const q = supabase.from("social_posts").select("*");
+      return brandId ? q.eq("brand_id", brandId) : q.eq("user_id", user.id);
+    };
     const connsQ = supabase.from("social_connections").select("id,platform,profile_name,connection_type,expires_at");
-    // Fetch posts in a ±90-day window around today — avoids pulling unbounded rows at scale
     const windowStart = new Date(); windowStart.setDate(windowStart.getDate() - 90);
     const windowEnd = new Date(); windowEnd.setDate(windowEnd.getDate() + 90);
-    const [postsRes, connsRes] = await Promise.all([
-      (brandId ? postsQ.eq("brand_id", brandId) : postsQ.eq("user_id", user.id))
+    const [scheduledRes, draftsRes, connsRes] = await Promise.all([
+      // Posts with a scheduled_at in the ±90-day window
+      baseQ()
         .gte("scheduled_at", windowStart.toISOString())
         .lte("scheduled_at", windowEnd.toISOString())
         .order("scheduled_at", { ascending: true, nullsFirst: false })
-        .limit(500),
+        .limit(300),
+      // Drafts/unscheduled posts (no scheduled_at) — always show
+      baseQ()
+        .is("scheduled_at", null)
+        .in("status", ["draft", "pending_approval"])
+        .order("created_at", { ascending: false })
+        .limit(100),
       connsQ.eq("user_id", user.id),
     ]);
-    setPosts((postsRes.data ?? []) as Post[]);
+    // Merge: drafts first, then scheduled; dedupe by id
+    const seen = new Set<string>();
+    const merged: Post[] = [];
+    for (const p of [...(draftsRes.data ?? []), ...(scheduledRes.data ?? [])]) {
+      if (!seen.has(p.id)) { seen.add(p.id); merged.push(p as Post); }
+    }
+    setPosts(merged);
     setConnections((connsRes.data ?? []) as Connection[]);
   }, [user, brandId]);
 
@@ -196,7 +212,7 @@ export default function Social() {
           </p>
           {/* Tab buttons */}
           <div style={{ display: "flex", gap: 0, borderBottom: `1.5px solid ${C.border}`, marginBottom: 0 }}>
-            {(["queue", "calendar"] as const).map((tab) => (
+            {(["queue", "calendar", "reports"] as const).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setPanelTab(tab)}
@@ -206,7 +222,7 @@ export default function Social() {
                   border: "none",
                   background: "transparent",
                   fontFamily: "'DM Sans Variable',sans-serif",
-                  fontSize: 13,
+                  fontSize: 12,
                   fontWeight: 700,
                   cursor: "pointer",
                   color: panelTab === tab ? C.navy : C.muted,
@@ -214,7 +230,7 @@ export default function Social() {
                   marginBottom: -1.5,
                 }}
               >
-                {tab === "queue" ? "Queue" : "Calendar"}
+                {tab === "queue" ? "Queue" : tab === "calendar" ? "Calendar" : "Reports"}
               </button>
             ))}
           </div>
@@ -304,11 +320,30 @@ export default function Social() {
               </div>
             </div>
           )}
+          {panelTab === "reports" && (
+            <div style={{ padding: "12px 0" }}>
+              <div style={{ padding: "16px 20px", fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted }}>
+                Full report opens below →
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Right panel */}
-      <div style={{ flex: 1, background: C.paper, padding: 40, overflowY: "auto" }}>
+      {/* Reports tab — full width */}
+      {panelTab === "reports" && (
+        <div style={{ flex: 1, background: C.paper, overflowY: "auto" }}>
+          <ReportsTab
+            userId={user?.id ?? null}
+            brandId={brandId ?? null}
+            onSwitchTab={(t) => { if (t === "create") setPanelTab("queue"); }}
+            onRepurposePost={() => setPanelTab("queue")}
+          />
+        </div>
+      )}
+
+      {/* Right panel — hidden when reports tab is open (it takes full width above) */}
+      {panelTab !== "reports" && <div style={{ flex: 1, background: C.paper, padding: 40, overflowY: "auto" }}>
         {/* No connection banner */}
         {!hasLinkedIn && (
           <div style={{ background: C.navy, borderRadius: 12, padding: "14px 20px", marginBottom: 24, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -380,7 +415,7 @@ export default function Social() {
             </div>
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

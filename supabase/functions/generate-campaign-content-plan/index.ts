@@ -38,39 +38,17 @@ WRONG:   "Repurpose Tuesday's post for Instagram"
 
 Every "action" string for a cross-post task must name both the SOURCE platform (where the original was published) and the TARGET platform (where it's being adapted to).`;
 
-    const userPrompt = `Generate a 4-week campaign plan with the following details:
-- Campaign name: ${campaignName}
-- Campaign type: ${campaignType}
-- Goal: ${campaignGoal}
-- Content pillars: ${(Array.isArray(selectedPillars) ? selectedPillars : []).join(", ")}
-- Start date: ${startDate}
-- End date: ${endDate}
-- Brand voice: ${voiceAttributes || "Founder-led, warm, direct, strategic."}
+    const userPrompt = `Generate a 4-week campaign plan. Each week has exactly 4 tasks (Mon/Wed/Fri/Sun). Be concise.
 
-Return this exact JSON structure:
-{
-  "campaignSummary": "One sentence describing the campaign strategy",
-  "weeks": [
-    {
-      "weekNumber": 1,
-      "theme": "Week theme title",
-      "focus": "What this week achieves",
-      "tasks": [
-        {
-          "day": "Monday",
-          "action": "Specific action to take",
-          "platform": "LinkedIn / Email / Instagram",
-          "contentNote": "Brief note on what to create"
-        }
-      ]
-    }
-  ],
-  "successMetrics": [
-    "Metric 1",
-    "Metric 2",
-    "Metric 3"
-  ]
-}`;
+Campaign name: ${campaignName}
+Type: ${campaignType}
+Goal: ${campaignGoal}
+Pillars: ${(Array.isArray(selectedPillars) ? selectedPillars : []).join(", ") || "General"}
+Start: ${startDate} End: ${endDate}
+Voice: ${voiceAttributes || "Founder-led, warm, direct, strategic."}
+
+Return ONLY this JSON (no markdown, no extra text):
+{"campaignSummary":"one sentence","weeks":[{"weekNumber":1,"theme":"title","focus":"what this week achieves","tasks":[{"day":"Monday","action":"specific action","platform":"LinkedIn","contentNote":"brief note"}]}],"successMetrics":["metric 1","metric 2","metric 3"]}`;
 
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
@@ -79,10 +57,10 @@ Return this exact JSON structure:
         "anthropic-version": "2023-06-01",
         "Content-Type": "application/json",
       },
-      signal: AbortSignal.timeout(25_000),
+      signal: AbortSignal.timeout(27_000),
       body: JSON.stringify({
         model: "claude-haiku-4-5-20251001",
-        max_tokens: 2000,
+        max_tokens: 3000,
         system,
         messages: [{ role: "user", content: userPrompt }],
       }),
@@ -92,13 +70,16 @@ Return this exact JSON structure:
       throw new Error(`Anthropic error: ${res.status} ${errText}`);
     }
     const data = await res.json();
-    const text: string = data.content?.[0]?.text?.trim() ?? "{}";
-    const cleaned = text.replace(/```json|```/g, "").trim();
+    const raw: string = data.content?.[0]?.text?.trim() ?? "{}";
+    // Extract JSON object robustly — find outermost { ... }
+    const start = raw.indexOf("{");
+    const end = raw.lastIndexOf("}");
+    const cleaned = start !== -1 && end > start ? raw.slice(start, end + 1) : raw;
     let plan: any = null;
     try {
       plan = JSON.parse(cleaned);
     } catch (e) {
-      console.error("plan parse failure", e, cleaned);
+      console.error("plan parse failure", e, cleaned.slice(0, 500));
       throw new Error("Failed to parse plan JSON");
     }
 

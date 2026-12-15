@@ -320,6 +320,13 @@ function CampaignLibraryCard({ c, onOpen, onChanged, openCampaign }: { c: any; o
 
   async function archiveCampaign() {
     setMenuOpen(false);
+    if (isArchived) {
+      const { error } = await supabase.from("campaigns").update({ status: "active", archived: false }).eq("id", c.id);
+      if (error) { toast.error(error.message); return; }
+      onChanged();
+      toast.success("Campaign restored.");
+      return;
+    }
     const { error } = await supabase.from("campaigns").update({ status: "archived", archived: true }).eq("id", c.id);
     if (error) { toast.error(error.message); return; }
     onChanged();
@@ -443,7 +450,7 @@ function CampaignLibraryCard({ c, onOpen, onChanged, openCampaign }: { c: any; o
               <>
                 <MenuRow onClick={() => { setMenuOpen(false); openCampaign?.(c.name); }}>Edit campaign</MenuRow>
                 <div style={{ height: 1, background: "#ECEAE5" }} />
-                <MenuRow onClick={archiveCampaign}>Archive campaign</MenuRow>
+                <MenuRow onClick={archiveCampaign}>{isArchived ? "Unarchive campaign" : "Archive campaign"}</MenuRow>
                 <MenuRow danger onClick={() => setConfirmDelete(true)}>Delete campaign</MenuRow>
               </>
             ) : (

@@ -84,6 +84,7 @@ type PlatformFilter = "all" | Platform;
 
 type Props = {
   userId: string | null;
+  brandId?: string | null;
   onSwitchTab: (tab: "overview" | "create" | "calendar" | "library" | "reports") => void;
   onRepurposePost: (topic: string) => void;
   onCreateWithPillar?: (pillar: string) => void;
@@ -168,7 +169,7 @@ function getPostText(p: SocialPost) {
   return Object.values(map).join(" ").trim();
 }
 
-export default function ReportsTab({ userId, onSwitchTab, onRepurposePost, onCreateWithPillar }: Props) {
+export default function ReportsTab({ userId, brandId, onSwitchTab, onRepurposePost, onCreateWithPillar }: Props) {
   const [loading, setLoading] = useState(true);
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [analytics, setAnalytics] = useState<Analytics[]>([]);
@@ -200,18 +201,13 @@ export default function ReportsTab({ userId, onSwitchTab, onRepurposePost, onCre
     if (!userId) return;
     void (async () => {
       setLoading(true);
+      const postsQ = supabase.from("social_posts").select("id, platforms, content_by_platform, media_urls, image_urls, pillar, status, scheduled_at, published_at, created_at, platform_post_ids");
+      const analyticsQ = supabase.from("social_analytics").select("*");
+      const stratQ = supabase.from("strategies").select("posting_frequency, content_pillars");
       const [postsRes, analyticsRes, stratRes] = await Promise.all([
-        supabase
-          .from("social_posts")
-          .select("id, platforms, content_by_platform, media_urls, image_urls, pillar, status, scheduled_at, published_at, created_at, platform_post_ids")
-          .eq("user_id", userId)
-          .order("published_at", { ascending: false }),
-        supabase.from("social_analytics").select("*").eq("user_id", userId),
-        supabase
-          .from("strategies")
-          .select("posting_frequency, content_pillars")
-          .eq("user_id", userId)
-          .maybeSingle(),
+        (brandId ? postsQ.eq("brand_id", brandId) : postsQ.eq("user_id", userId)).order("published_at", { ascending: false }),
+        (brandId ? analyticsQ.eq("brand_id", brandId) : analyticsQ.eq("user_id", userId)),
+        (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", userId)).maybeSingle(),
       ]);
       if (postsRes.error) console.error(postsRes.error);
       if (analyticsRes.error) console.error(analyticsRes.error);
@@ -221,7 +217,7 @@ export default function ReportsTab({ userId, onSwitchTab, onRepurposePost, onCre
       setStrategy((stratRes.data as Strategy | null) ?? null);
       setLoading(false);
     })();
-  }, [userId]);
+  }, [userId, brandId]);
 
   // analytics by post (pick the most recent per post)
   const analyticsByPost = useMemo(() => {

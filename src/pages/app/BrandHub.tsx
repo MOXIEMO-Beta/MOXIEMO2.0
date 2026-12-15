@@ -41,6 +41,7 @@ type Profile = {
   full_name: string | null;
   business_name: string | null;
   business_type: string | null;
+  onboarding_business_type: string | null;
   location: string | null;
   website_url: string | null;
   brand_logo_url: string | null;
@@ -639,7 +640,7 @@ export default function BrandHub() {
     const [stratRes, profRes, connRes] = await Promise.all([
       (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", user.id)).maybeSingle(),
       supabase.from("profiles")
-        .select("id,full_name,business_name,business_type,location,website_url,brand_logo_url,brand_colors")
+        .select("id,full_name,business_name,business_type,onboarding_business_type,location,website_url,brand_logo_url,brand_colors")
         .eq("id", user.id).maybeSingle(),
       supabase.from("social_connections")
         .select("platform,profile_name,connection_type,expires_at")
@@ -760,8 +761,9 @@ export default function BrandHub() {
     }
     return rows;
   })();
+  const BIZ_TYPE_LABEL: Record<string, string> = { E: "Expertise / Service", G: "Products / Goods", R: "Retail / Physical" };
   const businessDetails = [
-    { label: "Business type", value: profile?.business_type || strategy.business_type || strategy.industry || "—" },
+    { label: "Business type", value: BIZ_TYPE_LABEL[profile?.onboarding_business_type ?? ""] || profile?.business_type || strategy.business_type || strategy.industry || "—" },
     { label: "Primary goal", value: strategy.primary_goal || strategy.business_goal || "—" },
     { label: "Customer type", value: strategy.target_audience || strategy.ideal_client ? String(strategy.target_audience || strategy.ideal_client).slice(0, 60) : "—" },
     { label: "Geography", value: profile?.location || strategy.location || strategy.geography || "Not set" },
