@@ -1137,11 +1137,22 @@ export default function Dashboard() {
               View all
             </Link>
           </div>
-          {draftPosts.length > 0 ? (
+          {totalDrafts > 0 ? (
             <div className="space-y-2">
-              {draftPosts.slice(0, 5).map((p, i) => (
+              {[
+                ...draftPosts.slice(0, 5).map((p) => ({
+                  key: `post-${p.id}`,
+                  preview: getPostPreview(p, 70) || p.topic || "Untitled draft",
+                  sub: `${(p.platforms ?? []).join(", ") || "social"}${p.pillar ? ` · ${p.pillar}` : ""}`,
+                })),
+                ...draftContentItems.slice(0, Math.max(0, 5 - draftPosts.length)).map((c) => ({
+                  key: `ci-${c.id}`,
+                  preview: c.topic || (c.body ? String(c.body).slice(0, 70) : "") || "Untitled draft",
+                  sub: c.platform || "content",
+                })),
+              ].slice(0, 5).map((item) => (
                 <button
-                  key={i}
+                  key={item.key}
                   onClick={() => navigate("/app/content")}
                   className="w-full text-left group flex items-center gap-4 p-4 rounded-xl border border-border hover:border-foreground/30 hover:shadow-soft transition"
                 >
@@ -1149,8 +1160,8 @@ export default function Dashboard() {
                     <PenSquare className="h-4 w-4" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold truncate mb-1">{getPostPreview(p, 70) || p.topic || "Untitled draft"}</div>
-                    <div className="text-xs text-muted-foreground truncate">{(p.platforms ?? []).join(", ") || "social"}{p.pillar ? ` · ${p.pillar}` : ""}</div>
+                    <div className="text-sm font-semibold truncate mb-1">{item.preview}</div>
+                    <div className="text-xs text-muted-foreground truncate">{item.sub}</div>
                   </div>
                   <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:translate-x-0.5 transition" />
                 </button>

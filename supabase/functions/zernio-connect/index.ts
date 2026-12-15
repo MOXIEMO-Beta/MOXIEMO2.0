@@ -160,49 +160,52 @@ Deno.serve(async (req) => {
         admin.from("social_connections").select("id", { count: "exact", head: true }).eq("user_id", userId),
       ]);
 
-      const existingMap = new Map<string, string>(
-        (existingRes.data ?? []).map((r: any) => [r.platform as string, r.id as string]),
-      );
       const plan = (acctRes.data as { plan?: string } | null)?.plan ?? "clarity";
       const limit = plan === "momentum" ? 6 : 3;
-      let currentCount = countRes.count ?? 0;
+      const currentCount = countRes.count ?? 0;
 
+      // Build all rows first (no DB calls inside loop)
+      const rowsToUpsert: Array<Record<string, unknown>> = [];
       for (const a of mine) {
         const zernioPlatform = String(a.platform ?? "").toLowerCase();
         const moxiePlatform = zernioPlatform === "twitter" ? "x" : zernioPlatform;
         if (!SUPPORTED.has(moxiePlatform)) continue;
 
-        const pName = profileName(a);
-        const externalId = String(a.id ?? "");
-
-        const row = {
+        const connType = a.metadata?.connection_type === "company" ? "company" : "personal";
+        rowsToUpsert.push({
           user_id: userId,
           platform: moxiePlatform,
-          connection_type: "personal",
+          connection_type: connType,
           organization_id: a.metadata?.organization_id ?? null,
           organization_name: a.metadata?.organization_name ?? null,
           external_provider: "zernio",
-          external_account_id: externalId,
-          profile_name: pName,
+          external_account_id: String(a.id ?? ""),
+          profile_name: profileName(a),
           profile_image: a.metadata?.picture ?? a.avatar_url ?? null,
           access_token: null,
           refresh_token: null,
           expires_at: a.token_expires_at ?? null,
           reminder_sent_at: null,
-        };
+        });
+        upserted.push({ platform: moxiePlatform, profile_name: profileName(a) });
+      }
 
-        const existingId = existingMap.get(moxiePlatform);
-        if (existingId) {
-          await admin.from("social_connections").update(row).eq("id", existingId);
-          upserted.push({ platform: moxiePlatform, profile_name: pName });
-        } else {
-          if (currentCount >= limit) {
-            return json(403, { error: "social_account_limit_reached", plan, limit });
-          }
-          await admin.from("social_connections").insert(row);
-          currentCount++;
-          upserted.push({ platform: moxiePlatform, profile_name: pName });
-        }
+      // Plan limit check — count new rows that don't already exist
+      const existingMap = new Set(
+        (existingRes.data ?? []).map((r: any) => `${r.platform}:${r.connection_type ?? "personal"}`),
+      );
+      const newCount = rowsToUpsert.filter(
+        (r) => !existingMap.has(`${r.platform}:${r.connection_type}`),
+      ).length;
+      if (currentCount + newCount > limit) {
+        return json(403, { error: "social_account_limit_reached", plan, limit });
+      }
+
+      // Single batch upsert — 1 round trip regardless of account count
+      if (rowsToUpsert.length > 0) {
+        await admin
+          .from("social_connections")
+          .upsert(rowsToUpsert, { onConflict: "user_id,platform,connection_type", ignoreDuplicates: false });
       }
 
       return json(200, { count: upserted.length, accounts: upserted });

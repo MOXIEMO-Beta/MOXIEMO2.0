@@ -721,12 +721,45 @@ export default function BrandHub() {
       ? strategy.voice_attributes.map((a: any) => typeof a === "string" ? a : (a?.trait || a?.name || "")).filter(Boolean).join(", ")
       : "") || "";
 
-  const channelPlatforms = ["linkedin", "instagram", "facebook"] as const;
-  const channelLabels: Record<string, string> = {
-    linkedin: "💼 LinkedIn", instagram: "📸 Instagram", facebook: "📘 Facebook",
+  // All distinct channel rows — one entry per (platform + connection_type) pair.
+  // LinkedIn can appear twice: personal + company page.
+  type ChannelRow = {
+    platform: string;
+    label: string;
+    conn: Connection | null;
   };
-  const getConnection = (platform: string) =>
-    connections.find((c) => c.platform === platform) ?? null;
+
+  const channelRows: ChannelRow[] = (() => {
+    const rows: ChannelRow[] = [];
+    const platformDefs: Array<{ platform: string; label: string }> = [
+      { platform: "linkedin", label: "💼 LinkedIn" },
+      { platform: "instagram", label: "📸 Instagram" },
+      { platform: "facebook", label: "📘 Facebook" },
+      { platform: "x", label: "🐦 X (Twitter)" },
+    ];
+    for (const def of platformDefs) {
+      const conns = connections.filter((c) => c.platform === def.platform);
+      if (conns.length === 0) {
+        rows.push({ platform: def.platform, label: def.label, conn: null });
+      } else {
+        // Personal connection
+        const personal = conns.find((c) => (c.connection_type ?? "personal") === "personal");
+        if (personal) rows.push({ platform: def.platform, label: def.label, conn: personal });
+        // Company page (LinkedIn only)
+        const company = conns.find((c) => c.connection_type === "company");
+        if (company) rows.push({
+          platform: def.platform,
+          label: def.platform === "linkedin" ? "💼 LinkedIn Page" : def.label,
+          conn: company,
+        });
+        // If neither type matched (legacy rows), show first
+        if (!personal && !company && conns[0]) {
+          rows.push({ platform: def.platform, label: def.label, conn: conns[0] });
+        }
+      }
+    }
+    return rows;
+  })();
   const businessDetails = [
     { label: "Business type", value: profile?.business_type || strategy.business_type || strategy.industry || "—" },
     { label: "Primary goal", value: strategy.primary_goal || strategy.business_goal || "—" },
@@ -844,32 +877,41 @@ export default function BrandHub() {
 
             <div style={card}>
               <div style={sectionLabel}>Channel setup</div>
-              {channelPlatforms.map((platform) => {
-                const conn = getConnection(platform);
-                return (
-                  <div key={platform} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 0", borderBottom: `1px solid ${C.border}` }}>
-                    <div>
-                      <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, fontWeight: 600, color: C.ink }}>
-                        {channelLabels[platform]}
+              {channelRows.map((row, i) => (
+                <div
+                  key={`${row.platform}-${row.conn?.connection_type ?? "none"}-${i}`}
+                  style={{
+                    display: "flex", alignItems: "center", justifyContent: "space-between",
+                    padding: "10px 0",
+                    borderBottom: i < channelRows.length - 1 ? `1px solid ${C.border}` : "none",
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, fontWeight: 600, color: C.ink }}>
+                      {row.label}
+                    </span>
+                    {row.conn?.profile_name && (
+                      <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted, marginLeft: 8 }}>
+                        {row.conn.profile_name}
                       </span>
-                      {conn?.profile_name && (
-                        <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted, marginLeft: 8 }}>
-                          {conn.profile_name}
-                        </span>
-                      )}
-                    </div>
-                    {conn ? (
-                      <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 700, color: C.sage }}>
-                        Live ✓
+                    )}
+                    {row.conn?.connection_type === "company" && row.conn?.profile_name && (
+                      <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 10, color: C.coral, marginLeft: 6, background: "rgba(255,107,92,0.1)", borderRadius: 10, padding: "1px 7px" }}>
+                        Page
                       </span>
-                    ) : (
-                      <button onClick={() => navigate("/app/settings")} style={{ ...btnSm, fontSize: 11 }}>
-                        Connect
-                      </button>
                     )}
                   </div>
-                );
-              })}
+                  {row.conn ? (
+                    <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 700, color: C.sage, flexShrink: 0 }}>
+                      Live ✓
+                    </span>
+                  ) : (
+                    <button onClick={() => navigate("/app/settings")} style={{ ...btnSm, fontSize: 11, flexShrink: 0 }}>
+                      Connect
+                    </button>
+                  )}
+                </div>
+              ))}
             </div>
           </div>
 
