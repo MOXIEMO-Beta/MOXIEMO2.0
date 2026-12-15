@@ -851,6 +851,10 @@ function NewCampaignFlow({ open, onClose, seed, strategy, user, brandId, onCreat
   async function generatePlan() {
     if (!(await checkGenerationLimit())) return;
     setPlanLoading(true);
+    const timeout = setTimeout(() => {
+      setPlanLoading(false);
+      toast.error("Campaign plan is taking too long. Please try again.");
+    }, 28_000);
     try {
       const adConfig = campaignMode === "paid"
         ? (adPlatform === "meta"
@@ -864,10 +868,12 @@ function NewCampaignFlow({ open, onClose, seed, strategy, user, brandId, onCreat
           adConfig,
         },
       });
+      clearTimeout(timeout);
       if (handleGenerationResponse(data, error)) return;
       if (error) throw error;
       setPlan((data as any)?.weeks ?? []);
     } catch (e: any) {
+      clearTimeout(timeout);
       toast.error(aiErrorMessage("generic", e));
     } finally {
       setPlanLoading(false);

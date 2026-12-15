@@ -154,9 +154,10 @@ Return ONLY valid JSON, no markdown:
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(25_000),
       body: JSON.stringify({
-        model: "claude-sonnet-4-6",
-        max_tokens: isPaid ? 6000 : 4000,
+        model: "claude-haiku-4-5-20251001",
+        max_tokens: isPaid ? 4000 : 2500,
         messages: [{ role: "user", content: prompt }],
       }),
     });
