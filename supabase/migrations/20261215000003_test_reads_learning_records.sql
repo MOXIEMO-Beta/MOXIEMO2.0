@@ -62,6 +62,11 @@ CREATE POLICY "user manage learning_records" ON public.learning_records
 
 CREATE INDEX IF NOT EXISTS idx_learning_records_user ON public.learning_records (user_id, created_at DESC);
 
+CREATE OR REPLACE FUNCTION public.set_updated_at()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN NEW.updated_at = now(); RETURN NEW; END;
+$$;
+
 CREATE TRIGGER trg_learning_records_updated
   BEFORE UPDATE ON public.learning_records
-  FOR EACH ROW EXECUTE FUNCTION moddatetime(updated_at);
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
