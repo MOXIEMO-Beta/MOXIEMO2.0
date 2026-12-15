@@ -302,7 +302,28 @@ export default function Content() {
     const qpPillar = searchParams.get("pillar");
     const qpTheme = searchParams.get("theme");
     const qpContentType = searchParams.get("contentType");
-    if (!qpPlatform && !qpCampaign && !qpCampaignId && !qpPrompt && !qpPillar && !qpTheme && !qpContentType) return;
+    const qpRewriteBody = searchParams.get("rewrite_body");
+    const qpTopic = searchParams.get("topic");
+    if (!qpPlatform && !qpCampaign && !qpCampaignId && !qpPrompt && !qpPillar && !qpTheme && !qpContentType && !qpRewriteBody) return;
+
+    // Rewrite flow: pre-fill topic and show existing content as the base
+    if (qpRewriteBody) {
+      const decoded = decodeURIComponent(qpRewriteBody);
+      setTopic(qpTopic || "Rewrite this post");
+      setGenerated(decoded);
+      setOriginalGenerated(decoded);
+      if (qpPlatform) {
+        const PLATFORM_ALIASES2: Record<string, string> = {
+          linkedin: "LinkedIn Post", instagram: "Instagram Caption",
+          email: "Newsletter Section", newsletter: "Newsletter Section", facebook: "Facebook Post",
+        };
+        const mapped = PLATFORM_ALIASES2[qpPlatform.toLowerCase()] ?? qpPlatform;
+        setPlatform(mapped);
+        setLockedMeta({ platform: mapped, contentType: "My take / Opinion" });
+      }
+      setTab("create");
+      setTimeout(() => outputRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+    }
 
     // Map short platform slugs (linkedin/instagram/email/etc.) to dropdown values
     const PLATFORM_ALIASES: Record<string, string> = {
@@ -556,6 +577,29 @@ export default function Content() {
         .single();
       if (error) throw error;
       setItems((prev) => [data as ContentItem, ...prev]);
+
+      // Mirror queued items into social_posts so they appear in Social queue & Analytics
+      if (status === "queued") {
+        const rawPlatform = (lockedMeta.platform ?? "").toLowerCase();
+        const targetPlatform = rawPlatform.includes("linkedin") ? "linkedin"
+          : rawPlatform.includes("instagram") ? "instagram"
+          : rawPlatform.includes("facebook") ? "facebook"
+          : rawPlatform.includes("twitter") || rawPlatform.includes("x /") ? "twitter"
+          : null;
+        if (targetPlatform) {
+          await supabase.from("social_posts").insert({
+            user_id: user.id,
+            ...(brandId ? { brand_id: brandId } : {}),
+            platforms: [targetPlatform],
+            content_by_platform: { [targetPlatform]: htmlToPlain(generated).trim() },
+            status: "pending_approval",
+            topic: topic || null,
+            source: "content",
+            source_content_item_id: (data as ContentItem).id,
+          });
+        }
+      }
+
       if (status === "draft") {
         setSavedState(true);
         setTimeout(() => setSavedState(false), 2000);
@@ -659,10 +703,31 @@ export default function Content() {
       }
       if (data?.error) throw new Error(data.error);
       const isPending = data?.pending === true;
+      const now = new Date().toISOString();
       await patchItem(it.id, {
         status: isPending ? "publishing" : "published",
-        published_at: isPending ? null : new Date().toISOString(),
+        published_at: isPending ? null : now,
       });
+
+      // Upsert into social_posts so Analytics & Social queue track this publish
+      const plainContent = htmlToPlain(it.body ?? "").trim();
+      const platformPostId = data?.platform_post_id ?? data?.id ?? null;
+      await supabase.from("social_posts").upsert(
+        {
+          user_id: user.id,
+          ...(brandId ? { brand_id: brandId } : {}),
+          platforms: [targetPlatform],
+          content_by_platform: { [targetPlatform]: plainContent },
+          status: isPending ? "publishing" : "published",
+          published_at: isPending ? null : now,
+          topic: it.topic ?? null,
+          source: "content",
+          source_content_item_id: it.id,
+          ...(platformPostId ? { platform_post_ids: { [targetPlatform]: platformPostId } } : {}),
+        },
+        { onConflict: "source_content_item_id" }
+      );
+
       toast.success(isPending ? "Sending to LinkedIn…" : "Published to LinkedIn.");
     } catch (err) {
       toast.error("Publish failed", { description: (err as Error).message });

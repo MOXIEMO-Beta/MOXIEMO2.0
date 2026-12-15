@@ -26,6 +26,7 @@ function isThisWeek(iso: string | null | undefined) {
 export default function IdeasTab({ ctx }: { ctx: any }) {
   const { strategy, socialPosts, emailSends, ideas, refresh, user, brandId, navigate } = ctx;
   const [loadingGen, setLoadingGen] = useState(false);
+  const [addingPlan, setAddingPlan] = useState<number | null>(null);
   const { checkGenerationLimit, handleGenerationResponse } = usePlan();
 
   const opportunities = ideas.filter((i: any) => !i.dismissed).slice(0, 3);
@@ -69,6 +70,27 @@ export default function IdeasTab({ ctx }: { ctx: any }) {
     void refresh();
   }
 
+  async function addExpansionToPlan(idx: number, item: { title: string; body: string; tag: string }) {
+    if (!user) return;
+    setAddingPlan(idx);
+    try {
+      await supabase.from("calendar_ideas").insert({
+        user_id: user.id,
+        ...(brandId ? { brand_id: brandId } : {}),
+        idea_text: item.title,
+        idea_type: "expansion",
+        channel: "content",
+        metadata: { insight: item.body, tag: item.tag, planned: true },
+      });
+      void refresh();
+      toast.success(`"${item.title}" added to your Growth Ideas.`);
+    } catch {
+      toast.error("Could not save — try again.");
+    } finally {
+      setAddingPlan(null);
+    }
+  }
+
   // Auto-generate first time if empty
   useEffect(() => {
     if (!user || ideas === null) return;
@@ -109,8 +131,7 @@ export default function IdeasTab({ ctx }: { ctx: any }) {
 
   function actionRoute(channel: string) {
     if (channel === "email") return "/app/email";
-    if (channel === "content") return "/app/content";
-    return "/app/social?tab=create";
+    return "/app/content";
   }
 
   return (
@@ -194,8 +215,12 @@ export default function IdeasTab({ ctx }: { ctx: any }) {
                     <div className="text-xs text-muted-foreground mb-2">{e.body}</div>
                     <Badge variant="outline" className="text-[10px] mb-3">{e.tag}</Badge>
                     <div className="flex gap-2">
-                      <Button size="sm" variant="outline" onClick={() => toast.success("Added to Ideas library")}>
-                        <Lightbulb className="w-3 h-3" /> Add to plan
+                      <Button size="sm" variant="outline" disabled={addingPlan === i} onClick={() => addExpansionToPlan(i, e)}>
+                        <Lightbulb className="w-3 h-3" />
+                        {addingPlan === i ? "Saving…" : "Add to plan"}
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => navigate("/app/content")}>
+                        <ArrowRight className="w-3 h-3" /> Create content
                       </Button>
                     </div>
                   </div>

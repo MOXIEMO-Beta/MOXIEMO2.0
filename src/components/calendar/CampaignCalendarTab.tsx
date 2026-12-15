@@ -452,6 +452,7 @@ function TaskGenerationModal({
   const ct = PLATFORM_TO_CT[pKey];
   const category = contentCategoryFor(task.platform);
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   // Cross-post detection: parse "Cross-post your <SOURCE> content..." style actions.
   const crossPostInfo = (() => {
@@ -625,6 +626,24 @@ function TaskGenerationModal({
     const iso = new Date(`${schedDate}T${schedTime}:00`).toISOString();
     try {
       await persistPlan({ savedContent: content, savedAt: savedAt ?? new Date().toISOString(), scheduledAt: iso, status: "scheduled" });
+
+      // Create/update a social_posts row so it appears in Social queue
+      if (category === "social" && pKey !== "default") {
+        await supabase.from("social_posts").upsert(
+          {
+            user_id: user?.id,
+            platforms: [pKey],
+            content_by_platform: { [pKey]: content.trim() },
+            status: "scheduled",
+            scheduled_at: iso,
+            topic: task.action ?? null,
+            source: "campaign",
+            source_campaign_id: task.campaignId,
+          },
+          { onConflict: "source_campaign_id,scheduled_at" }
+        );
+      }
+
       setScheduledAt(iso);
       setSchedConfirmed(new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }));
       onUpdate({ ...task, savedContent: content, savedAt: savedAt ?? new Date().toISOString(), scheduledAt: iso, status: "scheduled" });
@@ -640,10 +659,40 @@ function TaskGenerationModal({
       setPublishNote(`Connect your ${style.label} account in Settings →`);
       return;
     }
+    const now = new Date().toISOString();
     try {
-      await persistPlan({ savedContent: content, savedAt: new Date().toISOString(), status: "published" });
-      onUpdate({ ...task, savedContent: content, savedAt: new Date().toISOString(), status: "published" });
-    } catch { /* visual-only confirmation per spec */ }
+      await persistPlan({ savedContent: content, savedAt: now, status: "published" });
+
+      if (category === "social" && pKey !== "default") {
+        // Actually publish via edge function and track in social_posts
+        const { data, error } = await supabase.functions.invoke("publish-social-post", {
+          body: {
+            user_id: user?.id,
+            platform: pKey,
+            content: content.trim(),
+          },
+        });
+        const platformPostId = !error && data && !data.error
+          ? (data.platform_post_id ?? data.id ?? null)
+          : null;
+        await supabase.from("social_posts").upsert(
+          {
+            user_id: user?.id,
+            platforms: [pKey],
+            content_by_platform: { [pKey]: content.trim() },
+            status: platformPostId ? "published" : "pending_approval",
+            published_at: platformPostId ? now : null,
+            topic: task.action ?? null,
+            source: "campaign",
+            source_campaign_id: task.campaignId,
+            ...(platformPostId ? { platform_post_ids: { [pKey]: platformPostId } } : {}),
+          },
+          { onConflict: "source_campaign_id,scheduled_at" }
+        );
+      }
+
+      onUpdate({ ...task, savedContent: content, savedAt: now, status: "published" });
+    } catch { /* persist errors are non-fatal for UX */ }
     setPublishLabel("Published!");
     setTimeout(() => { setPublishLabel("Publish now"); onClose(); }, 2000);
   }
