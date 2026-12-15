@@ -326,7 +326,7 @@ function ColorPaletteEditor({
 
   const importFromWebsite = async () => {
     if (!websiteUrl) {
-      toast.error("No website URL — add one in Settings first");
+      toast.error("No website URL — add one above first");
       return;
     }
     setImporting(true);
@@ -337,7 +337,7 @@ function ColorPaletteEditor({
       if (error || !data) throw new Error(error?.message ?? "No data");
       const fetched: string[] = Array.isArray(data.colors) ? data.colors.filter(isValidHex) : [];
       if (fetched.length === 0) {
-        toast.error("No colors detected on that website");
+        toast.error("No brand colors detected — add them manually below");
         setImporting(false);
         return;
       }
@@ -446,10 +446,11 @@ function ColorPaletteEditor({
 
 // ─── WebsiteAutoImport ────────────────────────────────────────────────────────
 function WebsiteImportBanner({
-  userId, websiteUrl, onLogoImported, onColorsImported,
+  websiteUrl, onLogoImported, onColorsImported,
 }: {
-  userId: string; websiteUrl: string | null;
-  onLogoImported: (path: string) => void;
+  websiteUrl: string | null;
+  // signedUrl is passed directly when logo was uploaded server-side
+  onLogoImported: (storagePath: string, signedUrl: string) => void;
   onColorsImported: (colors: string[]) => void;
 }) {
   const [loading, setLoading] = useState(false);
@@ -461,41 +462,27 @@ function WebsiteImportBanner({
     if (!target) return;
     setLoading(true);
     try {
-      const [fetchRes, profileRes] = await Promise.all([
-        supabase.functions.invoke("fetch-brand-assets", { body: { url: target } }),
-        supabase.from("profiles").update({ website_url: target } as any).eq("id", userId),
-      ]);
-      if (fetchRes.error) throw new Error(fetchRes.error.message);
-      const data = fetchRes.data;
+      // Edge function does everything server-side: scrapes HTML+CSS,
+      // downloads logo, uploads to brand-kit bucket, saves to profiles.
+      const { data, error } = await supabase.functions.invoke("fetch-brand-assets", {
+        body: { url: target },
+      });
+      if (error) throw new Error(error.message);
+
       const colors: string[] = (Array.isArray(data?.colors) ? data.colors : []).filter(isValidHex);
-      const logoUrl: string = data?.logo ?? "";
+      const signedUrl: string | null = data?.logoSignedUrl ?? null;
+      const storagePath: string | null = data?.storagePath ?? null;
 
-      const updates: Record<string, unknown> = { website_url: target };
-      if (colors.length) updates.brand_colors = colors;
-
-      if (logoUrl) {
-        try {
-          const imgRes = await fetch(logoUrl);
-          const blob = await imgRes.blob();
-          const ext = blob.type.includes("svg") ? "svg" : blob.type.includes("png") ? "png" : blob.type.includes("webp") ? "webp" : "jpg";
-          const path = `${userId}/logo.${ext}`;
-          const { error: upErr } = await supabase.storage
-            .from("brand-kit").upload(path, blob, { upsert: true, contentType: blob.type });
-          if (!upErr) {
-            updates.brand_logo_url = path;
-            const { data: signedData } = await supabase.storage
-              .from("brand-kit").createSignedUrl(path, 60 * 60 * 24 * 365);
-            if (signedData?.signedUrl) onLogoImported(path);
-          }
-        } catch { /* logo fetch optional — silent */ }
-      }
-
-      await supabase.from("profiles").update(updates as any).eq("id", userId);
+      if (storagePath && signedUrl) onLogoImported(storagePath, signedUrl);
       if (colors.length) onColorsImported(colors);
+
       setEditing(false);
-      toast.success("Brand assets imported from website");
-    } catch {
-      toast.error("Could not fetch brand assets");
+      const parts: string[] = [];
+      if (storagePath) parts.push("logo");
+      if (colors.length) parts.push(`${colors.length} color${colors.length !== 1 ? "s" : ""}`);
+      toast.success(parts.length ? `Imported ${parts.join(" and ")}` : "Website scanned — no assets found");
+    } catch (e: any) {
+      toast.error("Could not import brand assets", { description: e?.message });
     }
     setLoading(false);
   };
@@ -682,9 +669,11 @@ export default function BrandHub() {
   const handleColorsSaved = (colors: string[]) =>
     setProfile((p) => p ? { ...p, brand_colors: colors } : p);
 
-  const handleWebsiteLogoImported = async (path: string) => {
-    setProfile((p) => p ? { ...p, brand_logo_url: path } : p);
-    await resolveLogoUrl(path);
+  // Called by WebsiteImportBanner — signedUrl is already resolved server-side,
+  // so we set the preview immediately without an extra round trip.
+  const handleWebsiteLogoImported = (storagePath: string, signedUrl: string) => {
+    setProfile((p) => p ? { ...p, brand_logo_url: storagePath } : p);
+    setLogoSignedUrl(signedUrl);
   };
 
   const handleWebsiteColorsImported = (colors: string[]) =>
@@ -763,7 +752,6 @@ export default function BrandHub() {
           {/* Logo + Colors card */}
           <div style={card}>
             <WebsiteImportBanner
-              userId={user!.id}
               websiteUrl={profile?.website_url ?? null}
               onLogoImported={handleWebsiteLogoImported}
               onColorsImported={handleWebsiteColorsImported}
