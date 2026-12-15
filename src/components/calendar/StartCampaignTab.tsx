@@ -411,12 +411,14 @@ export function CampaignWizardModal({
   strategy,
   seedTitle,
   user,
+  brandId,
   onClose,
   onCreated,
 }: {
   strategy: any;
   seedTitle: string;
   user?: any;
+  brandId?: string | null;
   onClose: () => void;
   onCreated?: () => void;
 }) {

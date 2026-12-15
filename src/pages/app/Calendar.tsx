@@ -182,6 +182,7 @@ export default function CalendarPage() {
           strategy={strategy}
           seedTitle={campaignWizardSeed}
           user={user}
+          brandId={brandId}
           onClose={closeCampaign}
           onCreated={() => {
             closeCampaign();
