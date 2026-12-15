@@ -79,6 +79,7 @@ Return this exact JSON structure:
         "anthropic-version": "2023-06-01",
         "Content-Type": "application/json",
       },
+      signal: AbortSignal.timeout(25_000),
       body: JSON.stringify({
         model: "claude-haiku-4-5-20251001",
         max_tokens: 2000,
@@ -105,8 +106,9 @@ Return this exact JSON structure:
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
-    console.error("generate-campaign-content-plan error:", e);
-    return new Response(JSON.stringify({ error: String(e) }), {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("generate-campaign-content-plan error:", msg);
+    return new Response(JSON.stringify({ error: msg }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
