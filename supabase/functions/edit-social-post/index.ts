@@ -23,10 +23,10 @@ const actionInstructions: Record<Exclude<Action, "instruction">, string> = {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
+  }
 
   const authUser = await requireAuth(req);
   if (!authUser) return unauthorizedResponse();
-  }
 
   try {
     const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
