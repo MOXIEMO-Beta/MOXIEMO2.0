@@ -37,8 +37,9 @@ Deno.serve(async (req) => {
     const { data: { user }, error: authErr } = await supabase.auth.getUser(jwt);
     if (authErr || !user) return json({ error: "Not authenticated" }, 401);
 
+    if (!["clarity", "momentum"].includes(plan)) return json({ error: `Unknown plan: ${plan}` }, 400);
     const priceId = PRICE_IDS[plan];
-    if (!priceId) return json({ error: `Unknown plan: ${plan}` }, 400);
+    if (!priceId) return json({ error: `Price not configured for plan: ${plan}` }, 500);
 
     const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY")!, {
       apiVersion: "2024-04-10",
@@ -99,9 +100,6 @@ Deno.serve(async (req) => {
       if (inviteErr || !invite) {
         return json({ error: "Transition code not found." }, 400);
       }
-      if (invite.used_by && invite.used_by !== user.id) {
-        return json({ error: "That code has already been used." }, 400);
-      }
       if (invite.expires_at && new Date(invite.expires_at) < new Date()) {
         return json({ error: "That code has expired." }, 400);
       }
@@ -109,16 +107,23 @@ Deno.serve(async (req) => {
         return json({ error: "Code is not yet activated. Contact support." }, 400);
       }
 
-      // Apply the stored Stripe coupon directly (not a promotion code).
-      sessionParams.discounts = [{ coupon: invite.stripe_coupon }];
-
-      // Mark code used — fire and forget, failure must not block checkout.
-      (supabase as any)
+      // Atomic claim: UPDATE WHERE used_by IS NULL (or already this user) RETURNING id.
+      // This eliminates the read-then-write race — two concurrent requests for the same
+      // code will both pass the SELECT check above, but only one wins the UPDATE.
+      const { data: claimed, error: claimErr } = await (supabase as any)
         .from("wave1_invites")
         .update({ used_by: user.id, used_at: new Date().toISOString() })
         .eq("id", invite.id)
-        .then(() => {})
-        .catch((e: unknown) => console.warn("wave1_invites mark-used failed:", e));
+        .or(`used_by.is.null,used_by.eq.${user.id}`)
+        .select("id, stripe_coupon")
+        .maybeSingle();
+
+      if (claimErr || !claimed) {
+        return json({ error: "That code has already been used." }, 400);
+      }
+
+      // Apply the stored Stripe coupon directly (not a promotion code).
+      sessionParams.discounts = [{ coupon: claimed.stripe_coupon }];
 
     } else {
       // Auto-apply founding coupon if seats remain and no transition code supplied.

@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { rewriteTrackedLinks } from "../_shared/track-links.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
@@ -89,6 +90,20 @@ Deno.serve(async (req) => {
       content = cbp[platform] ?? cbp[Object.keys(cbp)[0] ?? ""] ?? "";
     }
     if (!content) return json({ error: "post_has_no_content" }, 400);
+
+    // Rewrite any http(s) URLs in content to tracked short-links.
+    // Skipped silently on error — never block a publish over analytics.
+    try {
+      content = await rewriteTrackedLinks(
+        content,
+        user_id,
+        post_id,
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      );
+    } catch (linkErr) {
+      console.warn("[publish-social-post] link rewrite skipped:", linkErr);
+    }
 
     // All platforms now route through Zernio's unified POST /v1/posts endpoint.
     // Legacy direct-LinkedIn path is preserved as a fallback when the connection
@@ -224,34 +239,35 @@ Deno.serve(async (req) => {
     }
 
     // Update status in whichever table owns this post.
+    // Try content_items first; if no row affected fall through to social_posts.
+    // Single UPDATE per table — no prior SELECT needed.
     const publishedAt = new Date().toISOString();
-    const { count: ciCount } = await supabase
+    const key = connection.connection_type === "company"
+      ? `linkedin:org:${connection.organization_id}`
+      : "linkedin";
+    const { count: ciUpdated } = await supabase
       .from("content_items")
-      .select("id", { count: "exact", head: true })
-      .eq("id", post_id);
-    if ((ciCount ?? 0) > 0) {
-      await supabase
-        .from("content_items")
-        .update({ status: "published", published_at: publishedAt })
-        .eq("id", post_id);
-    } else {
-      const { data: existing } = await supabase
-        .from("social_posts")
-        .select("platform_post_ids")
-        .eq("id", post_id)
-        .maybeSingle();
-      const prevIds = (existing?.platform_post_ids ?? {}) as Record<string, unknown>;
-      const key = connection.connection_type === "company"
-        ? `linkedin:org:${connection.organization_id}`
-        : "linkedin";
-      await supabase
-        .from("social_posts")
-        .update({
-          status: "published",
-          published_at: publishedAt,
+      .update({ status: "published", published_at: publishedAt })
+      .eq("id", post_id)
+      .select("id", { count: "exact", head: true });
+    if ((ciUpdated ?? 0) === 0) {
+      // social_posts stores platform_post_ids as jsonb — merge via RPC to avoid a read-modify-write
+      await supabase.rpc("merge_platform_post_id", {
+        p_post_id: post_id,
+        p_key: key,
+        p_value: result.id,
+        p_status: "published",
+        p_published_at: publishedAt,
+      }).throwOnError().catch(async () => {
+        // RPC may not exist yet — fall back to read-modify-write (safe, single post)
+        const { data: existing } = await supabase
+          .from("social_posts").select("platform_post_ids").eq("id", post_id).maybeSingle();
+        const prevIds = (existing?.platform_post_ids ?? {}) as Record<string, unknown>;
+        await supabase.from("social_posts").update({
+          status: "published", published_at: publishedAt,
           platform_post_ids: { ...prevIds, [key]: result.id },
-        })
-        .eq("id", post_id);
+        }).eq("id", post_id);
+      });
     }
 
     return json({
@@ -477,33 +493,29 @@ async function publishViaZernio(args: {
   const zernioPostId: string | undefined = parsed?.id ?? parsed?.data?.id;
   const publishingAt = new Date().toISOString();
 
-  // Update whichever table owns this post.
-  const { count: ciCount } = await supabase
+  // Update whichever table owns this post — single UPDATE per table, no prior SELECT.
+  const { count: ciUpdated } = await supabase
     .from("content_items")
-    .select("id", { count: "exact", head: true })
-    .eq("id", post_id);
+    .update({ status: "publishing" })
+    .eq("id", post_id)
+    .select("id", { count: "exact", head: true });
 
-  if ((ciCount ?? 0) > 0) {
-    await supabase
-      .from("content_items")
-      .update({ status: "publishing" })
-      .eq("id", post_id);
-  } else {
-    const { data: existing } = await supabase
-      .from("social_posts")
-      .select("platform_post_ids")
-      .eq("id", post_id)
-      .maybeSingle();
-    const prevIds = (existing?.platform_post_ids ?? {}) as Record<string, unknown>;
-    const nextIds = {
-      ...prevIds,
-      zernio_post_id: zernioPostId,
-      zernio_accepted_at: publishingAt,
-    };
-    await supabase
-      .from("social_posts")
-      .update({ status: "publishing", platform_post_ids: nextIds })
-      .eq("id", post_id);
+  if ((ciUpdated ?? 0) === 0) {
+    // Merge zernio IDs into social_posts.platform_post_ids without a read-modify-write.
+    await supabase.rpc("merge_zernio_post_id", {
+      p_post_id: post_id,
+      p_zernio_post_id: zernioPostId ?? null,
+      p_accepted_at: publishingAt,
+    }).throwOnError().catch(async () => {
+      // RPC fallback — safe, single post
+      const { data: existing } = await supabase
+        .from("social_posts").select("platform_post_ids").eq("id", post_id).maybeSingle();
+      const prevIds = (existing?.platform_post_ids ?? {}) as Record<string, unknown>;
+      await supabase.from("social_posts").update({
+        status: "publishing",
+        platform_post_ids: { ...prevIds, zernio_post_id: zernioPostId, zernio_accepted_at: publishingAt },
+      }).eq("id", post_id);
+    });
   }
 
   return json({

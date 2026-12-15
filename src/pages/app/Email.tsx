@@ -744,14 +744,22 @@ export default function Email() {
   async function bulkApplyTag(segId: string) {
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
-    const updates = subscribers
-      .filter((s) => ids.includes(s.id))
-      .map((s) => {
-        const tags = s.tags.includes(segId) ? s.tags : [...s.tags, segId];
-        return supabase.from("subscribers").update({ tags }).eq("id", s.id);
-      });
-    await Promise.all(updates);
-    toast.success(`Tagged ${ids.length} subscribers`);
+    // Each subscriber has its own tags array so we can't use a single .in() UPDATE.
+    // Promise.all sends all requests in parallel (one round trip per subscriber, concurrent).
+    const results = await Promise.all(
+      subscribers
+        .filter((s) => ids.includes(s.id))
+        .map((s) => {
+          const tags = s.tags.includes(segId) ? s.tags : [...s.tags, segId];
+          return supabase.from("subscribers").update({ tags }).eq("id", s.id);
+        })
+    );
+    const failed = results.filter((r) => r.error);
+    if (failed.length > 0) {
+      toast.error(`Failed to tag ${failed.length} subscriber(s)`);
+    } else {
+      toast.success(`Tagged ${ids.length} subscribers`);
+    }
     loadAll();
   }
 

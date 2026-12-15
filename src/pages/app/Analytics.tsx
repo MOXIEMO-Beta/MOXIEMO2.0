@@ -87,6 +87,7 @@ export default function Analytics() {
   const [strategy, setStrategy] = useState<Strategy | null>(null);
   const [profileGoal, setProfileGoal] = useState<ProfileGoal | null>(null);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!user) return;
@@ -98,7 +99,6 @@ export default function Analytics() {
       (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", user.id)).maybeSingle(),
       supabase.from("profiles").select("onboarding_goal,onboarding_timeframe_days").eq("id", user.id).maybeSingle(),
     ]);
-    // Merge content_items (direct LinkedIn posts) into social_posts format.
     const ciPosts: Post[] = (contentItemsRes.data ?? []).map((ci: any) => ({
       id: ci.id,
       platforms: [ci.platform ?? "linkedin"],
@@ -116,11 +116,31 @@ export default function Analytics() {
     setProfileGoal((profileRes.data as ProfileGoal | null) ?? null);
   }, [user, brandId]);
 
+  // Fetch fresh analytics from all connected platforms (Zernio + LinkedIn direct),
+  // then reload DB rows so the UI reflects real numbers.
+  const syncAnalytics = useCallback(async (forceRefresh = false) => {
+    if (!user) return;
+    setSyncing(true);
+    try {
+      await supabase.functions.invoke("fetch-social-analytics", {
+        body: { days: 30, forceRefresh },
+      });
+      // Reload DB data after sync so UI shows updated numbers
+      await loadData();
+    } catch {
+      // non-blocking — DB data already loaded above
+    } finally {
+      setSyncing(false);
+    }
+  }, [user, loadData]);
+
   useEffect(() => {
     if (!user) return;
     setLoading(true);
-    loadData().finally(() => setLoading(false));
-  }, [user, loadData]);
+    loadData()
+      .finally(() => setLoading(false))
+      .then(() => syncAnalytics(false)); // sync in background after first render
+  }, [user, loadData]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) {
     return (
@@ -176,10 +196,30 @@ export default function Analytics() {
     <div style={{ background: C.paper, minHeight: "100vh", padding: "40px 48px" }}>
       <div style={{ maxWidth: 900, margin: "0 auto" }}>
         {/* Header */}
-        <h1 style={h1Style}>Growth</h1>
-        <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, marginBottom: 32 }}>
-          Results from your content. I read the data so you do not have to.
-        </p>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 32 }}>
+          <div>
+            <h1 style={{ ...h1Style, marginBottom: 4 }}>Growth</h1>
+            <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, margin: 0 }}>
+              Results from your content. I read the data so you do not have to.
+            </p>
+          </div>
+          <button
+            onClick={() => syncAnalytics(true)}
+            disabled={syncing}
+            style={{
+              display: "flex", alignItems: "center", gap: 6,
+              background: C.white, border: `1.5px solid ${C.border}`,
+              borderRadius: 8, padding: "8px 14px", cursor: syncing ? "default" : "pointer",
+              fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, fontWeight: 600,
+              color: syncing ? C.muted : C.ink, opacity: syncing ? 0.7 : 1,
+              flexShrink: 0, marginTop: 4,
+            }}
+          >
+            <span style={{ display: "inline-block", animation: syncing ? "spin 1s linear infinite" : "none", fontSize: 14 }}>↻</span>
+            {syncing ? "Syncing…" : "Refresh"}
+          </button>
+        </div>
+        <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
 
         {/* Next move banner */}
         {pendingApproval.length > 0 ? (

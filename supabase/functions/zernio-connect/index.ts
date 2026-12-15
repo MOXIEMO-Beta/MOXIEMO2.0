@@ -103,7 +103,7 @@ Deno.serve(async (req) => {
       }
 
       const zernioPlatform = PLATFORM_MAP[platform];
-      const redirectUri = `${appUrl}/app/social?connected=${platform}`;
+      const redirectUri = `${appUrl}/app/settings?connected=${platform}`;
 
       const r = await fetch(`${ZERNIO_BASE}/connect/${zernioPlatform}/authorize`, {
         method: "POST",
@@ -136,29 +136,44 @@ Deno.serve(async (req) => {
       const text = await r.text();
       if (!r.ok) return json(r.status, { error: `Zernio accounts fetch failed (${r.status})` });
 
-      const parsed = JSON.parse(text);
-      const rows: any[] = Array.isArray(parsed) ? parsed : parsed?.data ?? [];
+      let parsed: unknown;
+      try { parsed = JSON.parse(text); } catch {
+        return json(502, { error: "Zernio returned invalid JSON" });
+      }
+      const rows: any[] = Array.isArray(parsed) ? parsed : (parsed as any)?.data ?? [];
 
       // Filter: Zernio accounts whose metadata.moxie_user_id matches this user
       const mine = rows.filter((a: any) => a.metadata?.moxie_user_id === userId);
       const upserted: Array<{ platform: string; profile_name: string | null }> = [];
 
+      if (mine.length === 0) return json(200, { count: 0, accounts: [] });
+
+      // Batch pre-fetch: existing connections + plan + current count — 3 queries total
+      // regardless of how many Zernio accounts were returned (eliminates N+1).
+      const [existingRes, acctRes, countRes] = await Promise.all([
+        admin
+          .from("social_connections")
+          .select("id, platform")
+          .eq("user_id", userId)
+          .eq("connection_type", "personal"),
+        admin.from("accounts").select("plan").eq("owner_id", userId).maybeSingle(),
+        admin.from("social_connections").select("id", { count: "exact", head: true }).eq("user_id", userId),
+      ]);
+
+      const existingMap = new Map<string, string>(
+        (existingRes.data ?? []).map((r: any) => [r.platform as string, r.id as string]),
+      );
+      const plan = (acctRes.data as { plan?: string } | null)?.plan ?? "clarity";
+      const limit = plan === "momentum" ? 6 : 3;
+      let currentCount = countRes.count ?? 0;
+
       for (const a of mine) {
         const zernioPlatform = String(a.platform ?? "").toLowerCase();
-        // Reverse-map from Zernio slug to MOXIEMO name
         const moxiePlatform = zernioPlatform === "twitter" ? "x" : zernioPlatform;
         if (!SUPPORTED.has(moxiePlatform)) continue;
 
         const pName = profileName(a);
         const externalId = String(a.id ?? "");
-
-        const { data: existing } = await admin
-          .from("social_connections")
-          .select("id")
-          .eq("user_id", userId)
-          .eq("platform", moxiePlatform)
-          .eq("connection_type", "personal")
-          .maybeSingle();
 
         const row = {
           user_id: userId,
@@ -170,25 +185,22 @@ Deno.serve(async (req) => {
           external_account_id: externalId,
           profile_name: pName,
           profile_image: a.metadata?.picture ?? a.avatar_url ?? null,
-          access_token: null, // Zernio holds the token server-side
+          access_token: null,
           refresh_token: null,
           expires_at: a.token_expires_at ?? null,
           reminder_sent_at: null,
         };
 
-        if (existing?.id) {
-          await admin.from("social_connections").update(row).eq("id", existing.id);
+        const existingId = existingMap.get(moxiePlatform);
+        if (existingId) {
+          await admin.from("social_connections").update(row).eq("id", existingId);
           upserted.push({ platform: moxiePlatform, profile_name: pName });
         } else {
-          // Enforce plan limit before inserting a new connection
-          const { data: acct } = await admin.from("accounts").select("plan").eq("owner_id", userId).maybeSingle();
-          const plan = (acct as { plan?: string } | null)?.plan ?? "clarity";
-          const limit = plan === "momentum" ? 6 : 3;
-          const { count: currentCount } = await admin.from("social_connections").select("id", { count: "exact", head: true }).eq("user_id", userId);
-          if ((currentCount ?? 0) >= limit) {
+          if (currentCount >= limit) {
             return json(403, { error: "social_account_limit_reached", plan, limit });
           }
           await admin.from("social_connections").insert(row);
+          currentCount++;
           upserted.push({ platform: moxiePlatform, profile_name: pName });
         }
       }

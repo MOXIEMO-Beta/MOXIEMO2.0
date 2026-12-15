@@ -43,6 +43,10 @@ import {
   BookmarkPlus,
   CalendarClock,
   Check,
+  LayoutGrid,
+  List,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 // ---------- Types ----------
@@ -220,6 +224,50 @@ export default function ContentCalendarTab({ strategy, loading: strategyLoading,
   const [openPost, setOpenPost] = useState<CalItem | null>(null);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [flashIds, setFlashIds] = useState<Set<string>>(new Set());
+  const [calView, setCalView] = useState<"week" | "month">("week");
+
+  // Month view: derive the month anchor from the first dated post.
+  const firstDate = useMemo(() => {
+    for (const it of calendar) { if (it._d) return it._d; }
+    return new Date();
+  }, [calendar]);
+  const [monthOffset, setMonthOffset] = useState(0);
+  const viewMonth = useMemo(() => {
+    const d = new Date(firstDate.getFullYear(), firstDate.getMonth() + monthOffset, 1);
+    return d;
+  }, [firstDate, monthOffset]);
+
+  // Build a 6-row × 7-col grid for the viewed month.
+  const monthGrid = useMemo(() => {
+    const year = viewMonth.getFullYear();
+    const month = viewMonth.getMonth();
+    const firstDay = new Date(year, month, 1);
+    // Start grid on Monday (ISO week): 0=Mon … 6=Sun
+    const startOffset = (firstDay.getDay() + 6) % 7;
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+    const cells: (Date | null)[] = [];
+    for (let i = 0; i < totalCells; i++) {
+      const dayNum = i - startOffset + 1;
+      cells.push(dayNum >= 1 && dayNum <= daysInMonth ? new Date(year, month, dayNum) : null);
+    }
+    // Group into rows of 7
+    const rows: (Date | null)[][] = [];
+    for (let r = 0; r < cells.length / 7; r++) rows.push(cells.slice(r * 7, r * 7 + 7));
+    return rows;
+  }, [viewMonth]);
+
+  // Index posts by YYYY-MM-DD for O(1) lookup in month grid.
+  const postsByDate = useMemo(() => {
+    const map = new Map<string, typeof calendar>();
+    for (const it of calendar) {
+      if (!it.resolvedDate) continue;
+      const key = it.resolvedDate.slice(0, 10);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(it);
+    }
+    return map;
+  }, [calendar]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   async function handleDragEnd(event: DragEndEvent) {
@@ -353,13 +401,7 @@ export default function ContentCalendarTab({ strategy, loading: strategyLoading,
       <div className="flex items-start justify-between" style={{ marginBottom: 24 }}>
         <div>
           <div
-            style={{
-              fontSize: 11,
-              fontWeight: 700,
-              letterSpacing: "0.1em",
-              color: "#9A9896",
-              marginBottom: 4,
-            }}
+            style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", color: "#9A9896", marginBottom: 4 }}
             className="uppercase"
           >
             CONTENT
@@ -368,64 +410,81 @@ export default function ContentCalendarTab({ strategy, loading: strategyLoading,
             Content Calendar
           </h2>
           <p style={{ fontSize: 13, color: "#9A9896", margin: 0 }}>
-            30 days from your strategy. Drag to reorder. Click any post to generate.
+            30 days from your strategy. {calView === "week" ? "Drag to reorder. " : ""}Click any post to generate.
           </p>
         </div>
-        <button
-          onClick={() => downloadCsv(calendar)}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            fontSize: 12,
-            borderRadius: 8,
-            padding: "6px 14px",
-            border: "1px solid #ECEAE5",
-            background: "#fff",
-            color: "#15171C",
-            cursor: "pointer",
-          }}
-        >
-          <Download size={12} /> CSV
-        </button>
-      </div>
-
-      {firstTwo.map(renderWeek)}
-
-      {lastTwo.length > 0 && (
-        <>
-          {!moreExpanded ? (
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          {/* View toggle */}
+          <div style={{ display: "flex", border: "1px solid #ECEAE5", borderRadius: 8, overflow: "hidden" }}>
             <button
-              onClick={() => setMoreExpanded(true)}
+              onClick={() => setCalView("week")}
               style={{
-                background: "none",
-                border: "none",
-                color: "#E85A46",
-                fontSize: 11,
-                fontWeight: 500,
-                cursor: "pointer",
-                padding: "4px 0",
+                display: "inline-flex", alignItems: "center", gap: 5, padding: "5px 12px",
+                fontSize: 12, fontWeight: 500, border: "none", cursor: "pointer",
+                background: calView === "week" ? "#15171C" : "#fff",
+                color: calView === "week" ? "#fff" : "#6B6B6B",
               }}
             >
-              Show {lastTwo.reduce((acc, w) => acc + w.items.length, 0)} more ↓
+              <List size={12} /> Week
             </button>
-          ) : (
+            <button
+              onClick={() => setCalView("month")}
+              style={{
+                display: "inline-flex", alignItems: "center", gap: 5, padding: "5px 12px",
+                fontSize: 12, fontWeight: 500, border: "none", cursor: "pointer",
+                background: calView === "month" ? "#15171C" : "#fff",
+                color: calView === "month" ? "#fff" : "#6B6B6B",
+                borderLeft: "1px solid #ECEAE5",
+              }}
+            >
+              <LayoutGrid size={12} /> Month
+            </button>
+          </div>
+          <button
+            onClick={() => downloadCsv(calendar)}
+            style={{
+              display: "inline-flex", alignItems: "center", gap: 6,
+              fontSize: 12, borderRadius: 8, padding: "6px 14px",
+              border: "1px solid #ECEAE5", background: "#fff", color: "#15171C", cursor: "pointer",
+            }}
+          >
+            <Download size={12} /> CSV
+          </button>
+        </div>
+      </div>
+
+      {calView === "month" ? (
+        <MonthGrid
+          viewMonth={viewMonth}
+          monthGrid={monthGrid}
+          postsByDate={postsByDate}
+          onMonthPrev={() => setMonthOffset((o) => o - 1)}
+          onMonthNext={() => setMonthOffset((o) => o + 1)}
+          onOpen={(it) => setOpenPost(it)}
+        />
+      ) : (
+        <>
+          {firstTwo.map(renderWeek)}
+          {lastTwo.length > 0 && (
             <>
-              {lastTwo.map(renderWeek)}
-              <button
-                onClick={() => setMoreExpanded(false)}
-                style={{
-                  background: "none",
-                  border: "none",
-                  color: "#E85A46",
-                  fontSize: 11,
-                  fontWeight: 500,
-                  cursor: "pointer",
-                  padding: "4px 0",
-                }}
-              >
-                Hide weeks 3 & 4 ↑
-              </button>
+              {!moreExpanded ? (
+                <button
+                  onClick={() => setMoreExpanded(true)}
+                  style={{ background: "none", border: "none", color: "#E85A46", fontSize: 11, fontWeight: 500, cursor: "pointer", padding: "4px 0" }}
+                >
+                  Show {lastTwo.reduce((acc, w) => acc + w.items.length, 0)} more ↓
+                </button>
+              ) : (
+                <>
+                  {lastTwo.map(renderWeek)}
+                  <button
+                    onClick={() => setMoreExpanded(false)}
+                    style={{ background: "none", border: "none", color: "#E85A46", fontSize: 11, fontWeight: 500, cursor: "pointer", padding: "4px 0" }}
+                  >
+                    Hide weeks 3 &amp; 4 ↑
+                  </button>
+                </>
+              )}
             </>
           )}
         </>
@@ -444,6 +503,117 @@ export default function ContentCalendarTab({ strategy, loading: strategyLoading,
       )}
     </div>
     </DndContext>
+  );
+}
+
+// ---------- Month Grid ----------
+const DOW_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function MonthGrid({
+  viewMonth,
+  monthGrid,
+  postsByDate,
+  onMonthPrev,
+  onMonthNext,
+  onOpen,
+}: {
+  viewMonth: Date;
+  monthGrid: (Date | null)[][];
+  postsByDate: Map<string, any[]>;
+  onMonthPrev: () => void;
+  onMonthNext: () => void;
+  onOpen: (item: any) => void;
+}) {
+  const today = new Date();
+  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+
+  const monthLabel = viewMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+
+  return (
+    <div>
+      {/* Month navigation */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+        <button onClick={onMonthPrev} style={{ background: "none", border: "1px solid #ECEAE5", borderRadius: 6, padding: "4px 8px", cursor: "pointer", display: "flex", alignItems: "center" }}>
+          <ChevronLeft size={14} color="#6B6B6B" />
+        </button>
+        <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 14, fontWeight: 600, color: "#15171C" }}>
+          {monthLabel}
+        </span>
+        <button onClick={onMonthNext} style={{ background: "none", border: "1px solid #ECEAE5", borderRadius: 6, padding: "4px 8px", cursor: "pointer", display: "flex", alignItems: "center" }}>
+          <ChevronRight size={14} color="#6B6B6B" />
+        </button>
+      </div>
+
+      {/* Day-of-week header */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4, marginBottom: 4 }}>
+        {DOW_LABELS.map((d) => (
+          <div key={d} style={{ textAlign: "center", fontFamily: "'DM Sans Variable',sans-serif", fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", color: "#9A9896", padding: "4px 0", textTransform: "uppercase" }}>
+            {d}
+          </div>
+        ))}
+      </div>
+
+      {/* Grid rows */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        {monthGrid.map((row, ri) => (
+          <div key={ri} style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4 }}>
+            {row.map((date, ci) => {
+              if (!date) {
+                return <div key={ci} style={{ minHeight: 90, borderRadius: 10, background: "#FAFAF8" }} />;
+              }
+              const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+              const posts = postsByDate.get(key) ?? [];
+              const isToday = key === todayKey;
+              const isCurrentMonth = date.getMonth() === viewMonth.getMonth();
+              return (
+                <div
+                  key={ci}
+                  style={{
+                    minHeight: 90,
+                    borderRadius: 10,
+                    border: isToday ? "1.5px solid #E85A46" : "0.5px solid #ECEAE5",
+                    background: isCurrentMonth ? "#fff" : "#FAFAF8",
+                    padding: "6px 7px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 3,
+                    opacity: isCurrentMonth ? 1 : 0.4,
+                  }}
+                >
+                  <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: isToday ? 700 : 500, color: isToday ? "#E85A46" : "#15171C", lineHeight: 1 }}>
+                    {date.getDate()}
+                  </span>
+                  {posts.slice(0, 3).map((it, pi) => (
+                    <div
+                      key={pi}
+                      onClick={() => onOpen(it)}
+                      style={{
+                        display: "flex", alignItems: "center", gap: 4,
+                        background: "#F7F5F1", borderRadius: 5, padding: "3px 6px",
+                        cursor: "pointer", overflow: "hidden",
+                        transition: "background 0.1s",
+                      }}
+                      onMouseEnter={(e) => ((e.currentTarget as HTMLDivElement).style.background = "#FEF1EE")}
+                      onMouseLeave={(e) => ((e.currentTarget as HTMLDivElement).style.background = "#F7F5F1")}
+                    >
+                      <PlatformIcon platform={it.platform} size={10} />
+                      <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 10, color: "#15171C", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", flex: 1 }}>
+                        {it.topic || it.title || "Post"}
+                      </span>
+                    </div>
+                  ))}
+                  {posts.length > 3 && (
+                    <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 10, color: "#9A9896", paddingLeft: 2 }}>
+                      +{posts.length - 3} more
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -669,19 +839,22 @@ function GenerateModal({
       ? "twitter"
       : null;
 
-    if (!targetPlatform || targetPlatform !== "linkedin") {
-      toast.error(`Direct publishing not yet supported for ${platformLabel}`, {
+    if (!targetPlatform) {
+      toast.error(`Direct publishing not supported for ${platformLabel}`, {
         description: "Copy the content and post manually, or save to drafts.",
       });
       return;
     }
+
+    const platformName = targetPlatform === "twitter" ? "X (Twitter)" :
+      targetPlatform.charAt(0).toUpperCase() + targetPlatform.slice(1);
 
     setPublishing(true);
     try {
       const { data: conns } = await supabase.from("social_connections").select("platform").eq("user_id", user.id);
       const isConnected = (conns ?? []).some((c) => (c.platform ?? "").toLowerCase() === targetPlatform);
       if (!isConnected) {
-        toast.error("Connect LinkedIn in Settings to publish directly", {
+        toast.error(`Connect ${platformName} in Settings to publish directly`, {
           action: { label: "Settings", onClick: () => window.location.assign("/app/settings") },
         });
         return;
@@ -689,17 +862,17 @@ function GenerateModal({
       const content = body.trim();
       if (!content) throw new Error("Post is empty");
       const { data, error } = await supabase.functions.invoke("publish-social-post", {
-        body: { user_id: user.id, platform: "linkedin", content },
+        body: { user_id: user.id, platform: targetPlatform, content },
       });
       if (error) throw error;
       if (data?.error === "multiple_destinations_available") {
-        toast.error("Multiple LinkedIn destinations found", {
+        toast.error(`Multiple ${platformName} destinations found`, {
           description: "Open Social Queue to choose a destination before publishing.",
         });
         return;
       }
       if (data?.error) throw new Error(data.error);
-      toast.success("Published to LinkedIn.");
+      toast.success(`Published to ${platformName}.`);
       onClose();
     } catch (e: any) {
       toast.error("Publish failed", { description: (e as Error)?.message });

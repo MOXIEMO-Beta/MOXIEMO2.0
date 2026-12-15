@@ -847,7 +847,7 @@ export default function Discovery() {
         if (response.status === 409) {
           // Duplicate in-flight — a synthesis for this session is already running.
           // Poll DB until it completes (up to 8 min) rather than showing a failure screen.
-          console.log("[synthesize] 409 duplicate in-flight — polling for completion");
+          // 409 duplicate in-flight — poll DB until it completes
           for (let i = 0; i < 48; i++) {
             await new Promise((r) => setTimeout(r, 10_000));
             const { data: poll } = await supabase
@@ -906,7 +906,6 @@ export default function Discovery() {
           .maybeSingle();
         const synthStatus = (stratCheck as any)?.synthesis_status;
         const synthError = (stratCheck as any)?.synthesis_last_error;
-        console.log("[synthesize] stream ended without complete — DB synthesis_status:", synthStatus, "last_error:", synthError);
         if (synthStatus === "completed") {
           refreshProgress();
           setStrategyReady(true);

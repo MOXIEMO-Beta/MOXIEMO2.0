@@ -1,28 +1,50 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useBrand } from "@/hooks/useBrand";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Pencil, Check, X, Plus } from "lucide-react";
+import {
+  Pencil, Check, X, Plus, Upload, Trash2, Globe, Loader2, RefreshCw,
+} from "lucide-react";
 
+// ─── design tokens ───────────────────────────────────────────────────────────
 const C = {
   coral: "#FF6B5C", navy: "#14243D", paper: "#F7F5F1",
   warmPaper: "#F4F2ED", white: "#FFFFFF", ink: "#15171C",
   muted: "#6B6B6B", sage: "#B8C5A6", taupe: "#D8CEBD", border: "#E8E4DD",
 };
-const card: React.CSSProperties = { background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 16, padding: 24, marginBottom: 16 };
-const sectionLabel: React.CSSProperties = { fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, color: C.muted, marginBottom: 14 };
-const h1Style: React.CSSProperties = { fontFamily: "'DM Sans Variable',sans-serif", fontSize: 28, fontWeight: 700, color: C.ink, marginBottom: 4 };
-const btnSm: React.CSSProperties = { height: 32, padding: "0 14px", borderRadius: 8, border: `1.5px solid ${C.border}`, background: C.white, fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", gap: 4 };
+const card: React.CSSProperties = {
+  background: C.white, border: `1.5px solid ${C.border}`,
+  borderRadius: 16, padding: 24, marginBottom: 16,
+};
+const sectionLabel: React.CSSProperties = {
+  fontFamily: "'DM Sans Variable',sans-serif", fontSize: 11, fontWeight: 700,
+  letterSpacing: "0.08em", textTransform: "uppercase" as const,
+  color: C.muted, marginBottom: 14,
+};
+const h1Style: React.CSSProperties = {
+  fontFamily: "'DM Sans Variable',sans-serif", fontSize: 28,
+  fontWeight: 700, color: C.ink, marginBottom: 4,
+};
+const btnSm: React.CSSProperties = {
+  height: 32, padding: "0 14px", borderRadius: 8,
+  border: `1.5px solid ${C.border}`, background: C.white,
+  fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12,
+  fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", gap: 4,
+};
 
+// ─── types ────────────────────────────────────────────────────────────────────
 type Strategy = Record<string, any>;
 type Profile = {
+  id: string;
   full_name: string | null;
   business_name: string | null;
   business_type: string | null;
   location: string | null;
   website_url: string | null;
+  brand_logo_url: string | null;
+  brand_colors: string[] | null;
 };
 type Connection = {
   platform: string;
@@ -30,37 +52,34 @@ type Connection = {
   connection_type: string | null;
   expires_at: string | null;
 };
-
 type Pillar = { name: string; description: string };
 
+// ─── helpers ──────────────────────────────────────────────────────────────────
 function normalisePillars(v: unknown): Pillar[] {
   if (!Array.isArray(v)) return [];
   return v.map((el) => {
     if (typeof el === "string") return { name: el, description: "" };
-    if (el && typeof el === "object" && "name" in el) return { name: (el as any).name ?? "", description: (el as any).description ?? "" };
+    if (el && typeof el === "object" && "name" in el)
+      return { name: (el as any).name ?? "", description: (el as any).description ?? "" };
     return { name: String(el), description: "" };
   });
 }
-
 function normaliseToStringArray(v: unknown): string[] {
   if (!v) return [];
   if (Array.isArray(v)) return v.map(String).filter(Boolean);
   if (typeof v === "string") return v.split(",").map((s) => s.trim()).filter(Boolean);
   return [];
 }
+function isValidHex(s: string) {
+  return /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(s.trim());
+}
 
+// ─── EditableBlock ─────────────────────────────────────────────────────────────
 function EditableBlock({
-  label,
-  value,
-  fieldName,
-  strategyId,
-  onSaved,
+  label, value, fieldName, strategyId, onSaved,
 }: {
-  label: string;
-  value: string;
-  fieldName: string;
-  strategyId: string;
-  onSaved: (field: string, val: string) => void;
+  label: string; value: string; fieldName: string;
+  strategyId: string; onSaved: (field: string, val: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -69,7 +88,8 @@ function EditableBlock({
 
   const save = async () => {
     setSaving(true);
-    const { error } = await supabase.from("strategies").update({ [fieldName]: draft } as any).eq("id", strategyId);
+    const { error } = await supabase
+      .from("strategies").update({ [fieldName]: draft } as any).eq("id", strategyId);
     setSaving(false);
     if (error) { toast.error("Save failed"); return; }
     onSaved(fieldName, draft);
@@ -90,10 +110,15 @@ function EditableBlock({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             rows={4}
-            style={{ width: "100%", fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.ink, border: `1.5px solid ${C.coral}`, borderRadius: 8, padding: "10px 12px", resize: "vertical", outline: "none", boxSizing: "border-box" }}
+            style={{
+              width: "100%", fontFamily: "'DM Sans',sans-serif", fontSize: 14,
+              color: C.ink, border: `1.5px solid ${C.coral}`, borderRadius: 8,
+              padding: "10px 12px", resize: "vertical", outline: "none", boxSizing: "border-box",
+            }}
           />
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-            <button onClick={save} disabled={saving} style={{ ...btnSm, background: C.coral, color: "#fff", border: "none" }}>
+            <button onClick={save} disabled={saving}
+              style={{ ...btnSm, background: C.coral, color: "#fff", border: "none" }}>
               <Check size={12} /> {saving ? "Saving…" : "Save"}
             </button>
             <button onClick={() => { setEditing(false); setDraft(value); }} style={btnSm}>
@@ -120,14 +145,416 @@ function EditableBlock({
   );
 }
 
-function AvoidPhrasesCard({
-  phrases,
-  strategyId,
-  onSaved,
+// ─── LogoUploader ─────────────────────────────────────────────────────────────
+function LogoUploader({
+  userId, currentUrl, onSaved,
 }: {
-  phrases: string[];
-  strategyId: string;
-  onSaved: (field: string, val: any) => void;
+  userId: string; currentUrl: string | null; onSaved: (url: string | null) => void;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<string | null>(currentUrl);
+
+  useEffect(() => { setPreview(currentUrl); }, [currentUrl]);
+
+  const upload = async (file: File) => {
+    if (!file.type.startsWith("image/")) {
+      toast.error("Images only (JPEG, PNG, WebP, SVG)");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Max 5 MB");
+      return;
+    }
+    setUploading(true);
+    const ext = file.name.split(".").pop() ?? "png";
+    const path = `${userId}/logo.${ext}`;
+
+    const { error: upErr } = await supabase.storage
+      .from("brand-kit")
+      .upload(path, file, { upsert: true, contentType: file.type });
+
+    if (upErr) {
+      setUploading(false);
+      toast.error("Upload failed");
+      return;
+    }
+
+    const { data: signedData } = await supabase.storage
+      .from("brand-kit").createSignedUrl(path, 60 * 60 * 24 * 365);
+
+    const publicPath = `${userId}/logo.${ext}`;
+    const { error: dbErr } = await supabase
+      .from("profiles").update({ brand_logo_url: publicPath } as any).eq("id", userId);
+
+    if (dbErr) {
+      setUploading(false);
+      toast.error("Save failed");
+      return;
+    }
+    setUploading(false);
+    const url = signedData?.signedUrl ?? null;
+    setPreview(url);
+    onSaved(publicPath);
+    toast.success("Logo saved");
+  };
+
+  const remove = async () => {
+    setRemoving(true);
+    await supabase.storage.from("brand-kit").remove([`${userId}/logo.png`, `${userId}/logo.jpg`, `${userId}/logo.webp`, `${userId}/logo.svg`]);
+    await supabase.from("profiles").update({ brand_logo_url: null } as any).eq("id", userId);
+    setRemoving(false);
+    setPreview(null);
+    onSaved(null);
+    toast.success("Logo removed");
+  };
+
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    const file = e.dataTransfer.files[0];
+    if (file) upload(file);
+  };
+
+  return (
+    <div>
+      <div style={sectionLabel}>Brand logo</div>
+      {preview ? (
+        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          <img
+            src={preview}
+            alt="Brand logo"
+            style={{ maxHeight: 72, maxWidth: 180, objectFit: "contain", borderRadius: 8, border: `1.5px solid ${C.border}`, padding: 8, background: C.warmPaper }}
+          />
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <button
+              onClick={() => fileRef.current?.click()}
+              disabled={uploading}
+              style={{ ...btnSm }}
+            >
+              {uploading ? <Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} /> : <Upload size={12} />}
+              {uploading ? "Uploading…" : "Replace"}
+            </button>
+            <button
+              onClick={remove}
+              disabled={removing}
+              style={{ ...btnSm, color: "#c0392b", borderColor: "#fecaca" }}
+            >
+              {removing ? <Loader2 size={12} /> : <Trash2 size={12} />}
+              Remove
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div
+          onDrop={onDrop}
+          onDragOver={(e) => e.preventDefault()}
+          onClick={() => fileRef.current?.click()}
+          style={{
+            border: `2px dashed ${C.border}`, borderRadius: 12, padding: "28px 20px",
+            textAlign: "center", cursor: "pointer", background: C.warmPaper,
+            transition: "border-color 0.15s",
+          }}
+          onMouseEnter={(e) => ((e.currentTarget as HTMLDivElement).style.borderColor = C.coral)}
+          onMouseLeave={(e) => ((e.currentTarget as HTMLDivElement).style.borderColor = C.border)}
+        >
+          {uploading ? (
+            <Loader2 size={24} style={{ color: C.coral, margin: "0 auto 8px", display: "block", animation: "spin 1s linear infinite" }} />
+          ) : (
+            <Upload size={24} style={{ color: C.muted, margin: "0 auto 8px", display: "block" }} />
+          )}
+          <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted, margin: 0 }}>
+            {uploading ? "Uploading…" : "Drop your logo here, or click to choose"}
+          </p>
+          <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 11, color: C.taupe, marginTop: 4 }}>
+            PNG, JPG, WebP or SVG — max 5 MB
+          </p>
+        </div>
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        style={{ display: "none" }}
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }}
+      />
+    </div>
+  );
+}
+
+// ─── ColorPaletteEditor ───────────────────────────────────────────────────────
+function ColorPaletteEditor({
+  userId, colors, websiteUrl, onSaved,
+}: {
+  userId: string; colors: string[]; websiteUrl: string | null;
+  onSaved: (colors: string[]) => void;
+}) {
+  const [localColors, setLocalColors] = useState<string[]>(colors.length ? colors : []);
+  const [importing, setImporting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [newHex, setNewHex] = useState("#");
+  const [addingManual, setAddingManual] = useState(false);
+
+  useEffect(() => { setLocalColors(colors.length ? colors : []); }, [colors]);
+
+  const persist = async (next: string[]) => {
+    setSaving(true);
+    const { error } = await supabase
+      .from("profiles").update({ brand_colors: next } as any).eq("id", userId);
+    setSaving(false);
+    if (error) { toast.error("Save failed"); return; }
+    onSaved(next);
+  };
+
+  const addColor = async (hex: string) => {
+    const clean = hex.trim().toUpperCase();
+    if (!isValidHex(clean)) { toast.error("Enter a valid hex color, e.g. #FF6B5C"); return; }
+    if (localColors.includes(clean)) { toast.error("Color already in palette"); return; }
+    if (localColors.length >= 6) { toast.error("Max 6 colors"); return; }
+    const next = [...localColors, clean];
+    setLocalColors(next);
+    setNewHex("#");
+    setAddingManual(false);
+    await persist(next);
+  };
+
+  const removeColor = async (i: number) => {
+    const next = localColors.filter((_, j) => j !== i);
+    setLocalColors(next);
+    await persist(next);
+  };
+
+  const importFromWebsite = async () => {
+    if (!websiteUrl) {
+      toast.error("No website URL — add one in Settings first");
+      return;
+    }
+    setImporting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("fetch-brand-assets", {
+        body: { url: websiteUrl },
+      });
+      if (error || !data) throw new Error(error?.message ?? "No data");
+      const fetched: string[] = Array.isArray(data.colors) ? data.colors.filter(isValidHex) : [];
+      if (fetched.length === 0) {
+        toast.error("No colors detected on that website");
+        setImporting(false);
+        return;
+      }
+      const merged = [...new Set([...localColors, ...fetched])].slice(0, 6);
+      setLocalColors(merged);
+      await persist(merged);
+      toast.success(`Imported ${fetched.length} color${fetched.length > 1 ? "s" : ""}`);
+    } catch {
+      toast.error("Failed to fetch website colors");
+    }
+    setImporting(false);
+  };
+
+  const swatchSize = 44;
+
+  return (
+    <div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+        <div style={sectionLabel}>Brand colors</div>
+        <div style={{ display: "flex", gap: 8 }}>
+          {websiteUrl && (
+            <button onClick={importFromWebsite} disabled={importing || saving} style={btnSm}>
+              {importing
+                ? <Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} />
+                : <Globe size={12} />}
+              {importing ? "Importing…" : "Import from website"}
+            </button>
+          )}
+          {localColors.length < 6 && (
+            <button onClick={() => setAddingManual(true)} disabled={saving} style={btnSm}>
+              <Plus size={12} /> Add color
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+        {localColors.map((color, i) => (
+          <div key={i} style={{ position: "relative" }} className="color-swatch-wrapper">
+            <div
+              style={{
+                width: swatchSize, height: swatchSize, borderRadius: 10,
+                background: color, border: `2px solid rgba(0,0,0,0.08)`,
+                boxShadow: "0 1px 4px rgba(0,0,0,0.10)", cursor: "default",
+              }}
+              title={color}
+            />
+            <button
+              onClick={() => removeColor(i)}
+              style={{
+                position: "absolute", top: -6, right: -6, width: 18, height: 18,
+                borderRadius: "50%", background: "#fff", border: `1.5px solid ${C.border}`,
+                cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+                padding: 0, color: C.muted,
+              }}
+              title="Remove"
+            >
+              <X size={9} />
+            </button>
+            <div style={{ textAlign: "center", fontFamily: "'DM Sans',sans-serif", fontSize: 10, color: C.muted, marginTop: 4 }}>
+              {color}
+            </div>
+          </div>
+        ))}
+        {localColors.length === 0 && !addingManual && (
+          <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, fontStyle: "italic" }}>
+            No colors set
+          </span>
+        )}
+      </div>
+
+      {addingManual && (
+        <div style={{ display: "flex", gap: 8, marginTop: 14, alignItems: "center" }}>
+          <input
+            type="color"
+            value={isValidHex(newHex) ? newHex : "#FF6B5C"}
+            onChange={(e) => setNewHex(e.target.value.toUpperCase())}
+            style={{ width: 44, height: 36, padding: 2, border: `1.5px solid ${C.border}`, borderRadius: 8, cursor: "pointer" }}
+          />
+          <input
+            autoFocus
+            value={newHex}
+            onChange={(e) => setNewHex(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") addColor(newHex);
+              if (e.key === "Escape") { setAddingManual(false); setNewHex("#"); }
+            }}
+            placeholder="#FF6B5C"
+            maxLength={7}
+            style={{
+              width: 110, fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.ink,
+              border: `1.5px solid ${C.coral}`, borderRadius: 8, padding: "8px 12px", outline: "none",
+            }}
+          />
+          <button onClick={() => addColor(newHex)} style={{ ...btnSm, background: C.coral, color: "#fff", border: "none" }}>
+            <Check size={12} /> Add
+          </button>
+          <button onClick={() => { setAddingManual(false); setNewHex("#"); }} style={btnSm}>
+            <X size={12} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── WebsiteAutoImport ────────────────────────────────────────────────────────
+function WebsiteImportBanner({
+  userId, websiteUrl, onLogoImported, onColorsImported,
+}: {
+  userId: string; websiteUrl: string | null;
+  onLogoImported: (path: string) => void;
+  onColorsImported: (colors: string[]) => void;
+}) {
+  const [loading, setLoading] = useState(false);
+  const [url, setUrl] = useState(websiteUrl ?? "");
+  const [editing, setEditing] = useState(!websiteUrl);
+
+  const doImport = async () => {
+    const target = url.trim();
+    if (!target) return;
+    setLoading(true);
+    try {
+      const [fetchRes, profileRes] = await Promise.all([
+        supabase.functions.invoke("fetch-brand-assets", { body: { url: target } }),
+        supabase.from("profiles").update({ website_url: target } as any).eq("id", userId),
+      ]);
+      if (fetchRes.error) throw new Error(fetchRes.error.message);
+      const data = fetchRes.data;
+      const colors: string[] = (Array.isArray(data?.colors) ? data.colors : []).filter(isValidHex);
+      const logoUrl: string = data?.logo ?? "";
+
+      const updates: Record<string, unknown> = { website_url: target };
+      if (colors.length) updates.brand_colors = colors;
+
+      if (logoUrl) {
+        try {
+          const imgRes = await fetch(logoUrl);
+          const blob = await imgRes.blob();
+          const ext = blob.type.includes("svg") ? "svg" : blob.type.includes("png") ? "png" : blob.type.includes("webp") ? "webp" : "jpg";
+          const path = `${userId}/logo.${ext}`;
+          const { error: upErr } = await supabase.storage
+            .from("brand-kit").upload(path, blob, { upsert: true, contentType: blob.type });
+          if (!upErr) {
+            updates.brand_logo_url = path;
+            const { data: signedData } = await supabase.storage
+              .from("brand-kit").createSignedUrl(path, 60 * 60 * 24 * 365);
+            if (signedData?.signedUrl) onLogoImported(path);
+          }
+        } catch { /* logo fetch optional — silent */ }
+      }
+
+      await supabase.from("profiles").update(updates as any).eq("id", userId);
+      if (colors.length) onColorsImported(colors);
+      setEditing(false);
+      toast.success("Brand assets imported from website");
+    } catch {
+      toast.error("Could not fetch brand assets");
+    }
+    setLoading(false);
+  };
+
+  if (!editing) {
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20, padding: "12px 16px", background: C.warmPaper, borderRadius: 10, border: `1px solid ${C.border}` }}>
+        <Globe size={14} style={{ color: C.muted, flexShrink: 0 }} />
+        <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted, flex: 1 }}>
+          {url}
+        </span>
+        <button onClick={() => setEditing(true)} style={{ ...btnSm, fontSize: 11 }}>
+          <RefreshCw size={11} /> Re-import
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ marginBottom: 20, padding: "16px", background: C.warmPaper, borderRadius: 12, border: `1px solid ${C.border}` }}>
+      <p style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, fontWeight: 600, color: C.ink, marginBottom: 10 }}>
+        Import logo and colors from your website
+      </p>
+      <div style={{ display: "flex", gap: 8 }}>
+        <input
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") doImport(); }}
+          placeholder="https://yourbusiness.com"
+          style={{
+            flex: 1, fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.ink,
+            border: `1.5px solid ${C.coral}`, borderRadius: 8, padding: "8px 12px", outline: "none",
+          }}
+        />
+        <button
+          onClick={doImport}
+          disabled={loading || !url.trim()}
+          style={{ ...btnSm, background: C.coral, color: "#fff", border: "none" }}
+        >
+          {loading
+            ? <Loader2 size={12} style={{ animation: "spin 1s linear infinite" }} />
+            : <Globe size={12} />}
+          {loading ? "Importing…" : "Import"}
+        </button>
+        {websiteUrl && (
+          <button onClick={() => setEditing(false)} style={btnSm}>
+            <X size={12} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── AvoidPhrasesCard ─────────────────────────────────────────────────────────
+function AvoidPhrasesCard({
+  phrases, strategyId, onSaved,
+}: {
+  phrases: string[]; strategyId: string; onSaved: (field: string, val: any) => void;
 }) {
   const [localPhrases, setLocalPhrases] = useState(phrases);
   const [adding, setAdding] = useState(false);
@@ -136,7 +563,8 @@ function AvoidPhrasesCard({
 
   const saveToDb = async (next: string[]) => {
     setSaving(true);
-    const { error } = await supabase.from("strategies").update({ avoid_phrases: next } as any).eq("id", strategyId);
+    const { error } = await supabase
+      .from("strategies").update({ avoid_phrases: next } as any).eq("id", strategyId);
     setSaving(false);
     if (error) { toast.error("Save failed"); return; }
     onSaved("avoid_phrases", next);
@@ -192,15 +620,14 @@ function AvoidPhrasesCard({
           <button onClick={add} style={{ ...btnSm, background: C.coral, color: "#fff", border: "none" }}>
             <Check size={12} /> Add
           </button>
-          <button onClick={() => setAdding(false)} style={btnSm}>
-            <X size={12} />
-          </button>
+          <button onClick={() => setAdding(false)} style={btnSm}><X size={12} /></button>
         </div>
       )}
     </div>
   );
 }
 
+// ─── Main Page ────────────────────────────────────────────────────────────────
 export default function BrandHub() {
   const { user } = useAuth();
   const { brandId } = useBrand();
@@ -209,19 +636,34 @@ export default function BrandHub() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [loading, setLoading] = useState(true);
+  // Signed URL for the stored logo path — resolved once on load
+  const [logoSignedUrl, setLogoSignedUrl] = useState<string | null>(null);
+
+  const resolveLogoUrl = useCallback(async (path: string | null) => {
+    if (!path) { setLogoSignedUrl(null); return; }
+    const { data } = await supabase.storage
+      .from("brand-kit").createSignedUrl(path, 60 * 60 * 24);
+    setLogoSignedUrl(data?.signedUrl ?? null);
+  }, []);
 
   const loadData = useCallback(async () => {
     if (!user) return;
     const stratQ = supabase.from("strategies").select("*");
     const [stratRes, profRes, connRes] = await Promise.all([
       (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", user.id)).maybeSingle(),
-      supabase.from("profiles").select("full_name,business_name,business_type,location,website_url").eq("id", user.id).maybeSingle(),
-      supabase.from("social_connections").select("platform,profile_name,connection_type,expires_at").eq("user_id", user.id),
+      supabase.from("profiles")
+        .select("id,full_name,business_name,business_type,location,website_url,brand_logo_url,brand_colors")
+        .eq("id", user.id).maybeSingle(),
+      supabase.from("social_connections")
+        .select("platform,profile_name,connection_type,expires_at")
+        .eq("user_id", user.id),
     ]);
     setStrategy(stratRes.data as Strategy | null);
-    setProfile(profRes.data as Profile | null);
+    const p = profRes.data as Profile | null;
+    setProfile(p);
     setConnections((connRes.data ?? []) as Connection[]);
-  }, [user, brandId]);
+    await resolveLogoUrl(p?.brand_logo_url ?? null);
+  }, [user, brandId, resolveLogoUrl]);
 
   useEffect(() => {
     if (!user) return;
@@ -229,13 +671,29 @@ export default function BrandHub() {
     loadData().finally(() => setLoading(false));
   }, [user, loadData]);
 
-  const handleSaved = (field: string, val: any) => {
+  const handleStrategySaved = (field: string, val: any) =>
     setStrategy((s) => s ? { ...s, [field]: val } : s);
+
+  const handleLogoSaved = async (path: string | null) => {
+    setProfile((p) => p ? { ...p, brand_logo_url: path } : p);
+    await resolveLogoUrl(path);
   };
+
+  const handleColorsSaved = (colors: string[]) =>
+    setProfile((p) => p ? { ...p, brand_colors: colors } : p);
+
+  const handleWebsiteLogoImported = async (path: string) => {
+    setProfile((p) => p ? { ...p, brand_logo_url: path } : p);
+    await resolveLogoUrl(path);
+  };
+
+  const handleWebsiteColorsImported = (colors: string[]) =>
+    setProfile((p) => p ? { ...p, brand_colors: colors } : p);
 
   if (loading) {
     return (
       <div style={{ background: C.paper, minHeight: "100vh", padding: "40px 48px" }}>
+        <div style={{ ...card, height: 80, background: C.border, opacity: 0.4 }} />
         <div style={{ ...card, height: 80, background: C.border, opacity: 0.4 }} />
         <div style={{ ...card, height: 80, background: C.border, opacity: 0.4 }} />
       </div>
@@ -248,7 +706,10 @@ export default function BrandHub() {
         <p style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 18, color: C.ink, marginBottom: 24 }}>
           No strategy yet. Complete Discovery first.
         </p>
-        <button onClick={() => navigate("/app/discovery")} style={{ background: C.coral, color: "#fff", border: "none", borderRadius: 10, padding: "12px 24px", fontFamily: "'DM Sans Variable',sans-serif", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
+        <button
+          onClick={() => navigate("/app/discovery")}
+          style={{ background: C.coral, color: "#fff", border: "none", borderRadius: 10, padding: "12px 24px", fontFamily: "'DM Sans Variable',sans-serif", fontWeight: 700, fontSize: 14, cursor: "pointer" }}
+        >
           Begin Discovery
         </button>
       </div>
@@ -266,145 +727,172 @@ export default function BrandHub() {
   const vgAttrs = Array.isArray(ef.voiceGuidelines?.attributes)
     ? ef.voiceGuidelines.attributes.map((a: any) => typeof a === "string" ? a : (a?.trait || a?.name || "")).filter(Boolean).join(", ")
     : "";
-  const brandVoice = strategy.brand_voice || strategy.tone_guidelines || vgAttrs || (Array.isArray(strategy.voice_attributes) ? strategy.voice_attributes.map((a: any) => typeof a === "string" ? a : (a?.trait || a?.name || "")).filter(Boolean).join(", ") : "") || "";
+  const brandVoice = strategy.brand_voice || strategy.tone_guidelines || vgAttrs
+    || (Array.isArray(strategy.voice_attributes)
+      ? strategy.voice_attributes.map((a: any) => typeof a === "string" ? a : (a?.trait || a?.name || "")).filter(Boolean).join(", ")
+      : "") || "";
 
   const channelPlatforms = ["linkedin", "instagram", "facebook"] as const;
-  const channelLabels: Record<string, string> = { linkedin: "💼 LinkedIn", instagram: "📸 Instagram", facebook: "📘 Facebook" };
-
+  const channelLabels: Record<string, string> = {
+    linkedin: "💼 LinkedIn", instagram: "📸 Instagram", facebook: "📘 Facebook",
+  };
   const getConnection = (platform: string) =>
     connections.find((c) => c.platform === platform) ?? null;
-
   const businessDetails = [
     { label: "Business type", value: profile?.business_type || strategy.business_type || strategy.industry || "—" },
     { label: "Primary goal", value: strategy.primary_goal || strategy.business_goal || "—" },
     { label: "Customer type", value: strategy.target_audience || strategy.ideal_client ? String(strategy.target_audience || strategy.ideal_client).slice(0, 60) : "—" },
     { label: "Geography", value: profile?.location || strategy.location || strategy.geography || "Not set" },
   ];
+  const brandColors: string[] = Array.isArray(profile?.brand_colors)
+    ? (profile.brand_colors as unknown as string[]).filter(isValidHex)
+    : [];
 
   return (
-    <div style={{ background: C.paper, minHeight: "100vh", padding: "40px 48px" }}>
-      <div style={{ maxWidth: 900, margin: "0 auto" }}>
-        {/* Header */}
-        <h1 style={h1Style}>Brand Hub</h1>
-        <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, marginBottom: 32 }}>
-          Everything I write comes from here. Keep it current.
-        </p>
+    <>
+      {/* spin animation for loaders */}
+      <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
 
-        {/* Positioning */}
-        <EditableBlock
-          label="Positioning statement"
-          value={String(strategy.positioning_statement ?? "")}
-          fieldName="positioning_statement"
-          strategyId={strategy.id}
-          onSaved={handleSaved}
-        />
+      <div style={{ background: C.paper, minHeight: "100vh", padding: "40px 48px" }}>
+        <div style={{ maxWidth: 900, margin: "0 auto" }}>
+          <h1 style={h1Style}>Brand Hub</h1>
+          <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, marginBottom: 32 }}>
+            Everything MOXIEMO writes for you comes from here. Keep it current.
+          </p>
 
-        {/* Voice */}
-        <EditableBlock
-          label="Brand voice"
-          value={String(brandVoice)}
-          fieldName="brand_voice"
-          strategyId={strategy.id}
-          onSaved={handleSaved}
-        />
-
-        {/* Content pillars */}
-        <div style={card}>
-          <div style={sectionLabel}>Content pillars</div>
-          {pillars.length === 0 ? (
-            <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, fontStyle: "italic" }}>No pillars defined yet.</p>
-          ) : (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12 }}>
-              {pillars.map((pillar, i) => (
-                <div
-                  key={i}
-                  style={{
-                    borderRadius: 12,
-                    padding: "16px 14px",
-                    background: i === 0 ? "rgba(255,107,92,0.06)" : C.warmPaper,
-                    border: i === 0 ? "1.5px solid rgba(255,107,92,0.25)" : `1.5px solid ${C.border}`,
-                  }}
-                >
-                  <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, color: i === 0 ? C.coral : C.muted, marginBottom: 6 }}>
-                    {i === 0 ? "Primary" : `Pillar ${i + 1}`}
-                  </div>
-                  <p style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, fontWeight: 700, color: C.ink, margin: 0 }}>
-                    {pillar.name}
-                  </p>
-                  {pillar.description && (
-                    <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted, marginTop: 6, marginBottom: 0, lineHeight: 1.5 }}>
-                      {pillar.description}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Two-column row: business details + channel setup */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
-          {/* Business details */}
+          {/* Logo + Colors card */}
           <div style={card}>
-            <div style={sectionLabel}>Business details</div>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <tbody>
-                {businessDetails.map((row, i) => (
-                  <tr key={i} style={{ borderBottom: i < businessDetails.length - 1 ? `1px solid ${C.border}` : "none" }}>
-                    <td style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 700, color: C.muted, padding: "10px 0", paddingRight: 16, whiteSpace: "nowrap" as const, verticalAlign: "top" as const }}>
-                      {row.label}
-                    </td>
-                    <td style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.ink, padding: "10px 0", verticalAlign: "top" as const }}>
-                      {row.value}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <WebsiteImportBanner
+              userId={user!.id}
+              websiteUrl={profile?.website_url ?? null}
+              onLogoImported={handleWebsiteLogoImported}
+              onColorsImported={handleWebsiteColorsImported}
+            />
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 32 }}>
+              <LogoUploader
+                userId={user!.id}
+                currentUrl={logoSignedUrl}
+                onSaved={handleLogoSaved}
+              />
+              <ColorPaletteEditor
+                userId={user!.id}
+                colors={brandColors}
+                websiteUrl={profile?.website_url ?? null}
+                onSaved={handleColorsSaved}
+              />
+            </div>
           </div>
 
-          {/* Channel setup */}
+          {/* Positioning */}
+          <EditableBlock
+            label="Positioning statement"
+            value={String(strategy.positioning_statement ?? "")}
+            fieldName="positioning_statement"
+            strategyId={strategy.id}
+            onSaved={handleStrategySaved}
+          />
+
+          {/* Voice */}
+          <EditableBlock
+            label="Brand voice"
+            value={String(brandVoice)}
+            fieldName="brand_voice"
+            strategyId={strategy.id}
+            onSaved={handleStrategySaved}
+          />
+
+          {/* Content pillars */}
           <div style={card}>
-            <div style={sectionLabel}>Channel setup</div>
-            {channelPlatforms.map((platform) => {
-              const conn = getConnection(platform);
-              return (
-                <div key={platform} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 0", borderBottom: `1px solid ${C.border}` }}>
-                  <div>
-                    <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, fontWeight: 600, color: C.ink }}>
-                      {channelLabels[platform]}
-                    </span>
-                    {conn?.profile_name && (
-                      <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted, marginLeft: 8 }}>
-                        {conn.profile_name}
-                      </span>
+            <div style={sectionLabel}>Content pillars</div>
+            {pillars.length === 0 ? (
+              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, fontStyle: "italic" }}>No pillars defined yet.</p>
+            ) : (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12 }}>
+                {pillars.map((pillar, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      borderRadius: 12, padding: "16px 14px",
+                      background: i === 0 ? "rgba(255,107,92,0.06)" : C.warmPaper,
+                      border: i === 0 ? "1.5px solid rgba(255,107,92,0.25)" : `1.5px solid ${C.border}`,
+                    }}
+                  >
+                    <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const, color: i === 0 ? C.coral : C.muted, marginBottom: 6 }}>
+                      {i === 0 ? "Primary" : `Pillar ${i + 1}`}
+                    </div>
+                    <p style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, fontWeight: 700, color: C.ink, margin: 0 }}>
+                      {pillar.name}
+                    </p>
+                    {pillar.description && (
+                      <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted, marginTop: 6, marginBottom: 0, lineHeight: 1.5 }}>
+                        {pillar.description}
+                      </p>
                     )}
                   </div>
-                  {conn ? (
-                    <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 700, color: C.sage }}>
-                      Live ✓
-                    </span>
-                  ) : (
-                    <button
-                      onClick={() => navigate("/app/settings")}
-                      style={{ ...btnSm, fontSize: 11 }}
-                    >
-                      Connect
-                    </button>
-                  )}
-                </div>
-              );
-            })}
+                ))}
+              </div>
+            )}
           </div>
-        </div>
 
-        {/* Avoid phrases */}
-        <AvoidPhrasesCard
-          phrases={avoidPhrases}
-          strategyId={strategy.id}
-          onSaved={handleSaved}
-        />
+          {/* Two-column: business details + channel setup */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+            <div style={card}>
+              <div style={sectionLabel}>Business details</div>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <tbody>
+                  {businessDetails.map((row, i) => (
+                    <tr key={i} style={{ borderBottom: i < businessDetails.length - 1 ? `1px solid ${C.border}` : "none" }}>
+                      <td style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 700, color: C.muted, padding: "10px 0", paddingRight: 16, whiteSpace: "nowrap" as const, verticalAlign: "top" as const }}>
+                        {row.label}
+                      </td>
+                      <td style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.ink, padding: "10px 0", verticalAlign: "top" as const }}>
+                        {row.value}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div style={card}>
+              <div style={sectionLabel}>Channel setup</div>
+              {channelPlatforms.map((platform) => {
+                const conn = getConnection(platform);
+                return (
+                  <div key={platform} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 0", borderBottom: `1px solid ${C.border}` }}>
+                    <div>
+                      <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, fontWeight: 600, color: C.ink }}>
+                        {channelLabels[platform]}
+                      </span>
+                      {conn?.profile_name && (
+                        <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted, marginLeft: 8 }}>
+                          {conn.profile_name}
+                        </span>
+                      )}
+                    </div>
+                    {conn ? (
+                      <span style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 700, color: C.sage }}>
+                        Live ✓
+                      </span>
+                    ) : (
+                      <button onClick={() => navigate("/app/settings")} style={{ ...btnSm, fontSize: 11 }}>
+                        Connect
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Avoid phrases */}
+          <AvoidPhrasesCard
+            phrases={avoidPhrases}
+            strategyId={strategy.id}
+            onSaved={handleStrategySaved}
+          />
+        </div>
       </div>
-    </div>
+    </>
   );
 }

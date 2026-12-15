@@ -526,15 +526,14 @@ export default function StrategyPreview() {
     const POLL_INTERVAL = 8_000;
     const STUCK_MS = 90_000;
     const MIN_REFIRE_MS = 85_000;
+    const MAX_POLL_MS = 5 * 60_000; // 5 minutes hard cap
+    const pollStart = Date.now();
 
     (async () => {
-      console.log("[SP] poll start — user:", user.id, "brandId:", brandId);
-
       await new Promise((r) => setTimeout(r, 1500));
       if (cancelled) return;
 
       const existing = await fetchStrategy();
-      console.log("[SP] initial fetchStrategy →", existing ? `found id=${existing.id}` : "null");
       if (cancelled) return;
       if (existing) {
         setStrategyReady(true);
@@ -554,15 +553,10 @@ export default function StrategyPreview() {
       const initStatus = initSess?.synthesis_status;
       const initUpdated = initSess?.updated_at ? new Date(initSess.updated_at).getTime() : null;
       const initStuck = initUpdated != null && (Date.now() - initUpdated > 90_000);
-      console.log("[SP] session synthesis_status:", initStatus, "updated_at:", initSess?.updated_at, "stuck:", initStuck);
 
       if (!initStatus || initStatus === "pending" || (initStatus === "in_progress" && initStuck)) {
-        console.log("[SP] firing synthesis — reason: status=" + initStatus + " stuck=" + initStuck);
-        const fired = await fireSynthesis();
-        console.log("[SP] fireSynthesis returned:", fired);
+        await fireSynthesis();
         lastFiredAt = Date.now();
-      } else {
-        console.log("[SP] synthesis already running, waiting for strategy row...");
       }
 
       let fastPollCount = 0;
@@ -572,7 +566,6 @@ export default function StrategyPreview() {
         if (cancelled) return;
 
         const strat = await fetchStrategy();
-        console.log(`[SP] poll #${fastPollCount} fetchStrategy →`, strat ? `found id=${strat.id}` : "null");
         if (cancelled) return;
         if (strat) {
           setStrategyReady(true);
@@ -590,13 +583,17 @@ export default function StrategyPreview() {
         const sUpdated = s?.updated_at ? new Date(s.updated_at).getTime() : null;
         const frozenTooLong = sUpdated != null && (Date.now() - sUpdated > STUCK_MS);
         const canRefire = Date.now() - lastFiredAt > MIN_REFIRE_MS;
-        console.log("[SP] session status:", s?.synthesis_status, "frozenTooLong:", frozenTooLong, "canRefire:", canRefire);
 
         if (frozenTooLong && canRefire) {
-          console.log("[SP] REFIRE — session frozen too long");
           await fireSynthesis();
           lastFiredAt = Date.now();
           fastPollCount = 0;
+        }
+
+        if (Date.now() - pollStart > MAX_POLL_MS) {
+          // 5 minutes elapsed — synthesis may have failed silently. Stop polling.
+          stopPoll();
+          return;
         }
 
         const interval = fastPollCount < MAX_FAST_POLLS ? 2_000 : POLL_INTERVAL;

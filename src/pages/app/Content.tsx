@@ -624,18 +624,13 @@ export default function Content() {
 
     if (!isConnected) {
       setPublishing?.(false);
-      toast.error(`Connect ${it.platform ?? "platform"} in Settings to publish directly`, {
+      const platformName = targetPlatform.charAt(0).toUpperCase() + targetPlatform.slice(1);
+      toast.error(`Connect ${platformName} in Settings to publish directly`, {
         action: {
           label: "Settings",
           onClick: () => navigate("/app/settings"),
         },
       });
-      return;
-    }
-
-    if (targetPlatform !== "linkedin") {
-      setPublishing?.(false);
-      toast.error(`Direct publishing not yet supported for ${it.platform}`);
       return;
     }
 
@@ -649,14 +644,15 @@ export default function Content() {
         body: {
           user_id: user.id,
           post_id: it.id,
-          platform: "linkedin",
+          platform: targetPlatform,
           content,
           image_url: it.image_url ?? undefined,
         },
       });
       if (error) throw error;
       if (data?.error === "multiple_destinations_available") {
-        toast.error("You have multiple LinkedIn destinations", {
+        const platformName = targetPlatform.charAt(0).toUpperCase() + targetPlatform.slice(1);
+        toast.error(`Multiple ${platformName} destinations found`, {
           description: "Open the Social Queue to choose a destination before publishing.",
         });
         return;

@@ -187,17 +187,27 @@ export default function Settings() {
     setConnections((data ?? []) as Connection[]);
   };
 
-  // Handle OAuth redirect params: ?connected=linkedin, ?pages_connected, ?pages_error
+  // Handle OAuth redirect params: ?connected=linkedin|instagram|facebook|x, ?pages_connected, ?pages_error
   useEffect(() => {
     const connected = searchParams.get("connected");
     const pagesConnected = searchParams.get("pages_connected");
     const pagesError = searchParams.get("pages_error");
     const error = searchParams.get("error");
 
+    const ZERNIO_PLATFORMS = new Set(["instagram", "facebook", "x", "twitter"]);
+
     if (connected === "linkedin" || pagesConnected) {
       setSearchParams({}, { replace: true });
       reloadConnections();
       toast.success("LinkedIn connected successfully.");
+    } else if (connected && ZERNIO_PLATFORMS.has(connected)) {
+      // Zernio OAuth callback — sync accounts then reload
+      setSearchParams({}, { replace: true });
+      supabase.functions.invoke("zernio-connect", { body: { action: "sync" } })
+        .then(() => reloadConnections())
+        .catch(() => reloadConnections()); // reload even if sync fails — Zernio webhook may have already updated
+      const label = connected.charAt(0).toUpperCase() + connected.slice(1);
+      toast.success(`${label === "X" ? "X (Twitter)" : label} connected successfully.`);
     } else if (pagesError) {
       setSearchParams({}, { replace: true });
       const msg: Record<string, string> = {

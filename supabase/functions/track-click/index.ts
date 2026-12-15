@@ -18,7 +18,7 @@ serve(async (req) => {
 
   const { data, error } = await supabase
     .from("tracked_links")
-    .select("destination_url, clicks")
+    .select("destination, clicks")
     .eq("slug", slug)
     .maybeSingle();
 
@@ -36,6 +36,6 @@ serve(async (req) => {
 
   return new Response(null, {
     status: 302,
-    headers: { Location: data.destination_url },
+    headers: { Location: data.destination },
   });
 });

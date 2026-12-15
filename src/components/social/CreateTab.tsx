@@ -127,6 +127,8 @@ export default function CreateTab({
   userId,
   prefillTopic,
   isLinkedInConnected,
+  isInstagramConnected,
+  isFacebookConnected,
   prefillPillar,
   prefillPlatform,
   pillarContext,
@@ -135,6 +137,8 @@ export default function CreateTab({
   userId: string | null;
   prefillTopic?: string;
   isLinkedInConnected: boolean;
+  isInstagramConnected?: boolean;
+  isFacebookConnected?: boolean;
   prefillPillar?: string;
   prefillPlatform?: Platform;
   pillarContext?: { name: string; monthLabel: string } | null;
@@ -144,6 +148,8 @@ export default function CreateTab({
   const [strategy, setStrategy] = useState<Strategy | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [recentEmails, setRecentEmails] = useState<RecentEmail[]>([]);
+
+  const [publishedPlatforms, setPublishedPlatforms] = useState<Platform[]>([]);
 
   // Step 1 - focus
   const [focusMode, setFocusMode] = useState<FocusMode>(null);
@@ -181,6 +187,12 @@ export default function CreateTab({
   const [publishing, setPublishing] = useState(false);
   const [publishedUrl, setPublishedUrl] = useState<string | null>(null);
   const [pillarBannerDismissed, setPillarBannerDismissed] = useState(false);
+  // Multi-account destination picker (LinkedIn personal + company, etc.)
+  const [connectionPicker, setConnectionPicker] = useState<{
+    postId: string;
+    platform: Platform;
+    options: Array<{ id: string; connection_type: string; profile_name: string | null; organization_name: string | null }>;
+  } | null>(null);
 
   /* ---------------- load ---------------- */
   useEffect(() => {
@@ -238,11 +250,11 @@ export default function CreateTab({
   }, [prefillPlatform]);
 
   useEffect(() => {
-    if (platforms.length === 0 && isLinkedInConnected) {
-      setPlatforms(["linkedin"]);
+    if (platforms.length === 0 && connectedPlatforms.length > 0) {
+      setPlatforms([connectedPlatforms[0]]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLinkedInConnected]);
+  }, [connectedPlatforms.join(",")]);
 
   useEffect(() => {
     if (platforms.length > 0 && !platforms.includes(activePlatform)) {
@@ -256,8 +268,10 @@ export default function CreateTab({
   const connectedPlatforms: Platform[] = useMemo(() => {
     const list: Platform[] = [];
     if (isLinkedInConnected) list.push("linkedin");
+    if (isFacebookConnected) list.push("facebook");
+    if (isInstagramConnected) list.push("instagram");
     return list;
-  }, [isLinkedInConnected]);
+  }, [isLinkedInConnected, isFacebookConnected, isInstagramConnected]);
 
   const focusTopic = useMemo(() => {
     if (focusMode === "pillar") return selectedPillar;
@@ -455,16 +469,53 @@ export default function CreateTab({
     try {
       const id = await savePost("draft", null);
       if (!id) throw new Error("Couldn't save post");
-      const { data, error } = await supabase.functions.invoke("publish-social-post", {
-        body: { user_id: userId, post_id: id, platform: "linkedin", content: content.linkedin },
+
+      const publishable = platforms.filter((p) => content[p].trim().length > 0);
+      if (publishable.length === 0) throw new Error("No content to publish");
+
+      const results = await Promise.allSettled(
+        publishable.map((p) =>
+          supabase.functions.invoke("publish-social-post", {
+            body: { user_id: userId, post_id: id, platform: p, content: content[p] },
+          })
+        )
+      );
+
+      const succeeded: Platform[] = [];
+      const failed: string[] = [];
+      results.forEach((r, i) => {
+        const p = publishable[i];
+        if (r.status === "fulfilled") {
+          const { data, error } = r.value;
+          if (data?.error === "multiple_destinations_available" && data.connections?.length) {
+            // Show destination picker for this platform
+            setConnectionPicker({ postId: id, platform: p, options: data.connections });
+            return;
+          }
+          if (error || data?.error) {
+            failed.push(`${PLATFORM_LABEL[p]}: ${data?.error ?? (error as Error)?.message}`);
+          } else {
+            succeeded.push(p);
+          }
+        } else {
+          failed.push(`${PLATFORM_LABEL[p]}: ${(r as PromiseRejectedResult).reason}`);
+        }
       });
-      if (error) throw error;
-      if ((data as any)?.error === "multiple_destinations_available") {
-        throw new Error("You have multiple LinkedIn destinations connected. Publish from the Social Queue to pick one.");
+
+      if (succeeded.length > 0) {
+        const names = succeeded.map((p) => PLATFORM_LABEL[p]).join(" & ");
+        toast.success(`Published to ${names}`);
+        const firstUrl =
+          succeeded.includes("linkedin") ? "https://www.linkedin.com/feed/" :
+          succeeded.includes("instagram") ? "https://www.instagram.com/" :
+          "https://www.facebook.com/";
+        setPublishedUrl(firstUrl);
+        setPublishedPlatforms(succeeded);
       }
-      if (data?.error) throw new Error(data.error);
-      toast.success("Published to LinkedIn");
-      setPublishedUrl("https://www.linkedin.com/feed/");
+      if (failed.length > 0) {
+        toast.error("Some platforms failed", { description: failed.join("\n") });
+      }
+      if (succeeded.length === 0) throw new Error("All platforms failed to publish");
     } catch (err) {
       console.error(err);
       toast.error("Publish failed", { description: (err as Error).message });
@@ -475,12 +526,13 @@ export default function CreateTab({
 
   /* ===================== render ===================== */
   if (publishedUrl) {
+    const platformNames = publishedPlatforms.map((p) => PLATFORM_LABEL[p]).join(" & ") || "your platform";
     return (
       <div className="flex flex-col items-center gap-3 rounded-xl border bg-white p-12 text-center" style={{ borderColor: BORDER }}>
         <div className="rounded-full bg-emerald-100 p-3 text-emerald-600">
           <Check className="h-6 w-6" />
         </div>
-        <h3 className="text-lg font-semibold">Published to LinkedIn</h3>
+        <h3 className="text-lg font-semibold">Published to {platformNames}</h3>
         <p className="text-sm text-muted-foreground">Your post is live.</p>
         <div className="flex gap-2">
           <a
@@ -490,13 +542,14 @@ export default function CreateTab({
             className="text-sm font-medium underline"
             style={{ color: CORAL_DARK }}
           >
-            View on LinkedIn →
+            View post →
           </a>
           <Button
             variant="outline"
             size="sm"
             onClick={() => {
               setPublishedUrl(null);
+              setPublishedPlatforms([]);
               setContent({ linkedin: "", facebook: "", instagram: "" });
               setMediaUrls([]);
             }}
@@ -898,7 +951,7 @@ export default function CreateTab({
                 <button
                   type="button"
                   onClick={() => setPublishConfirm(true)}
-                  disabled={!platforms.includes("linkedin") || !isLinkedInConnected || publishing || !content.linkedin.trim()}
+                  disabled={publishing || platforms.every((p) => !content[p].trim())}
                   style={{
                     background: CORAL,
                     color: "#fff",
@@ -906,10 +959,7 @@ export default function CreateTab({
                     fontSize: "13px",
                     padding: "8px 14px",
                     borderRadius: "8px",
-                    opacity:
-                      !platforms.includes("linkedin") || !isLinkedInConnected || publishing || !content.linkedin.trim()
-                        ? 0.5
-                        : 1,
+                    opacity: publishing || platforms.every((p) => !content[p].trim()) ? 0.5 : 1,
                   }}
                 >
                   {publishing ? (
@@ -1103,9 +1153,11 @@ export default function CreateTab({
       <AlertDialog open={publishConfirm} onOpenChange={setPublishConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Publish to LinkedIn now?</AlertDialogTitle>
+            <AlertDialogTitle>
+              Publish to {platforms.map((p) => PLATFORM_LABEL[p]).join(" & ")} now?
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Publishing to LinkedIn now — this cannot be undone.
+              This will publish immediately and cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1114,6 +1166,64 @@ export default function CreateTab({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Multi-account destination picker */}
+      <Dialog open={!!connectionPicker} onOpenChange={(o) => { if (!o) setConnectionPicker(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              Choose {connectionPicker ? PLATFORM_LABEL[connectionPicker.platform] : ""} account
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-2 py-2">
+            {(connectionPicker?.options ?? []).map((opt) => {
+              const label = opt.connection_type === "company"
+                ? (opt.organization_name ?? "Company page")
+                : (opt.profile_name ?? "Personal");
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className="rounded-lg border px-4 py-3 text-left text-sm font-medium hover:bg-muted transition-colors"
+                  onClick={async () => {
+                    const picker = connectionPicker!;
+                    setConnectionPicker(null);
+                    setPublishing(true);
+                    try {
+                      const { data, error } = await supabase.functions.invoke("publish-social-post", {
+                        body: {
+                          user_id: userId,
+                          post_id: picker.postId,
+                          platform: picker.platform,
+                          content: content[picker.platform],
+                          connection_id: opt.id,
+                        },
+                      });
+                      if (error || data?.error) throw new Error(data?.error ?? (error as Error)?.message);
+                      toast.success(`Published to ${label}`);
+                      setPublishedUrl(
+                        picker.platform === "linkedin" ? "https://www.linkedin.com/feed/" :
+                        picker.platform === "instagram" ? "https://www.instagram.com/" :
+                        "https://www.facebook.com/"
+                      );
+                      setPublishedPlatforms([picker.platform]);
+                    } catch (err) {
+                      toast.error("Publish failed", { description: (err as Error).message });
+                    } finally {
+                      setPublishing(false);
+                    }
+                  }}
+                >
+                  {label}
+                  {opt.connection_type === "company" && (
+                    <span className="ml-2 text-xs text-muted-foreground">Company page</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

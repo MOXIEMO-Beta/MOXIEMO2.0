@@ -93,19 +93,21 @@ Deno.serve(async (req) => {
       .select("id, platform_post_ids")
       .contains("platform_post_ids", { zernio_post_id: externalPostId });
 
-    for (const post of posts ?? []) {
+    // Parallelize per-post updates — jsonb merge requires per-row data so we can't
+    // use a single batch UPDATE, but Promise.all eliminates sequential round trips.
+    const moxiePlatform = zernioPlatform === "twitter" ? "x" : zernioPlatform;
+    await Promise.all((posts ?? []).map((post) => {
       const prevIds = (post.platform_post_ids ?? {}) as Record<string, unknown>;
-      const moxiePlatform = zernioPlatform === "twitter" ? "x" : zernioPlatform;
       const nextIds = {
         ...prevIds,
         [moxiePlatform]: event?.data?.platform_post_id ?? externalPostId,
         zernio_post_id: externalPostId,
       };
-      await admin
+      return admin
         .from("social_posts")
         .update({ status: "published", published_at: publishedAt, platform_post_ids: nextIds })
         .eq("id", post.id);
-    }
+    }));
 
     return json(200, { ok: true });
   }
@@ -120,11 +122,10 @@ Deno.serve(async (req) => {
       .select("id")
       .contains("platform_post_ids", { zernio_post_id: externalPostId });
 
-    for (const post of posts ?? []) {
-      await admin
-        .from("social_posts")
-        .update({ status: "failed" })
-        .eq("id", post.id);
+    // Single batch UPDATE using .in() instead of one UPDATE per post.
+    const ids = (posts ?? []).map((p) => p.id as string).filter(Boolean);
+    if (ids.length > 0) {
+      await admin.from("social_posts").update({ status: "failed" }).in("id", ids);
     }
 
     return json(200, { ok: true });
@@ -144,14 +145,6 @@ Deno.serve(async (req) => {
       account.username ??
       null;
 
-    const { data: existing } = await admin
-      .from("social_connections")
-      .select("id")
-      .eq("user_id", userId)
-      .eq("platform", moxiePlatform)
-      .eq("connection_type", "personal")
-      .maybeSingle();
-
     const row = {
       user_id: userId,
       platform: moxiePlatform,
@@ -168,11 +161,11 @@ Deno.serve(async (req) => {
       organization_name: account.metadata?.organization_name ?? null,
     };
 
-    if (existing?.id) {
-      await admin.from("social_connections").update(row).eq("id", existing.id);
-    } else {
-      await admin.from("social_connections").insert(row);
-    }
+    // Upsert instead of SELECT-then-INSERT/UPDATE — single round trip.
+    await admin.from("social_connections").upsert(row, {
+      onConflict: "user_id,platform,connection_type",
+      ignoreDuplicates: false,
+    });
 
     return json(200, { ok: true });
   }

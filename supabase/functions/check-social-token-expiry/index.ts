@@ -49,9 +49,17 @@ Deno.serve(async (req) => {
     const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
     const results: Array<Record<string, unknown>> = [];
 
+    // Batch-fetch all user emails in one query instead of one getUserById per row.
+    const uniqueUserIds = [...new Set((rows ?? []).map((r) => r.user_id as string))];
+    const { data: authUsers } = await supabase.auth.admin.listUsers({ perPage: 1000 });
+    const emailByUserId = new Map<string, string>(
+      (authUsers?.users ?? [])
+        .filter((u) => uniqueUserIds.includes(u.id))
+        .map((u) => [u.id, u.email ?? ""] as [string, string])
+    );
+
     for (const row of rows ?? []) {
-      const { data: userData } = await supabase.auth.admin.getUserById(row.user_id);
-      const email = userData?.user?.email;
+      const email = emailByUserId.get(row.user_id as string) || "";
       if (!email) {
         results.push({ id: row.id, skipped: "no_email" });
         continue;

@@ -277,6 +277,8 @@ Deno.serve(async (req) => {
     let transcript: string = incomingTranscript || "";
     let resolvedSessionId: string | null = sessionId ?? null;
     let resolvedUserId: string | null = null;
+    let resolvedUserEmail: string | null = null;
+    let resolvedUserName: string | null = null;
     let resolvedBrandId: string | null = null;
     let resolvedSnapshotId: string | null = null;
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -313,6 +315,8 @@ Deno.serve(async (req) => {
           const userId = u?.id;
           if (userId) {
             resolvedUserId = userId;
+            resolvedUserEmail = u?.email ?? null;
+            resolvedUserName = u?.user_metadata?.full_name ?? u?.user_metadata?.name ?? null;
             // Find the most recent session (or the one passed in)
             const query = sessionId
               ? `id=eq.${sessionId}&select=id,messages,status,lane,user_id,brand_id`
@@ -334,6 +338,13 @@ Deno.serve(async (req) => {
               }
               if (!effectiveLane && (session?.lane === "lane1" || session?.lane === "lane2")) {
                 effectiveLane = session.lane;
+              }
+              // Security: reject if the session belongs to a different user.
+              if (session?.user_id && session.user_id !== userId) {
+                return new Response(JSON.stringify({ error: "Forbidden" }), {
+                  status: 403,
+                  headers: { ...corsHeaders, "Content-Type": "application/json" },
+                });
               }
               if (session?.user_id) resolvedUserId = session.user_id;
               if (session?.brand_id) resolvedBrandId = session.brand_id;
@@ -976,6 +987,75 @@ Deno.serve(async (req) => {
             completed_at: new Date().toISOString(),
           }),
         }).catch((e) => console.warn("job completion patch failed:", e));
+      }
+    }
+
+    async function sendStrategyRecapEmail(strategy: any) {
+      const resendKey = Deno.env.get("RESEND_API_KEY");
+      const resendFrom = Deno.env.get("RESEND_FROM");
+      if (!resendKey || !resendFrom || !resolvedUserEmail) return;
+
+      const firstName = resolvedUserName?.split(" ")[0] ?? "there";
+      const positioningStatement = strategy.positioning_statement ?? "";
+      const channel = strategy.primary_channel ?? "";
+      const freq = strategy.posting_frequency ?? "";
+      const ef = strategy.enhanced_foundation ?? {};
+      const elevator = ef.messagingVariations?.elevator ?? ef.messagingFormats?.elevator ?? "";
+      const pillarsRaw = strategy.content_pillars ?? [];
+      const pillarsText = Array.isArray(pillarsRaw)
+        ? pillarsRaw.slice(0, 3).map((p: any) => `• ${typeof p === "string" ? p : (p.name ?? p.pillar ?? "")}`).join("\n")
+        : "";
+
+      const subject = "Your MOXIEMO marketing strategy is ready";
+      const html = `
+<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;color:#15171C;">
+  <div style="background:#E85A46;padding:24px 32px;border-radius:12px 12px 0 0;">
+    <h1 style="color:#fff;margin:0;font-size:22px;letter-spacing:-0.3px;">Your strategy is ready, ${firstName}!</h1>
+  </div>
+  <div style="background:#fff;padding:32px;border:1px solid #ECEAE5;border-top:none;border-radius:0 0 12px 12px;">
+    <p style="color:#6B6860;font-size:14px;margin:0 0 24px;">Here's a snapshot of the marketing strategy MOXIEMO built for you.</p>
+
+    ${positioningStatement ? `
+    <div style="background:#F7F5F1;border-radius:8px;padding:16px;margin-bottom:20px;">
+      <p style="margin:0 0 6px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#E85A46;">Your positioning</p>
+      <p style="margin:0;font-size:14px;line-height:1.6;color:#15171C;">${positioningStatement}</p>
+    </div>` : ""}
+
+    ${elevator ? `
+    <div style="background:#F7F5F1;border-radius:8px;padding:16px;margin-bottom:20px;">
+      <p style="margin:0 0 6px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#E85A46;">Your elevator pitch</p>
+      <p style="margin:0;font-size:14px;line-height:1.6;color:#15171C;">${elevator}</p>
+    </div>` : ""}
+
+    ${pillarsText ? `
+    <div style="background:#F7F5F1;border-radius:8px;padding:16px;margin-bottom:20px;">
+      <p style="margin:0 0 6px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#E85A46;">Content pillars</p>
+      <p style="margin:0;font-size:14px;line-height:1.8;color:#15171C;white-space:pre-line;">${pillarsText}</p>
+    </div>` : ""}
+
+    ${channel ? `
+    <div style="background:#F7F5F1;border-radius:8px;padding:16px;margin-bottom:24px;">
+      <p style="margin:0 0 6px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#E85A46;">Primary channel</p>
+      <p style="margin:0;font-size:14px;color:#15171C;">${channel}${freq ? ` &mdash; ${freq}` : ""}</p>
+    </div>` : ""}
+
+    <a href="https://app.buildwithmoxiemo.com/app/strategy" style="display:inline-block;background:#E85A46;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;font-size:14px;">View your full strategy</a>
+
+    <p style="margin:24px 0 0;font-size:12px;color:#aaa;">You're receiving this because you completed your MOXIEMO discovery session.</p>
+  </div>
+</div>`;
+
+      try {
+        await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ from: resendFrom, to: resolvedUserEmail, subject, html }),
+        });
+      } catch {
+        // Non-blocking — recap email failure must never break synthesis
       }
     }
 
@@ -1806,6 +1886,7 @@ Deno.serve(async (req) => {
             synthesis_completed_at: new Date().toISOString(),
             synthesis_last_error: null,
           });
+          sendStrategyRecapEmail(result.strategy).catch(() => {});
         } catch (e) {
           console.error("[synthesize-strategy] background work error", e);
           await patchSession({
@@ -1865,6 +1946,7 @@ Deno.serve(async (req) => {
             synthesis_completed_at: new Date().toISOString(),
             synthesis_last_error: null,
           }).catch(() => {});
+          sendStrategyRecapEmail(result.strategy).catch(() => {});
           // Send complete AFTER DB write succeeds so client can immediately fetch the row
           sendEvent({ type: "complete" });
         } catch (e) {
