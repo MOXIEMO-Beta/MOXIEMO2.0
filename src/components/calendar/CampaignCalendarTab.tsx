@@ -610,6 +610,36 @@ function TaskGenerationModal({
     const now = new Date().toISOString();
     try {
       await persistPlan({ savedContent: content, savedAt: now, status: "draft" });
+
+      // Mirror to social_posts as pending_approval so it appears in Social queue
+      if (category === "social" && pKey !== "default" && user?.id) {
+        // Check if a row already exists for this campaign+date to avoid duplicates
+        const { data: existing } = await supabase
+          .from("social_posts")
+          .select("id")
+          .eq("source_campaign_id", task.campaignId)
+          .eq("user_id", user.id)
+          .filter("topic", "eq", task.date)
+          .maybeSingle();
+        if (existing) {
+          await supabase.from("social_posts").update({
+            content_by_platform: { [pKey]: content.trim() },
+            status: "pending_approval",
+          }).eq("id", existing.id);
+        } else {
+          await supabase.from("social_posts").insert({
+            user_id: user.id,
+            platforms: [pKey],
+            content_by_platform: { [pKey]: content.trim() },
+            status: "pending_approval",
+            topic: task.date,
+            moxie_note: task.action ?? null,
+            source: "campaign",
+            source_campaign_id: task.campaignId,
+          });
+        }
+      }
+
       setSavedAt(now);
       setSaveLabel("Saved ✓");
       setOriginalContent(content);
