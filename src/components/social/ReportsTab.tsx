@@ -1181,8 +1181,7 @@ export default function ReportsTab({ userId, brandId, onSwitchTab, onRepurposePo
         </div>
         <div className="grid gap-3 md:grid-cols-3">
           {platformBreakdown.map((p) => {
-            const isLinkedIn = p.platform === "linkedin";
-            const pending = !isLinkedIn;
+            const hasData = p.hasAnalytics || p.postCount > 0;
             return (
               <Card key={p.platform} className="space-y-2 p-4">
                 <div className="flex items-center justify-between">
@@ -1190,23 +1189,23 @@ export default function ReportsTab({ userId, brandId, onSwitchTab, onRepurposePo
                     <PlatformIcon p={p.platform} className="h-5 w-5" />
                     <span className="text-sm font-semibold capitalize text-foreground">{p.platform}</span>
                   </div>
-                  {pending ? (
-                    <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100">Pending Meta ⚠</Badge>
+                  {p.postCount > 0 ? (
+                    <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Active ✓</Badge>
                   ) : (
-                    <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Connected ✓</Badge>
+                    <Badge className="bg-muted text-muted-foreground hover:bg-muted">No posts</Badge>
                   )}
                 </div>
                 <div className="space-y-0.5 text-sm">
                   <p className="text-foreground">{p.postCount} posts published</p>
                   <p className="text-muted-foreground">
-                    {pending ? "— (pending)" : p.avgRate !== null ? `${p.avgRate.toFixed(1)}% avg eng.` : "— avg eng."}
+                    {!hasData ? "—" : p.avgRate !== null ? `${p.avgRate.toFixed(1)}% avg eng.` : "— avg eng."}
                   </p>
                   <p className="text-muted-foreground">
-                    {pending ? "—" : p.impressions > 0 ? `${p.impressions.toLocaleString()} impressions` : "— impressions"}
+                    {!hasData ? "—" : p.impressions > 0 ? `${p.impressions.toLocaleString()} impressions` : "— impressions"}
                   </p>
                 </div>
-                {pending && (
-                  <p className="text-xs text-muted-foreground">Available after Meta verification</p>
+                {p.postCount === 0 && (
+                  <p className="text-xs text-muted-foreground">Publish a post on {p.platform} to see data.</p>
                 )}
               </Card>
             );
