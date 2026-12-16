@@ -606,6 +606,10 @@ export default function Content() {
       } else {
         setQueuedState(true);
         setTimeout(() => setQueuedState(false), 2000);
+        toast.success("Added to Social queue", {
+          description: "Review and publish it from Social.",
+          action: { label: "Go to Social", onClick: () => navigate("/app/social") },
+        });
       }
     } catch (e: any) {
       toast.error("Couldn't save", { description: (e as Error)?.message ?? "Try again." });
@@ -1082,7 +1086,7 @@ export default function Content() {
                 {queueConfirmOpen && (
                   <div className="mx-4 mb-3 rounded-md border border-border bg-muted/40 p-3 text-xs">
                     <p className="mb-2 text-foreground">
-                      This will queue your post without an image or link. To add media or a URL first, save to Drafts and import via Social &gt; Calendar.
+                      This will queue your post without an image or link. To add media or a URL first, save to Drafts.
                     </p>
                     <div className="flex flex-wrap justify-end gap-2">
                       <Button size="sm" variant="ghost" onClick={handleSaveToDraftsInstead} disabled={savingAction}>
