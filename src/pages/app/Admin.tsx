@@ -213,7 +213,7 @@ export default function Admin() {
 
   // Strategies
   const [strategies, setStrategies] = useState<unknown[]>([]);
-
+  const [resynthesizing, setResynthesizing] = useState<string | null>(null);
 
   // Health
   const [healthJobs, setHealthJobs] = useState<unknown[]>([]);
@@ -278,6 +278,39 @@ export default function Admin() {
     if (error) toast.error("Failed to load strategies.");
     setStrategies(data ?? []);
   }, []);
+
+  const resynthesizeStrategy = useCallback(async (strategyUserId: string, strategyId: string) => {
+    setResynthesizing(strategyId);
+    try {
+      // Find the most recent completed discovery session for this user
+      const { data: sessions } = await (supabase.from("discovery_sessions") as ReturnType<typeof supabase.from>)
+        .select("id,messages")
+        .eq("user_id", strategyUserId)
+        .eq("status", "completed")
+        .order("updated_at", { ascending: false })
+        .limit(1);
+      const session = (sessions ?? [])[0] as { id: string; messages: unknown } | undefined;
+      if (!session) {
+        toast.error("No completed discovery session found for this user.");
+        return;
+      }
+      const msgs = Array.isArray(session.messages) ? session.messages : [];
+      const transcript = msgs.map((m: any) => `${m.role}: ${m.content}`).join("\n");
+      const { data, error } = await supabase.functions.invoke("synthesize-strategy", {
+        body: { sessionId: session.id, transcript },
+      });
+      if (error || (data as any)?.error) {
+        toast.error("Re-synthesize failed: " + ((data as any)?.error ?? error?.message));
+        return;
+      }
+      toast.success("Strategy re-synthesized.");
+      await loadStrategies();
+    } catch (e: any) {
+      toast.error(e?.message ?? "Re-synthesize failed");
+    } finally {
+      setResynthesizing(null);
+    }
+  }, [loadStrategies]);
 
   const loadHealth = useCallback(async () => {
     const { data, error } = await (supabase.from("generation_jobs") as ReturnType<typeof supabase.from>)
@@ -785,25 +818,38 @@ export default function Admin() {
                     <th style={th}>Lane</th>
                     <th style={th}>Created</th>
                     <th style={th}>Last updated</th>
+                    <th style={th}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(strategies as Record<string, unknown>[]).map((s, i) => {
-                    const member = members.find((m) => m.id === String(s.user_id ?? ""));
+                    const stratId = String(s.id ?? "");
+                    const stratUserId = String(s.user_id ?? "");
+                    const member = members.find((m) => m.id === stratUserId);
                     return (
-                      <tr key={String(s.id ?? i)}>
+                      <tr key={stratId || i}>
                         <td style={td}>
                           <div style={{ fontWeight: 600, fontSize: 13 }}>{member?.full_name ?? member?.business_name ?? "Unknown"}</div>
-                          <div style={{ color: C.muted, fontSize: 11 }}>{member?.email ?? String(s.user_id ?? "—").slice(0, 8) + "…"}</div>
+                          <div style={{ color: C.muted, fontSize: 11 }}>{member?.email ?? stratUserId.slice(0, 8) + "…"}</div>
                         </td>
                         <td style={td}>{pill(String(s.strategy_lane ?? "—"), C.navy)}</td>
                         <td style={{ ...td, color: C.muted }}>{relativeTime(String(s.created_at ?? ""))}</td>
                         <td style={{ ...td, color: C.muted }}>{relativeTime(String(s.updated_at ?? ""))}</td>
+                        <td style={td}>
+                          <button
+                            disabled={resynthesizing === stratId}
+                            onClick={() => resynthesizeStrategy(stratUserId, stratId)}
+                            style={{ display: "flex", alignItems: "center", gap: 4, background: "none", border: `1.5px solid ${C.border}`, borderRadius: 6, padding: "4px 10px", fontFamily: "'DM Sans',sans-serif", fontSize: 11, cursor: resynthesizing === stratId ? "default" : "pointer", color: C.muted, opacity: resynthesizing === stratId ? 0.5 : 1 }}
+                          >
+                            <RotateCcw size={11} style={{ display: "inline", animation: resynthesizing === stratId ? "spin 1s linear infinite" : "none" }} />
+                            {resynthesizing === stratId ? "Running…" : "Re-synthesize"}
+                          </button>
+                        </td>
                       </tr>
                     );
                   })}
                   {strategies.length === 0 && (
-                    <tr><td colSpan={4} style={{ ...td, color: C.muted, fontStyle: "italic", textAlign: "center" }}>No strategies yet.</td></tr>
+                    <tr><td colSpan={5} style={{ ...td, color: C.muted, fontStyle: "italic", textAlign: "center" }}>No strategies yet.</td></tr>
                   )}
                 </tbody>
               </table>
