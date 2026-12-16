@@ -47,13 +47,18 @@ Deno.serve(async (req) => {
       }
     }
 
-    if (!user_id || !post_id) {
-      return json({ error: "post_id and authenticated user required" }, 400);
+    if (!user_id) {
+      return json({ error: "authenticated user required" }, 400);
+    }
+    // post_id is optional when content + platform are provided inline (Campaign Calendar path)
+    if (!post_id && !content) {
+      return json({ error: "post_id or inline content required" }, 400);
     }
 
     // Load the post — check content_items first (primary store), fall back to social_posts.
+    // If post_id is absent but content was provided inline, build a minimal post object.
     let post: any = null;
-    {
+    if (post_id) {
       const { data: ci } = await supabase
         .from("content_items")
         .select("id, user_id, platform, body, image_url")
@@ -61,7 +66,6 @@ Deno.serve(async (req) => {
         .eq("user_id", user_id)
         .maybeSingle();
       if (ci) {
-        // Normalise content_items shape to what the rest of this function expects.
         post = {
           id: ci.id,
           user_id: ci.user_id,
@@ -78,8 +82,17 @@ Deno.serve(async (req) => {
           .maybeSingle();
         post = sp ?? null;
       }
+      if (!post) return json({ error: "post_not_found" }, 404);
+    } else {
+      // Inline publish — no post_id; content + platform provided in body
+      post = {
+        id: null,
+        user_id,
+        platforms: [platform ?? "linkedin"],
+        content_by_platform: { [platform ?? "linkedin"]: content },
+        media_urls: [],
+      };
     }
-    if (!post) return json({ error: "post_not_found" }, 404);
 
     if (!platform) {
       const raw = (post.platforms ?? [])[0] ?? "linkedin";
@@ -239,35 +252,35 @@ Deno.serve(async (req) => {
     }
 
     // Update status in whichever table owns this post.
-    // Try content_items first; if no row affected fall through to social_posts.
-    // Single UPDATE per table — no prior SELECT needed.
+    // Skip DB updates when post_id is absent (inline publish from Campaign Calendar —
+    // the caller handles its own social_posts upsert after getting platform_post_id).
     const publishedAt = new Date().toISOString();
     const key = connection.connection_type === "company"
       ? `linkedin:org:${connection.organization_id}`
       : "linkedin";
-    const { count: ciUpdated } = await supabase
-      .from("content_items")
-      .update({ status: "published", published_at: publishedAt })
-      .eq("id", post_id)
-      .select("id", { count: "exact", head: true });
-    if ((ciUpdated ?? 0) === 0) {
-      // social_posts stores platform_post_ids as jsonb — merge via RPC to avoid a read-modify-write
-      const { error: rpcErr } = await supabase.rpc("merge_platform_post_id", {
-        p_post_id: post_id,
-        p_key: key,
-        p_value: result.id,
-        p_status: "published",
-        p_published_at: publishedAt,
-      });
-      if (rpcErr) {
-        // RPC may not exist yet — fall back to direct update
-        const { data: existing } = await supabase
-          .from("social_posts").select("platform_post_ids").eq("id", post_id).maybeSingle();
-        const prevIds = (existing?.platform_post_ids ?? {}) as Record<string, unknown>;
-        await supabase.from("social_posts").update({
-          status: "published", published_at: publishedAt,
-          platform_post_ids: { ...prevIds, [key]: result.id },
-        }).eq("id", post_id);
+    if (post_id) {
+      const { count: ciUpdated } = await supabase
+        .from("content_items")
+        .update({ status: "published", published_at: publishedAt })
+        .eq("id", post_id)
+        .select("id", { count: "exact", head: true });
+      if ((ciUpdated ?? 0) === 0) {
+        const { error: rpcErr } = await supabase.rpc("merge_platform_post_id", {
+          p_post_id: post_id,
+          p_key: key,
+          p_value: result.id,
+          p_status: "published",
+          p_published_at: publishedAt,
+        });
+        if (rpcErr) {
+          const { data: existing } = await supabase
+            .from("social_posts").select("platform_post_ids").eq("id", post_id).maybeSingle();
+          const prevIds = (existing?.platform_post_ids ?? {}) as Record<string, unknown>;
+          await supabase.from("social_posts").update({
+            status: "published", published_at: publishedAt,
+            platform_post_ids: { ...prevIds, [key]: result.id },
+          }).eq("id", post_id);
+        }
       }
     }
 
@@ -494,29 +507,29 @@ async function publishViaZernio(args: {
   const zernioPostId: string | undefined = parsed?.id ?? parsed?.data?.id;
   const publishingAt = new Date().toISOString();
 
-  // Update whichever table owns this post — single UPDATE per table, no prior SELECT.
-  const { count: ciUpdated } = await supabase
-    .from("content_items")
-    .update({ status: "publishing" })
-    .eq("id", post_id)
-    .select("id", { count: "exact", head: true });
+  // Skip DB updates when post_id is null (inline publish — caller owns its own upsert).
+  if (post_id) {
+    const { count: ciUpdated } = await supabase
+      .from("content_items")
+      .update({ status: "publishing" })
+      .eq("id", post_id)
+      .select("id", { count: "exact", head: true });
 
-  if ((ciUpdated ?? 0) === 0) {
-    // Merge zernio IDs into social_posts.platform_post_ids without a read-modify-write.
-    const { error: rpcZernioErr } = await supabase.rpc("merge_zernio_post_id", {
-      p_post_id: post_id,
-      p_zernio_post_id: zernioPostId ?? null,
-      p_accepted_at: publishingAt,
-    });
-    if (rpcZernioErr) {
-      // RPC fallback — safe, single post
-      const { data: existing } = await supabase
-        .from("social_posts").select("platform_post_ids").eq("id", post_id).maybeSingle();
-      const prevIds = (existing?.platform_post_ids ?? {}) as Record<string, unknown>;
-      await supabase.from("social_posts").update({
-        status: "publishing",
-        platform_post_ids: { ...prevIds, zernio_post_id: zernioPostId, zernio_accepted_at: publishingAt },
-      }).eq("id", post_id);
+    if ((ciUpdated ?? 0) === 0) {
+      const { error: rpcZernioErr } = await supabase.rpc("merge_zernio_post_id", {
+        p_post_id: post_id,
+        p_zernio_post_id: zernioPostId ?? null,
+        p_accepted_at: publishingAt,
+      });
+      if (rpcZernioErr) {
+        const { data: existing } = await supabase
+          .from("social_posts").select("platform_post_ids").eq("id", post_id).maybeSingle();
+        const prevIds = (existing?.platform_post_ids ?? {}) as Record<string, unknown>;
+        await supabase.from("social_posts").update({
+          status: "publishing",
+          platform_post_ids: { ...prevIds, zernio_post_id: zernioPostId, zernio_accepted_at: publishingAt },
+        }).eq("id", post_id);
+      }
     }
   }
 

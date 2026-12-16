@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useBrand } from "@/hooks/useBrand";
 import { useNavigate } from "react-router-dom";
 import { ChevronLeft, ChevronRight, X, Copy, Save, Calendar as CalendarIcon, Send, RefreshCw } from "lucide-react";
 import { startOfWeek, addDays, sameDay, ymd } from "./helpers";
@@ -453,6 +454,7 @@ function TaskGenerationModal({
   const category = contentCategoryFor(task.platform);
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { brandId } = useBrand();
 
   // Cross-post detection: parse "Cross-post your <SOURCE> content..." style actions.
   const crossPostInfo = (() => {
@@ -629,6 +631,7 @@ function TaskGenerationModal({
         } else {
           await supabase.from("social_posts").insert({
             user_id: user.id,
+            ...(brandId ? { brand_id: brandId } : {}),
             platforms: [pKey],
             content_by_platform: { [pKey]: content.trim() },
             status: "pending_approval",
@@ -662,6 +665,7 @@ function TaskGenerationModal({
         await supabase.from("social_posts").upsert(
           {
             user_id: user?.id,
+            ...(brandId ? { brand_id: brandId } : {}),
             platforms: [pKey],
             content_by_platform: { [pKey]: content.trim() },
             status: "scheduled",
@@ -708,6 +712,7 @@ function TaskGenerationModal({
         await supabase.from("social_posts").upsert(
           {
             user_id: user?.id,
+            ...(brandId ? { brand_id: brandId } : {}),
             platforms: [pKey],
             content_by_platform: { [pKey]: content.trim() },
             status: platformPostId ? "published" : "pending_approval",
