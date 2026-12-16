@@ -210,15 +210,18 @@ Deno.serve(async (req) => {
 
     // ── Direct LinkedIn personal analytics ──────────────────────────────────────
     if (directLinkedInConn) {
-      // Delegate to linkedin-member-analytics edge function
+      const liToken = directLinkedInConn.access_token as string;
+      const liHeaders = {
+        Authorization: `Bearer ${liToken}`,
+        "LinkedIn-Version": "202606",
+        "X-Restli-Protocol-Version": "2.0.0",
+      };
+
+      // 1. Fetch aggregate member totals for overview stats
       try {
         const liRes = await fetch(`${supabaseUrl}/functions/v1/linkedin-member-analytics`, {
           method: "POST",
-          headers: {
-            Authorization: authHeader,
-            apikey: anonKey,
-            "Content-Type": "application/json",
-          },
+          headers: { Authorization: authHeader, apikey: anonKey, "Content-Type": "application/json" },
           body: JSON.stringify({ days }),
         });
         if (liRes.ok) {
@@ -228,13 +231,70 @@ Deno.serve(async (req) => {
             totalReach += Number(liData.reach ?? 0);
             totalLikes += Number(liData.reactions ?? 0);
             totalComments += Number(liData.comments ?? 0);
-            totalShares += Number(liData.shares ?? 0);
+            totalShares += Number(liData.reposts ?? 0);
             const liEng = Number(liData.engagementPct ?? 0);
             if (liEng > 0) engagementRates.push(liEng);
           }
         }
-      } catch {
-        // non-blocking
+      } catch { /* non-blocking */ }
+
+      // 2. Per-post stats using ugcPostStatistics — fetch for every social_post
+      //    that has a linkedin platform_post_id and was published within the window.
+      try {
+        const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+        const { data: liPosts } = await admin
+          .from("social_posts")
+          .select("id, platform_post_ids, published_at")
+          .eq("user_id", userId)
+          .eq("status", "published")
+          .gte("published_at", cutoff);
+
+        for (const sp of liPosts ?? []) {
+          const pids = sp.platform_post_ids as Record<string, unknown> | null;
+          if (!pids) continue;
+
+          // LinkedIn URN stored as { linkedin: "urn:li:share:..." } or { linkedin: "urn:li:ugcPost:..." }
+          const urn = String(pids.linkedin ?? pids.linkedin_post_id ?? "");
+          if (!urn.startsWith("urn:li:")) continue;
+
+          // Try ugcPostStatistics first (works for ugcPost URNs), fall back to shareStatistics
+          const isUgc = urn.startsWith("urn:li:ugcPost:");
+          const statEndpoint = isUgc
+            ? `https://api.linkedin.com/rest/ugcPostStatistics?q=ugcPost&ugcPost=${encodeURIComponent(urn)}&timeIntervals.timeGranularityType=ALL&timeIntervals.timeRange.start=0&timeIntervals.timeRange.end=9999999999999`
+            : `https://api.linkedin.com/rest/organizationalEntityShareStatistics?q=organizationalEntity&organizationalEntity=${encodeURIComponent(urn)}&timeIntervals.timeGranularityType=ALL`;
+
+          // Simpler: use the v2 share stats endpoint which works for both
+          const shareStatsUrl = `https://api.linkedin.com/v2/shareStatistics?q=shares&shares=List(${encodeURIComponent(urn)})`;
+
+          const r = await fetch(shareStatsUrl, { headers: liHeaders }).catch(() => null);
+          if (!r || !r.ok) {
+            // Try ugcPost stats as fallback
+            const r2 = await fetch(
+              `https://api.linkedin.com/v2/ugcPostStatistics?q=ugcPosts&ugcPosts=List(${encodeURIComponent(urn)})`,
+              { headers: liHeaders }
+            ).catch(() => null);
+            if (!r2 || !r2.ok) continue;
+            const d2 = await r2.json().catch(() => ({}));
+            const el = (d2?.elements ?? [])[0]?.totalShareStatistics ?? {};
+            const impressions = Number(el.impressionCount ?? 0);
+            const likes = Number(el.likeCount ?? 0);
+            const comments = Number(el.commentCount ?? 0);
+            const clicks = Number(el.clickCount ?? 0);
+            const engagement = impressions > 0 ? Math.round(((likes + comments + clicks) / impressions) * 10000) / 100 : 0;
+            upsertRows.push({ user_id: userId, post_id: sp.id, platform: "linkedin", impressions, reach: impressions, likes, comments, shares: Number(el.shareCount ?? 0), engagement_rate: engagement, fetched_at: fetchedAt });
+            continue;
+          }
+          const d = await r.json().catch(() => ({}));
+          const el = (d?.elements ?? [])[0]?.totalShareStatistics ?? {};
+          const impressions = Number(el.impressionCount ?? 0);
+          const likes = Number(el.likeCount ?? 0);
+          const comments = Number(el.commentCount ?? 0);
+          const clicks = Number(el.clickCount ?? 0);
+          const engagement = impressions > 0 ? Math.round(((likes + comments + clicks) / impressions) * 10000) / 100 : 0;
+          upsertRows.push({ user_id: userId, post_id: sp.id, platform: "linkedin", impressions, reach: impressions, likes, comments, shares: Number(el.shareCount ?? 0), engagement_rate: engagement, fetched_at: fetchedAt });
+        }
+      } catch (e) {
+        console.error("[fetch-social-analytics] per-post LinkedIn stats failed", e);
       }
     }
 
