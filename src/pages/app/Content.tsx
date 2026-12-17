@@ -633,8 +633,8 @@ export default function Content() {
       toast.error("Couldn't update", { description: error.message });
       return;
     }
-    // When status changes to queued, mirror into social_posts so it appears in Social queue
-    if (patch.status === "queued") {
+    // Mirror to social_posts when queued or scheduled
+    if (patch.status === "queued" || patch.status === "scheduled") {
       const item = items.find((it) => it.id === id);
       if (item) {
         const rawPlatform = (item.platform ?? "").toLowerCase();
@@ -650,15 +650,15 @@ export default function Content() {
               ...(brandId ? { brand_id: brandId } : {}),
               platforms: [targetPlatform],
               content_by_platform: { [targetPlatform]: htmlToPlain(item.body ?? "").trim() },
-              status: "pending_approval",
+              status: patch.status === "scheduled" ? "scheduled" : "pending_approval",
+              scheduled_at: patch.status === "scheduled" ? (patch.scheduled_for ?? null) : null,
               topic: item.topic || null,
               source: "content",
               source_content_item_id: id,
             },
             { onConflict: "source_content_item_id" },
           );
-          toast.success("Added to Social queue", {
-            description: "Review and publish it from Social.",
+          toast.success(patch.status === "scheduled" ? "Scheduled in Social queue" : "Added to Social queue", {
             action: { label: "Go to Social", onClick: () => navigate("/app/social") },
           });
         }
@@ -1810,6 +1810,7 @@ function DraftActions({
   onPublish: (item: ContentItem, setPublishing: (v: boolean) => void) => void;
   onDelete: () => void;
 }) {
+  const navigate = useNavigate();
   const [scheduling, setScheduling] = useState(false);
   const [when, setWhen] = useState<string>("");
   const [publishing, setPublishing] = useState(false);
@@ -1869,13 +1870,13 @@ function DraftActions({
             disabled={!when}
             onClick={() => {
               if (!when) return;
-              onPatch(item.id, {
-                scheduled_for: new Date(when).toISOString(),
-                status: "scheduled",
-              });
+              const iso = new Date(when).toISOString();
+              onPatch(item.id, { scheduled_for: iso, status: "scheduled" });
               setScheduling(false);
               setWhen("");
-              toast.success("Scheduled");
+              toast.success("Scheduled in Social queue", {
+                action: { label: "Go to Social", onClick: () => navigate("/app/social") },
+              });
             }}
           >
             Confirm
@@ -1968,6 +1969,7 @@ function RepurposeTab({
 }) {
   const { checkGenerationLimit, handleGenerationResponse } = usePlan();
   const { brandId } = useBrand();
+  const navigate = useNavigate();
   const [file, setFile] = useState<File | null>(null);
   const [transcript, setTranscript] = useState("");
   const [extracting, setExtracting] = useState(false);
@@ -1979,6 +1981,7 @@ function RepurposeTab({
   const [copyIdx, setCopyIdx] = useState<number | null>(null);
   const [savedIdx, setSavedIdx] = useState<number | null>(null);
   const [savingIdx, setSavingIdx] = useState<number | null>(null);
+  const [sendingIdx, setSendingIdx] = useState<number | null>(null);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [activePillar, setActivePillar] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -2124,6 +2127,54 @@ function RepurposeTab({
       toast.error("Couldn't save", { description: (e as Error)?.message });
     } finally {
       setSavingIdx(null);
+    }
+  }
+
+  async function handleSendToSocial(idx: number, piece: { type: string; body: string }) {
+    if (!userId || sendingIdx === idx) return;
+    const rawType = piece.type.toLowerCase();
+    const targetPlatform = rawType.includes("linkedin") ? "linkedin"
+      : rawType.includes("instagram") ? "instagram"
+      : rawType.includes("facebook") ? "facebook"
+      : null;
+    if (!targetPlatform) {
+      toast.error("This content type can't be sent to Social directly — save to Drafts instead.");
+      return;
+    }
+    setSendingIdx(idx);
+    try {
+      const { data: saved, error: ciErr } = await supabase.from("content_items").insert({
+        user_id: userId,
+        ...(brandId ? { brand_id: brandId } : {}),
+        platform: REPURPOSE_TO_PLATFORM[piece.type] ?? "LinkedIn Post",
+        content_type: piece.type,
+        topic: `Repurposed from ${file?.name ?? "transcript"}`,
+        body: piece.body,
+        status: "queued",
+        source_filename: file?.name ?? null,
+      } as any).select().single();
+      if (ciErr) throw ciErr;
+      await supabase.from("social_posts").upsert(
+        {
+          user_id: userId,
+          ...(brandId ? { brand_id: brandId } : {}),
+          platforms: [targetPlatform],
+          content_by_platform: { [targetPlatform]: piece.body.trim() },
+          status: "pending_approval",
+          topic: `Repurposed from ${file?.name ?? "transcript"}`,
+          source: "content",
+          source_content_item_id: (saved as any).id,
+        },
+        { onConflict: "source_content_item_id" }
+      );
+      onSavedToDrafts(saved as ContentItem);
+      toast.success("Sent to Social queue", {
+        action: { label: "Go to Social", onClick: () => navigate("/app/social") },
+      });
+    } catch (e: any) {
+      toast.error("Couldn't send", { description: (e as Error)?.message });
+    } finally {
+      setSendingIdx(null);
     }
   }
 
@@ -2372,6 +2423,20 @@ function RepurposeTab({
                     "Save to Drafts"
                   )}
                 </Button>
+                {["linkedin", "instagram", "facebook"].some((p) => piece.type.toLowerCase().includes(p)) && (
+                  <Button
+                    variant="outline"
+                    className="flex-1"
+                    onClick={() => handleSendToSocial(idx, piece)}
+                    disabled={sendingIdx === idx}
+                  >
+                    {sendingIdx === idx ? (
+                      <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sending...</>
+                    ) : (
+                      <><ArrowRight className="mr-2 h-4 w-4" /> Send to Social</>
+                    )}
+                  </Button>
+                )}
                 <Button
                   variant="outline"
                   className="flex-1"

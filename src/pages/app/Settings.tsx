@@ -591,13 +591,15 @@ export default function Settings() {
           <div className="pt-3">
             <button
               type="button"
-              onClick={() => toast.info("Email hello@buildwithmoxiemo.com to delete your account.")}
+              onClick={() => {
+                window.location.href = "mailto:hello@buildwithmoxiemo.com?subject=Account%20Deletion%20Request&body=Please%20delete%20my%20MOXIEMO%20account%20and%20all%20associated%20data.";
+              }}
               className="text-sm text-destructive underline underline-offset-2 hover:text-destructive/80"
             >
               Delete account
             </button>
             <div className="text-xs text-muted-foreground mt-1">
-              This will permanently delete all your data.
+              Sends an email to our team to permanently delete your account and all data.
             </div>
           </div>
         </div>

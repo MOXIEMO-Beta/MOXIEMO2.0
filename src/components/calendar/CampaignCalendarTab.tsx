@@ -917,6 +917,11 @@ function TaskGenerationModal({
 
           {category === "social" && !schedOpen && (
             <>
+              <button type="button" onClick={async () => { await handleSave(); navigate("/app/social"); }} disabled={showSpinner || !content}
+                style={{ background: "#14243D", color: "#fff", borderRadius: 20, fontSize: 13, fontWeight: 500, padding: 11, border: "none", width: "100%", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, opacity: (showSpinner || !content) ? 0.6 : 1, marginBottom: 6 }}>
+                <Send size={14} />
+                Send to Social Queue
+              </button>
               <button type="button" onClick={handlePublish} disabled={showSpinner || !content}
                 style={{ background: "#E85A46", color: "#fff", borderRadius: 20, fontSize: 13, fontWeight: 500, padding: 11, border: "none", width: "100%", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, opacity: (showSpinner || !content) ? 0.6 : 1 }}>
                 <Send size={14} />

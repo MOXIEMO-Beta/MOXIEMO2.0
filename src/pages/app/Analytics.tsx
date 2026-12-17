@@ -475,9 +475,19 @@ export default function Analytics() {
                   );
                 })}
               </div>
-              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted, marginTop: 14 }}>
-                Waiting for data — publish 2 posts to unlock A/B comparison.
-              </p>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 14, flexWrap: "wrap", gap: 10 }}>
+                <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted, margin: 0 }}>
+                  {abPosts.length === 0
+                    ? "Publish your first 2 posts to unlock A/B comparison."
+                    : "Publish one more post to unlock A/B comparison."}
+                </p>
+                <button
+                  onClick={() => navigate("/app/content")}
+                  style={{ background: C.coral, color: "#fff", border: "none", borderRadius: 8, padding: "8px 16px", fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
+                >
+                  Create a post →
+                </button>
+              </div>
             </div>
           ) : (
             <div>
@@ -515,9 +525,15 @@ export default function Analytics() {
                   );
                 })}
               </div>
-              <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted, margin: 0 }}>
-                MOXIE is tracking your post performance. The leading post shows the angle resonating most.
-              </p>
+              {abWinner === null ? (
+                <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted, margin: 0 }}>
+                  Analytics syncing — log your post metrics in Social → Reports to see the leader emerge.
+                </p>
+              ) : (
+                <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted, margin: 0 }}>
+                  MOXIEMO is tracking your post performance. The leading post shows the angle resonating most.
+                </p>
+              )}
             </div>
           )}
         </div>

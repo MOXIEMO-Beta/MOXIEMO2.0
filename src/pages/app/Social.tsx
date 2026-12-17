@@ -118,6 +118,18 @@ export default function Social() {
     Promise.all([loadConnections(), loadPendingCount()]).finally(() => setLoading(false));
   }, [user, loadConnections, loadPendingCount]);
 
+  // Realtime: refresh pending badge when any social_post changes status
+  useEffect(() => {
+    if (!user) return;
+    const channel = supabase
+      .channel("social_posts_status")
+      .on("postgres_changes", { event: "*", schema: "public", table: "social_posts", filter: `user_id=eq.${user.id}` },
+        () => { void loadPendingCount(); }
+      )
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [user, loadPendingCount]);
+
   // Load history only when that tab is active
   useEffect(() => {
     if (panelTab === "history" && user) {
