@@ -545,6 +545,11 @@ export function CampaignWizardModal({
         },
       });
       if (genErr) throw genErr;
+      if (gen?.limit_reached) {
+        setSaveError("Monthly generation limit reached. Upgrade your plan to generate campaign plans.");
+        setSaving(false);
+        return;
+      }
       if (gen?.plan) {
         await supabase.from("campaigns").update({ plan: gen.plan }).eq("id", inserted.id);
       }

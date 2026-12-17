@@ -1445,6 +1445,10 @@ function CampaignDetail({ c, ctx, onChanged, setTab }: any) {
         },
       });
       if (error) throw error;
+      if (data?.limit_reached) {
+        toast.error("Monthly generation limit reached. Upgrade your plan to generate campaign plans.");
+        return;
+      }
       if (data?.plan) {
         await supabase.from("campaigns").update({ plan: data.plan }).eq("id", c.id);
         setLocalPlan(data.plan);

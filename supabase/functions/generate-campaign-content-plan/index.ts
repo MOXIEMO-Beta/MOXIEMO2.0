@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { requireAuth, unauthorizedResponse } from "../_shared/auth-guard.ts";
+import { precheckGeneration, commitGeneration, limitErrorResponse } from "../_shared/usage.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
@@ -12,6 +13,10 @@ serve(async (req) => {
 
   const authUser = await requireAuth(req);
   if (!authUser) return unauthorizedResponse();
+
+  const precheck = await precheckGeneration(req);
+  if (!precheck.allowed) return limitErrorResponse(corsHeaders, precheck);
+
     const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
     if (!apiKey) throw new Error("ANTHROPIC_API_KEY missing");
 
@@ -83,7 +88,13 @@ Return ONLY this JSON (no markdown, no extra text):
       throw new Error("Failed to parse plan JSON");
     }
 
-    return new Response(JSON.stringify({ plan }), {
+    const usage = await commitGeneration(req, {
+      platform: "campaign_plan",
+      campaignId: null,
+      preview: plan.campaignSummary ?? "",
+    });
+
+    return new Response(JSON.stringify({ plan, usage }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
