@@ -635,6 +635,38 @@ export default function Content() {
     if (error) {
       setItems(prev);
       toast.error("Couldn't update", { description: error.message });
+      return;
+    }
+    // When status changes to queued, mirror into social_posts so it appears in Social queue
+    if (patch.status === "queued") {
+      const item = items.find((it) => it.id === id);
+      if (item) {
+        const rawPlatform = (item.platform ?? "").toLowerCase();
+        const targetPlatform = rawPlatform.includes("linkedin") ? "linkedin"
+          : rawPlatform.includes("instagram") ? "instagram"
+          : rawPlatform.includes("facebook") ? "facebook"
+          : rawPlatform.includes("twitter") || rawPlatform.includes("x /") ? "twitter"
+          : null;
+        if (targetPlatform) {
+          await supabase.from("social_posts").upsert(
+            {
+              user_id: user!.id,
+              ...(brandId ? { brand_id: brandId } : {}),
+              platforms: [targetPlatform],
+              content_by_platform: { [targetPlatform]: htmlToPlain(item.body ?? "").trim() },
+              status: "pending_approval",
+              topic: item.topic || null,
+              source: "content",
+              source_content_item_id: id,
+            },
+            { onConflict: "source_content_item_id" },
+          );
+          toast.success("Added to Social queue", {
+            description: "Review and publish it from Social.",
+            action: { label: "Go to Social", onClick: () => navigate("/app/social") },
+          });
+        }
+      }
     }
   }
 
