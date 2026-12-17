@@ -420,10 +420,6 @@ export default function Content() {
     };
   }, [user, brandId]);
 
-  const queued = useMemo(
-    () => items.filter((i) => i.status === "queued" || i.status === "scheduled"),
-    [items],
-  );
   const drafts = useMemo(() => items.filter((i) => i.status === "draft"), [items]);
 
   const pillars: string[] = useMemo(() => {
@@ -805,7 +801,6 @@ export default function Content() {
           {[
             { v: "calendar", label: "Content Calendar" },
             { v: "generate", label: "Generate" },
-            { v: "queue", label: `Queue${queued.length > 0 ? ` (${queued.length})` : ""}` },
             { v: "drafts", label: `Drafts${drafts.length > 0 ? ` (${drafts.length})` : ""}` },
             { v: "repurpose", label: "Repurpose" },
           ].map((t) => (
@@ -834,7 +829,7 @@ export default function Content() {
             loading={loading}
             onSaved={(newItem, status) => {
               setItems((prev) => [newItem, ...prev]);
-              setTab(status === "scheduled" ? "queue" : "drafts");
+              setTab("drafts");
             }}
             onStrategyUpdate={(fresh) => setStrategy(fresh)}
           />
@@ -1166,41 +1161,6 @@ export default function Content() {
           ) : null}
           </div>
           </div>
-        </TabsContent>
-
-        {/* QUEUE */}
-        <TabsContent value="queue" className="space-y-3">
-          {loading ? (
-            <Skeleton className="h-24 w-full" />
-          ) : queued.length === 0 ? (
-            <EmptyState
-              emoji="📬"
-              heading="Your queue is empty"
-              body="Add content to your queue to schedule it for publishing."
-              ctaLabel="Create content →"
-              onCta={() => setTab("generate")}
-            />
-          ) : (
-            queued.map((it) => (
-              <Card key={it.id} className="p-5 border-border shadow-soft">
-                <div className="flex items-start gap-4">
-                  <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center flex-shrink-0">
-                    {platformIcon(it.platform)}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
-                      <span className="px-1.5 py-0.5 rounded bg-muted">{it.platform ?? "—"}</span>
-                      {it.content_type && <><span>•</span><span>{it.content_type}</span></>}
-                    </div>
-                    <div className="text-sm text-foreground line-clamp-2 mb-3">
-                      {htmlToPlain(it.body ?? "").slice(0, 80)}{(htmlToPlain(it.body ?? "")).length > 80 ? "…" : ""}
-                    </div>
-                    <QueueCardActions item={it} onPatch={patchItem} onPublish={handlePublishNow} />
-                  </div>
-                </div>
-              </Card>
-            ))
-          )}
         </TabsContent>
 
         {/* DRAFTS */}
@@ -1839,54 +1799,6 @@ function DraftEditor({
   );
 }
 
-function QueueCardActions({
-  item,
-  onPatch,
-  onPublish,
-}: {
-  item: ContentItem;
-  onPatch: (id: string, patch: Partial<ContentItem>) => void;
-  onPublish: (item: ContentItem, setPublishing: (v: boolean) => void) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [publishing, setPublishing] = useState(false);
-  return (
-    <div className="space-y-3">
-      {editing && (
-        <EditPanel
-          item={item}
-          onSave={(patch) => {
-            onPatch(item.id, patch);
-            setEditing(false);
-          }}
-          onCancel={() => setEditing(false)}
-        />
-      )}
-      <div className="flex items-center gap-3 flex-wrap">
-        <Input
-          type="datetime-local"
-          value={toLocalInputValue(item.scheduled_for)}
-          onChange={(e) =>
-            onPatch(item.id, {
-              scheduled_for: e.target.value ? new Date(e.target.value).toISOString() : null,
-              status: e.target.value ? "scheduled" : "queued",
-            })
-          }
-          className="h-9 w-56"
-        />
-        <StatusBadge status={item.status} />
-        <Button size="sm" variant="ghost" onClick={() => setEditing((v) => !v)} disabled={publishing}>
-          <Pencil className="mr-2 h-3.5 w-3.5" /> {editing ? "Close" : "Edit"}
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => onPublish(item, setPublishing)} disabled={publishing}>
-          {publishing ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-2 h-3.5 w-3.5" />}
-          {publishing ? "Publishing..." : "Publish now"}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 function DraftActions({
   item,
   onPatch,
@@ -1933,7 +1845,7 @@ function DraftActions({
           variant="outline"
           onClick={() => onPatch(item.id, { status: "queued" })}
         >
-          <ArrowRight className="mr-2 h-3.5 w-3.5" /> Move to Queue
+          <ArrowRight className="mr-2 h-3.5 w-3.5" /> Add to Social Queue
         </Button>
         <Button
           size="sm"
