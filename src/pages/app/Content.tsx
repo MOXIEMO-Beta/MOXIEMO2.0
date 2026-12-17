@@ -1106,21 +1106,21 @@ export default function Content() {
                     onClick={handleQueueClick}
                     disabled={savingAction || !generated.trim()}
                   >
-                    {queuedState ? <><Check className="mr-2 h-4 w-4" /> Added to Queue</> : "Add to Queue"}
+                    {queuedState ? <><Check className="mr-2 h-4 w-4" /> Sent to Social</> : "Send to Social"}
                   </Button>
                 </div>
 
                 {queueConfirmOpen && (
                   <div className="mx-4 mb-3 rounded-md border border-border bg-muted/40 p-3 text-xs">
                     <p className="mb-2 text-foreground">
-                      This will queue your post without an image or link. To add media or a URL first, save to Drafts.
+                      This will send your post to Social without an image or link. To add media or a URL first, save to Drafts.
                     </p>
                     <div className="flex flex-wrap justify-end gap-2">
                       <Button size="sm" variant="ghost" onClick={handleSaveToDraftsInstead} disabled={savingAction}>
                         Save to drafts instead
                       </Button>
                       <Button size="sm" className="bg-accent text-accent-foreground hover:bg-accent/90" onClick={handleQueueAnyway} disabled={savingAction}>
-                        Queue anyway
+                        Send anyway
                       </Button>
                     </div>
                   </div>

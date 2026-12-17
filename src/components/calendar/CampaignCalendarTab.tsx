@@ -615,13 +615,12 @@ function TaskGenerationModal({
 
       // Mirror to social_posts as pending_approval so it appears in Social queue
       if (category === "social" && pKey !== "default" && user?.id) {
-        // Check if a row already exists for this campaign+date to avoid duplicates
         const { data: existing } = await supabase
           .from("social_posts")
           .select("id")
           .eq("source_campaign_id", task.campaignId)
           .eq("user_id", user.id)
-          .filter("topic", "eq", task.date)
+          .eq("topic", task.date + "::" + pKey)
           .maybeSingle();
         if (existing) {
           await supabase.from("social_posts").update({
@@ -635,7 +634,7 @@ function TaskGenerationModal({
             platforms: [pKey],
             content_by_platform: { [pKey]: content.trim() },
             status: "pending_approval",
-            topic: task.date,
+            topic: task.date + "::" + pKey,
             moxie_note: task.action ?? null,
             source: "campaign",
             source_campaign_id: task.campaignId,

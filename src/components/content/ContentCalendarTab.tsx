@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useBrand } from "@/hooks/useBrand";
@@ -716,6 +717,7 @@ function GenerateModal({
   handleGenerationResponse: (data: any, error: any) => boolean;
 }) {
   const { brandId } = useBrand();
+  const navigate = useNavigate();
   const title = item.topic || item.title || "Untitled post";
   const pillar = item.pillar || item.theme || "";
   const platformLabel = fullPlatformLabel(item.platform);
@@ -816,7 +818,34 @@ function GenerateModal({
         scheduled_for: scheduledAt,
       }).select().single();
       if (error) throw error;
-      toast.success(status === "scheduled" ? "Scheduled" : "Saved to drafts");
+
+      // Bridge to Social queue for social platforms
+      const rawPlatform = platformLabel.toLowerCase();
+      const targetPlatform = rawPlatform.includes("linkedin") ? "linkedin"
+        : rawPlatform.includes("instagram") ? "instagram"
+        : rawPlatform.includes("facebook") ? "facebook"
+        : null;
+      if (targetPlatform && saved) {
+        await supabase.from("social_posts").upsert(
+          {
+            user_id: user.id,
+            ...(brandId ? { brand_id: brandId } : {}),
+            platforms: [targetPlatform],
+            content_by_platform: { [targetPlatform]: body.trim() },
+            status: status === "scheduled" ? "scheduled" : "pending_approval",
+            scheduled_at: scheduledAt ?? null,
+            topic: title || null,
+            source: "content",
+            source_content_item_id: saved.id,
+          },
+          { onConflict: "source_content_item_id" }
+        );
+        toast.success(status === "scheduled" ? "Scheduled" : "Saved to drafts", {
+          action: { label: "Go to Social", onClick: () => navigate("/app/social") },
+        });
+      } else {
+        toast.success(status === "scheduled" ? "Scheduled" : "Saved to drafts");
+      }
       onSaved?.(saved, status);
       onClose();
     } catch (e: any) {
