@@ -154,9 +154,8 @@ function WhatWeLearned({
   if (records.length === 0) {
     return (
       <div style={card}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+        <div style={{ marginBottom: 14 }}>
           <div style={sectionLabel}>What we learned</div>
-          <RunReadsBtn variant="header" />
         </div>
         <div style={{ background: C.warmPaper, borderRadius: 12, padding: "24px 20px", textAlign: "center" as const }}>
           <p style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 15, fontWeight: 600, color: C.ink, marginBottom: 8 }}>
@@ -174,9 +173,8 @@ function WhatWeLearned({
 
   return (
     <div style={card}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+      <div style={{ marginBottom: 20 }}>
         <div style={sectionLabel}>What we learned</div>
-        <RunReadsBtn variant="header" />
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
