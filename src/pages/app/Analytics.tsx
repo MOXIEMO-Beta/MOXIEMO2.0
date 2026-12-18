@@ -98,31 +98,65 @@ const evidencePill: Record<string, { bg: string; color: string; label: string }>
 };
 
 function WhatWeLearned({
-  records, running, onRunReads,
+  records, running, onRunReads, posts,
 }: {
   records: LearningRecord[];
   running: boolean;
   onRunReads: () => void;
+  posts: Post[];
 }) {
+  const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const hasEligiblePost = posts.some(
+    (p) => p.status === "published" && p.published_at && new Date(p.published_at).getTime() <= sevenDaysAgo
+  );
+
+  const RunReadsBtn = ({ variant }: { variant: "header" | "primary" }) => {
+    const isHeader = variant === "header";
+    if (isHeader) {
+      return (
+        <button
+          onClick={hasEligiblePost ? onRunReads : undefined}
+          disabled={running || !hasEligiblePost}
+          title={!hasEligiblePost ? "Available after posts are 7 days old" : undefined}
+          style={{
+            height: 32, padding: "0 14px", borderRadius: 8,
+            border: `1.5px solid ${C.border}`, background: C.white,
+            fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 600,
+            cursor: (running || !hasEligiblePost) ? "default" : "pointer", display: "flex", alignItems: "center",
+            gap: 6, opacity: (running || !hasEligiblePost) ? 0.4 : 1, color: C.ink,
+          }}
+        >
+          <span style={{ display: "inline-block", animation: running ? "spin 1s linear infinite" : "none" }}>↻</span>
+          {running ? "Reading…" : "Run reads"}
+        </button>
+      );
+    }
+    return (
+      <button
+        onClick={hasEligiblePost ? onRunReads : undefined}
+        disabled={running || !hasEligiblePost}
+        style={{
+          background: hasEligiblePost ? C.coral : C.border,
+          color: hasEligiblePost ? "#fff" : C.muted,
+          border: "none", borderRadius: 8,
+          padding: "10px 18px", fontFamily: "'DM Sans Variable',sans-serif",
+          fontSize: 13, fontWeight: 600,
+          cursor: (running || !hasEligiblePost) ? "default" : "pointer",
+          opacity: running ? 0.7 : 1,
+        }}
+        title={!hasEligiblePost ? "Available after posts are 7 days old" : undefined}
+      >
+        {running ? "Running reads…" : hasEligiblePost ? "Check for reads now" : "Available after day 7"}
+      </button>
+    );
+  };
+
   if (records.length === 0) {
     return (
       <div style={card}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
           <div style={sectionLabel}>What we learned</div>
-          <button
-            onClick={onRunReads}
-            disabled={running}
-            style={{
-              height: 32, padding: "0 14px", borderRadius: 8,
-              border: `1.5px solid ${C.border}`, background: C.white,
-              fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 600,
-              cursor: running ? "default" : "pointer", display: "flex", alignItems: "center",
-              gap: 6, opacity: running ? 0.6 : 1, color: C.ink,
-            }}
-          >
-            <span style={{ display: "inline-block", animation: running ? "spin 1s linear infinite" : "none" }}>↻</span>
-            {running ? "Reading…" : "Run reads"}
-          </button>
+          <RunReadsBtn variant="header" />
         </div>
         <div style={{ background: C.warmPaper, borderRadius: 12, padding: "24px 20px", textAlign: "center" as const }}>
           <p style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 15, fontWeight: 600, color: C.ink, marginBottom: 8 }}>
@@ -132,17 +166,7 @@ function WhatWeLearned({
             Reads run automatically on day 7 and day 14 after each post publishes.
             Once your posts have been live for a week, your first insight appears here.
           </p>
-          <button
-            onClick={onRunReads}
-            disabled={running}
-            style={{
-              background: C.coral, color: "#fff", border: "none", borderRadius: 8,
-              padding: "10px 18px", fontFamily: "'DM Sans Variable',sans-serif",
-              fontSize: 13, fontWeight: 600, cursor: running ? "default" : "pointer", opacity: running ? 0.7 : 1,
-            }}
-          >
-            {running ? "Running reads…" : "Check for reads now"}
-          </button>
+          <RunReadsBtn variant="primary" />
         </div>
       </div>
     );
@@ -152,20 +176,7 @@ function WhatWeLearned({
     <div style={card}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
         <div style={sectionLabel}>What we learned</div>
-        <button
-          onClick={onRunReads}
-          disabled={running}
-          style={{
-            height: 32, padding: "0 14px", borderRadius: 8,
-            border: `1.5px solid ${C.border}`, background: C.white,
-            fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 600,
-            cursor: running ? "default" : "pointer", display: "flex", alignItems: "center",
-            gap: 6, opacity: running ? 0.6 : 1, color: C.ink,
-          }}
-        >
-          <span style={{ display: "inline-block", animation: running ? "spin 1s linear infinite" : "none" }}>↻</span>
-          {running ? "Reading…" : "Re-run reads"}
-        </button>
+        <RunReadsBtn variant="header" />
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -584,6 +595,7 @@ export default function Analytics() {
           records={learnings}
           running={runningReads}
           onRunReads={runReads}
+          posts={posts}
         />
       </div>
     </div>
