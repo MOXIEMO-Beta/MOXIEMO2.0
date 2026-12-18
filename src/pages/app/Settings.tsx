@@ -289,8 +289,10 @@ export default function Settings() {
       const { data, error } = await supabase.functions.invoke("zernio-connect", {
         body: { action: "auth_url", platform },
       });
-      if (error) throw error;
-      if (!(data as { url?: string })?.url) throw new Error("No auth URL returned");
+      const dataErr = (data as { error?: string } | null)?.error;
+      if (dataErr) throw new Error(dataErr);
+      if (error) throw new Error(`Could not start ${platform} connection. Please try again.`);
+      if (!(data as { url?: string })?.url) throw new Error("Could not start connection. Please try again.");
       window.location.href = (data as { url: string }).url;
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : `Could not start ${platform} connection`);

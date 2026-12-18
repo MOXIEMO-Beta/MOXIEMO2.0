@@ -300,18 +300,43 @@ Deno.serve(async (req) => {
               `https://api.linkedin.com/v2/ugcPostStatistics?q=ugcPost&ugcPost=${encodeURIComponent(urn)}`,
               { headers: liHeaders }
             ).catch(() => null);
+            console.log("[fetch-social-analytics] ugcPost status", r?.status, urn);
             if (r?.ok) {
               const d = await r.json().catch(() => ({}));
+              console.log("[fetch-social-analytics] ugcPost raw", JSON.stringify(d).slice(0, 400));
               el = (d?.elements ?? [])[0]?.totalShareStatistics ?? {};
+            } else if (r) {
+              const errText = await r.text().catch(() => "");
+              console.warn("[fetch-social-analytics] ugcPost error", r.status, errText.slice(0, 200));
             }
           } else if (isShare) {
-            const r = await fetch(
-              `https://api.linkedin.com/v2/shareStatistics?q=shares&shares=List(${encodeURIComponent(urn)})`,
-              { headers: liHeaders }
-            ).catch(() => null);
+            // Restli 2.0: URN must NOT be URL-encoded inside List() — colons must stay as-is.
+            // Try shareStatistics first, then fall back to ugcPostStatistics (some share URNs
+            // are accepted by both endpoints depending on how the post was created).
+            const shareUrl = `https://api.linkedin.com/v2/shareStatistics?q=shares&shares=List(${urn})`;
+            const r = await fetch(shareUrl, { headers: liHeaders }).catch(() => null);
+            console.log("[fetch-social-analytics] share status", r?.status, shareUrl);
             if (r?.ok) {
               const d = await r.json().catch(() => ({}));
+              console.log("[fetch-social-analytics] share raw", JSON.stringify(d).slice(0, 400));
               el = (d?.elements ?? [])[0]?.totalShareStatistics ?? {};
+            } else {
+              const errText = r ? await r.text().catch(() => "") : "fetch failed";
+              console.warn("[fetch-social-analytics] share error", r?.status, errText.slice(0, 200));
+              // Fallback: try ugcPostStatistics with the share URN
+              const r2 = await fetch(
+                `https://api.linkedin.com/v2/ugcPostStatistics?q=ugcPost&ugcPost=${encodeURIComponent(urn)}`,
+                { headers: liHeaders }
+              ).catch(() => null);
+              console.log("[fetch-social-analytics] share→ugc fallback status", r2?.status);
+              if (r2?.ok) {
+                const d = await r2.json().catch(() => ({}));
+                console.log("[fetch-social-analytics] share→ugc fallback raw", JSON.stringify(d).slice(0, 400));
+                el = (d?.elements ?? [])[0]?.totalShareStatistics ?? {};
+              } else if (r2) {
+                const e2 = await r2.text().catch(() => "");
+                console.warn("[fetch-social-analytics] share→ugc fallback error", r2.status, e2.slice(0, 200));
+              }
             }
           } else {
             // Unknown URN type — try ugcPost first, fall back to shareStatistics
@@ -334,26 +359,28 @@ Deno.serve(async (req) => {
             }
           }
 
-          const impressions = Number(el.impressionCount ?? 0);
-          const likes = Number(el.likeCount ?? 0);
-          const comments = Number(el.commentCount ?? 0);
-          const clicks = Number(el.clickCount ?? 0);
+          console.log("[fetch-social-analytics] LinkedIn raw stats", { urn, el });
+          const impressions = Number(el.impressionCount ?? el.uniqueImpressionsCount ?? 0);
+          const likes = Number(el.likeCount ?? el.likesCount ?? 0);
+          const comments = Number(el.commentCount ?? el.commentsCount ?? 0);
+          const clicks = Number(el.clickCount ?? el.clicksCount ?? 0);
           const engagement = impressions > 0 ? Math.round(((likes + comments + clicks) / impressions) * 10000) / 100 : 0;
-          if (impressions > 0 || likes > 0) {
-            upsertRows.push({
-              user_id: userId,
-              post_id: sp.id,
-              platform: "linkedin",
-              impressions,
-              reach: impressions,
-              likes,
-              comments,
-              shares: Number(el.shareCount ?? 0),
-              engagement_rate: engagement,
-              fetched_at: fetchedAt,
-              ...brandScope,
-            });
-          }
+          // Always write the row — even if 0s (stats may arrive with delay).
+          // A row with 0s is better than no row: it marks the post as "checked" so
+          // the cache bypass doesn't fire on every load.
+          upsertRows.push({
+            user_id: userId,
+            post_id: sp.id,
+            platform: "linkedin",
+            impressions,
+            reach: impressions,
+            likes,
+            comments,
+            shares: Number(el.shareCount ?? el.sharesCount ?? 0),
+            engagement_rate: engagement,
+            fetched_at: fetchedAt,
+            ...brandScope,
+          });
         }
       } catch (e) {
         console.error("[fetch-social-analytics] per-post LinkedIn stats failed", e);

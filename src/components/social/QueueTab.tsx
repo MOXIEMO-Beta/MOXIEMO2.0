@@ -417,12 +417,12 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
 
   async function checkAndFireActivation(uid: string, bid: string | null | undefined) {
     // Count distinct ISO weeks where at least one post has approved_at set.
-    const { data: rows } = await supabase
+    const postsQ = supabase
       .from("social_posts")
       .select("scheduled_at, approved_at")
-      .eq("user_id", uid)
       .in("status", ["draft", "published"])
       .not("approved_at", "is", null);
+    const { data: rows } = await (bid ? postsQ.eq("brand_id", bid) : postsQ.eq("user_id", uid));
 
     const weeks = new Set<string>();
     for (const r of (rows ?? [])) {

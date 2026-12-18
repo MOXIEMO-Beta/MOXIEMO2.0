@@ -719,13 +719,13 @@ function NewCampaignFlow({ open, onClose, seed, strategy, user, brandId, onCreat
         if (strategy?.success_definition) suggestions.push(String(strategy.success_definition));
         let topGoal = strategy?.business_goal ? String(strategy.business_goal) : "";
         if (user?.id) {
-          const { data } = await supabase
+          const goalsQ = supabase
             .from("goal_entries")
             .select("notes")
-            .eq("user_id", user.id)
             .not("notes", "is", null)
             .order("week_of", { ascending: false })
             .limit(5);
+          const { data } = await (brandId ? goalsQ.eq("brand_id", brandId) : goalsQ.eq("user_id", user.id));
           (data ?? []).forEach((r: any) => {
             const n = (r.notes ?? "").toString().trim();
             if (n) suggestions.push(n);

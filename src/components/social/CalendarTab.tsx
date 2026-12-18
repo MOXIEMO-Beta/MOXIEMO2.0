@@ -259,10 +259,10 @@ export default function CalendarTab({ userId, onEditPost, onCreateAtDate, onImpo
   /* fetch */
   const fetchPosts = async () => {
     if (!userId) return;
-    const { data, error } = await supabase
+    const q = supabase
       .from("social_posts")
-      .select("id, user_id, platforms, content_by_platform, pillar, status, scheduled_at, published_at, created_at")
-      .eq("user_id", userId);
+      .select("id, user_id, platforms, content_by_platform, pillar, status, scheduled_at, published_at, created_at");
+    const { data, error } = await (brandId ? q.eq("brand_id", brandId) : q.eq("user_id", userId));
     if (error) {
       console.error(error);
       return;
@@ -272,11 +272,10 @@ export default function CalendarTab({ userId, onEditPost, onCreateAtDate, onImpo
 
   const fetchStrategy = async () => {
     if (!userId) return;
-    const { data } = await supabase
+    const q = supabase
       .from("strategies")
-      .select("content_pillars")
-      .eq("user_id", userId)
-      .maybeSingle();
+      .select("content_pillars");
+    const { data } = await (brandId ? q.eq("brand_id", brandId) : q.eq("user_id", userId)).maybeSingle();
     const list = asArray((data as { content_pillars?: unknown } | null)?.content_pillars);
     setPillars(list);
     setPillarFilter((prev) => {
@@ -293,7 +292,7 @@ export default function CalendarTab({ userId, onEditPost, onCreateAtDate, onImpo
     setLoading(true);
     Promise.all([fetchPosts(), fetchStrategy()]).finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
+  }, [userId, brandId]);
 
   /* realtime */
   useEffect(() => {

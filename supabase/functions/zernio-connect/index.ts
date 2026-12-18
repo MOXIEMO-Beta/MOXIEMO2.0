@@ -1,5 +1,7 @@
-// Zernio connection manager for all social platforms + SMS.
-// Replaces postforme-connect for Meta (FB/IG) and adds X, LinkedIn, SMS.
+// Zernio connection manager — multi-tenant via Zernio profiles.
+// One Zernio workspace (one API key) shared across all MOXIEMO users.
+// Each MOXIEMO user gets their own Zernio profile (externalId = moxiemo user_id).
+// All social platform OAuth, sync, and disconnect operations use the per-user profile.
 //
 // Actions:
 //   auth_url   – initiate OAuth via Zernio, returns { url }
@@ -7,10 +9,9 @@
 //   disconnect – revoke from Zernio and delete the local row
 //
 // Supported platforms: linkedin | instagram | facebook | x | sms
-// SMS uses Zernio's telephony API (buy/port a number, then enable SMS/WhatsApp).
 //
 // Env vars required:
-//   ZERNIO_API_KEY          – Bearer token for Zernio REST API
+//   ZERNIO_API_KEY          – Bearer token for Zernio REST API (workspace key)
 //   SUPABASE_URL
 //   SUPABASE_ANON_KEY
 //   SUPABASE_SERVICE_ROLE_KEY
@@ -24,7 +25,6 @@ const cors = {
 
 const ZERNIO_BASE = "https://zernio.com/api/v1";
 
-// Map MOXIEMO platform names to Zernio's platform slugs
 const PLATFORM_MAP: Record<string, string> = {
   linkedin: "linkedin",
   instagram: "instagram",
@@ -43,11 +43,58 @@ function json(status: number, body: unknown) {
   });
 }
 
-function zernioHeaders(apiKey: string) {
+function zh(apiKey: string) {
   return {
     Authorization: `Bearer ${apiKey}`,
     "Content-Type": "application/json",
   };
+}
+
+// Get or create a Zernio profile for this MOXIEMO user.
+// Uses externalId = moxiemo user_id for idempotent lookup.
+// Returns the Zernio profileId, or null on failure.
+async function ensureProfile(apiKey: string, userId: string): Promise<string | null> {
+  const headers = zh(apiKey);
+
+  // 1. Look up existing profile by externalId
+  const listRes = await fetch(
+    `${ZERNIO_BASE}/profiles?externalId=${encodeURIComponent(userId)}&limit=1`,
+    { headers },
+  );
+  const listText = await listRes.text().catch(() => "");
+  console.log("[zernio-connect] profiles lookup", listRes.status, listText.slice(0, 200));
+
+  if (listRes.ok) {
+    let listData: any = {};
+    try { listData = JSON.parse(listText); } catch { /* ignore */ }
+    // Response is { data: [...], total: N } when limit is passed
+    const arr: any[] = listData?.data ?? (Array.isArray(listData) ? listData : []);
+    if (arr.length > 0) {
+      const pid = arr[0]?._id ?? arr[0]?.id;
+      if (pid) return String(pid);
+    }
+  }
+
+  // 2. Create a new profile for this user
+  const createRes = await fetch(`${ZERNIO_BASE}/profiles`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ name: `moxiemo_${userId.slice(0, 8)}`, externalId: userId }),
+  });
+  const createText = await createRes.text().catch(() => "");
+  console.log("[zernio-connect] profile create", createRes.status, createText.slice(0, 200));
+
+  if (!createRes.ok) {
+    console.error("[zernio-connect] profile create failed", createRes.status, createText);
+    return null;
+  }
+
+  let created: any = {};
+  try { created = JSON.parse(createText); } catch { return null; }
+
+  // Response: { message: "...", profile: { _id: "...", ... } }
+  const profileId = created?.profile?._id ?? created?.profile?.id ?? created?._id ?? created?.id;
+  return profileId ? String(profileId) : null;
 }
 
 // Extract profile name from a Zernio account object
@@ -67,7 +114,7 @@ Deno.serve(async (req) => {
 
   try {
     const apiKey = Deno.env.get("ZERNIO_API_KEY");
-    if (!apiKey) return json(500, { error: "ZERNIO_API_KEY not configured" });
+    if (!apiKey) return json(500, { error: "Social connection service not configured." });
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -88,74 +135,73 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const action = String(body?.action ?? "");
     const platform = String(body?.platform ?? "").toLowerCase();
-    const zh = zernioHeaders(apiKey);
 
     // ── auth_url ──────────────────────────────────────────────────────────────
     if (action === "auth_url") {
       if (!SUPPORTED.has(platform)) {
-        return json(400, { error: `unsupported_platform: ${platform}` });
+        return json(400, { error: `Unsupported platform: ${platform}` });
       }
 
       if (platform === "sms") {
-        // SMS is not OAuth — user buys/ports a number in Settings.
-        // Return a URL to the SMS setup flow inside MOXIEMO.
         return json(200, { url: `${appUrl}/app/settings?tab=sms`, sms: true });
       }
+
+      const profileId = await ensureProfile(apiKey, userId);
+      if (!profileId) return json(500, { error: "Could not set up your social connection. Please try again." });
 
       const zernioPlatform = PLATFORM_MAP[platform];
       const redirectUri = `${appUrl}/app/settings?connected=${platform}`;
 
-      const r = await fetch(`${ZERNIO_BASE}/connect/${zernioPlatform}/authorize`, {
-        method: "POST",
-        headers: zh,
-        body: JSON.stringify({
-          redirect_uri: redirectUri,
-          // Pass user-scoped metadata so we can match accounts on sync
-          state: btoa(JSON.stringify({ user_id: userId, platform })),
-        }),
-      });
+      const connectUrl = new URL(`${ZERNIO_BASE}/connect/${zernioPlatform}`);
+      connectUrl.searchParams.set("profileId", profileId);
+      connectUrl.searchParams.set("redirect_url", redirectUri);
 
+      const r = await fetch(connectUrl.toString(), { headers: zh(apiKey) });
       const text = await r.text();
-      console.log("[zernio-connect] auth_url", platform, r.status, text);
-      if (!r.ok) return json(r.status, { error: `Zernio auth_url failed (${r.status})`, detail: text });
+      console.log("[zernio-connect] auth_url", platform, r.status, text.slice(0, 300));
+
+      if (!r.ok) {
+        console.error("[zernio-connect] auth_url failed", r.status, text);
+        return json(502, { error: "Could not start the connection. Please try again." });
+      }
 
       let parsed: any = {};
       try { parsed = JSON.parse(text); } catch { /* ignore */ }
 
-      const url = parsed?.url ?? parsed?.auth_url ?? parsed?.authorization_url;
-      if (!url) return json(500, { error: "No auth URL returned from Zernio" });
+      const url =
+        parsed?.url ?? parsed?.auth_url ?? parsed?.authorization_url ??
+        parsed?.connectUrl ?? parsed?.oauthUrl ?? parsed?.authUrl;
+      if (!url) return json(500, { error: "Could not start the connection. Please try again." });
 
       return json(200, { url });
     }
 
     // ── sync ──────────────────────────────────────────────────────────────────
     if (action === "sync") {
-      // Fetch all accounts from Zernio, filter to those tagged with this user's
-      // metadata, and upsert into social_connections.
-      const r = await fetch(`${ZERNIO_BASE}/accounts?limit=100`, { headers: zh });
+      const profileId = await ensureProfile(apiKey, userId);
+      if (!profileId) return json(500, { error: "Could not sync social accounts. Please try again." });
+
+      const r = await fetch(
+        `${ZERNIO_BASE}/accounts?profileId=${encodeURIComponent(profileId)}&limit=100`,
+        { headers: zh(apiKey) },
+      );
       const text = await r.text();
-      if (!r.ok) return json(r.status, { error: `Zernio accounts fetch failed (${r.status})` });
+      if (!r.ok) {
+        console.error("[zernio-connect] accounts fetch failed", r.status, text.slice(0, 200));
+        return json(502, { error: "Could not sync social accounts. Please try again." });
+      }
 
       let parsed: unknown;
       try { parsed = JSON.parse(text); } catch {
-        return json(502, { error: "Zernio returned invalid JSON" });
+        return json(502, { error: "Could not sync social accounts. Please try again." });
       }
       const rows: any[] = Array.isArray(parsed) ? parsed : (parsed as any)?.data ?? [];
 
-      // Filter: Zernio accounts whose metadata.moxie_user_id matches this user
-      const mine = rows.filter((a: any) => a.metadata?.moxie_user_id === userId);
       const upserted: Array<{ platform: string; profile_name: string | null }> = [];
+      if (rows.length === 0) return json(200, { count: 0, accounts: [] });
 
-      if (mine.length === 0) return json(200, { count: 0, accounts: [] });
-
-      // Batch pre-fetch: existing connections + plan + current count — 3 queries total
-      // regardless of how many Zernio accounts were returned (eliminates N+1).
       const [existingRes, acctRes, countRes] = await Promise.all([
-        admin
-          .from("social_connections")
-          .select("id, platform")
-          .eq("user_id", userId)
-          .eq("connection_type", "personal"),
+        admin.from("social_connections").select("id, platform, connection_type").eq("user_id", userId),
         admin.from("accounts").select("plan").eq("owner_id", userId).maybeSingle(),
         admin.from("social_connections").select("id", { count: "exact", head: true }).eq("user_id", userId),
       ]);
@@ -164,9 +210,8 @@ Deno.serve(async (req) => {
       const limit = plan === "momentum" ? 6 : 3;
       const currentCount = countRes.count ?? 0;
 
-      // Build all rows first (no DB calls inside loop)
       const rowsToUpsert: Array<Record<string, unknown>> = [];
-      for (const a of mine) {
+      for (const a of rows) {
         const zernioPlatform = String(a.platform ?? "").toLowerCase();
         const moxiePlatform = zernioPlatform === "twitter" ? "x" : zernioPlatform;
         if (!SUPPORTED.has(moxiePlatform)) continue;
@@ -190,7 +235,6 @@ Deno.serve(async (req) => {
         upserted.push({ platform: moxiePlatform, profile_name: profileName(a) });
       }
 
-      // Plan limit check — count new rows that don't already exist
       const existingMap = new Set(
         (existingRes.data ?? []).map((r: any) => `${r.platform}:${r.connection_type ?? "personal"}`),
       );
@@ -201,7 +245,6 @@ Deno.serve(async (req) => {
         return json(403, { error: "social_account_limit_reached", plan, limit });
       }
 
-      // Single batch upsert — 1 round trip regardless of account count
       if (rowsToUpsert.length > 0) {
         await admin
           .from("social_connections")
@@ -214,7 +257,7 @@ Deno.serve(async (req) => {
     // ── disconnect ────────────────────────────────────────────────────────────
     if (action === "disconnect") {
       if (!SUPPORTED.has(platform)) {
-        return json(400, { error: `unsupported_platform: ${platform}` });
+        return json(400, { error: `Unsupported platform: ${platform}` });
       }
 
       const { data: conn } = await admin
@@ -227,14 +270,13 @@ Deno.serve(async (req) => {
 
       if (!conn) return json(200, { ok: true, already_disconnected: true });
 
-      // Revoke from Zernio if we have the account ID
       if (conn.external_provider === "zernio" && conn.external_account_id) {
         const r = await fetch(
           `${ZERNIO_BASE}/accounts/${encodeURIComponent(conn.external_account_id)}`,
-          { method: "DELETE", headers: zh },
+          { method: "DELETE", headers: zh(apiKey) },
         );
         if (!r.ok && r.status !== 404) {
-          console.warn("[zernio-connect] delete failed", r.status);
+          console.warn("[zernio-connect] revoke failed", r.status);
         }
       }
 
@@ -243,24 +285,28 @@ Deno.serve(async (req) => {
     }
 
     // ── sms_buy_number ────────────────────────────────────────────────────────
-    // Buy a Zernio phone number for the user (US 10DLC for Twilio-equivalent SMS).
     if (action === "sms_buy_number") {
+      const profileId = await ensureProfile(apiKey, userId);
+      if (!profileId) return json(500, { error: "Could not set up SMS. Please try again." });
+
       const areaCode = String(body?.area_code ?? "");
       const r = await fetch(`${ZERNIO_BASE}/phone-numbers`, {
         method: "POST",
-        headers: zh,
+        headers: zh(apiKey),
         body: JSON.stringify({
+          profileId,
           area_code: areaCode || undefined,
           capabilities: ["sms", "voice"],
-          metadata: { moxie_user_id: userId },
         }),
       });
       const text = await r.text();
-      if (!r.ok) return json(r.status, { error: `Could not provision number (${r.status})`, detail: text });
+      if (!r.ok) {
+        console.error("[zernio-connect] buy number failed", r.status, text.slice(0, 200));
+        return json(r.status, { error: "Could not provision phone number. Please try again." });
+      }
       let parsed: any = {};
       try { parsed = JSON.parse(text); } catch { /* ignore */ }
 
-      // Store phone number in social_connections as "sms" platform
       const phoneNumber = parsed?.phone_number ?? parsed?.number;
       if (phoneNumber) {
         await admin.from("social_connections").upsert({
@@ -281,6 +327,6 @@ Deno.serve(async (req) => {
     return json(400, { error: "unknown_action" });
   } catch (err) {
     console.error("[zernio-connect] error", err);
-    return json(500, { error: (err as Error).message });
+    return json(500, { error: "Something went wrong. Please try again." });
   }
 });

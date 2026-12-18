@@ -615,13 +615,12 @@ function TaskGenerationModal({
 
       // Mirror to social_posts as pending_approval so it appears in Social queue
       if (category === "social" && pKey !== "default" && user?.id) {
-        const { data: existing } = await supabase
+        const existingQ = supabase
           .from("social_posts")
           .select("id")
           .eq("source_campaign_id", task.campaignId)
-          .eq("user_id", user.id)
-          .eq("topic", task.date + "::" + pKey)
-          .maybeSingle();
+          .eq("topic", task.date + "::" + pKey);
+        const { data: existing } = await (brandId ? existingQ.eq("brand_id", brandId) : existingQ.eq("user_id", user.id)).maybeSingle();
         const brief = [task.action, task.contentNote].filter(Boolean).join(" — ") || null;
         if (existing) {
           await supabase.from("social_posts").update({
