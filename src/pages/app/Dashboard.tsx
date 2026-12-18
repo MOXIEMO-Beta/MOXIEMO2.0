@@ -173,9 +173,9 @@ export default function Dashboard() {
   } | null>(null);
   const [pageHasData, setPageHasData] = useState<boolean | null>(null);
 
-  // Lane 3 firstMove modal + local dismissal (per user).
+  // First-session activation modal + local dismissal (per user + brand).
   const [firstMoveOpen, setFirstMoveOpen] = useState(false);
-  const firstMoveKey = user?.id ? `moxiemo:firstMove:dismissed:${user.id}` : null;
+  const firstMoveKey = user?.id ? `moxiemo:firstMove:dismissed:${user.id}:${brandId ?? "default"}` : null;
   const [firstMoveDismissed, setFirstMoveDismissed] = useState<boolean>(false);
   useEffect(() => {
     if (!firstMoveKey) { setFirstMoveDismissed(false); return; }
@@ -186,6 +186,20 @@ export default function Dashboard() {
     setFirstMoveDismissed(true);
     setFirstMoveOpen(false);
     try { if (firstMoveKey) localStorage.setItem(firstMoveKey, "1"); } catch { /* ignore */ }
+    if (user?.id && !activationEvent) {
+      void (supabase as any)
+        .from("activation_events")
+        .insert({
+          user_id: user.id,
+          ...(brandId ? { brand_id: brandId } : {}),
+          event_type: "first_move_completed",
+          activated_at: new Date().toISOString(),
+        })
+        .then(() => {
+          setActivationEvent({ event_type: "first_move_completed", activated_at: new Date().toISOString() });
+        })
+        .catch(() => null);
+    }
   };
 
   useEffect(() => {
@@ -208,7 +222,7 @@ export default function Dashboard() {
           supabase.from("social_connections").select("platform, profile_name, connected_at").eq("user_id", user.id),
           (brandId ? discoveryQ.eq("brand_id", brandId) : discoveryQ.eq("user_id", user.id)).maybeSingle(),
           (brandId ? supabase.from("social_analytics").select("impressions, engagement_rate, post_id, platform, social_posts(content_by_platform, topic, pillar)").eq("brand_id", brandId) : supabase.from("social_analytics").select("impressions, engagement_rate, post_id, platform, social_posts(content_by_platform, topic, pillar)").eq("user_id", user.id)).eq("platform", "linkedin").order("impressions", { ascending: false }).limit(1),
-          supabase.from("activation_events").select("event_type, activated_at").eq("user_id", user.id).limit(1).maybeSingle(),
+          (brandId ? (supabase as any).from("activation_events").select("event_type, activated_at").eq("brand_id", brandId) : (supabase as any).from("activation_events").select("event_type, activated_at").eq("user_id", user.id)).limit(1).maybeSingle(),
         ]);
 
         setProfile(profileRes.data ?? null);
@@ -247,7 +261,7 @@ export default function Dashboard() {
   // Live LinkedIn analytics — only invoke when user has a LinkedIn connection.
   useEffect(() => {
     if (!user) return;
-    const hasLinkedIn = (socialConnections ?? []).some((c: any) => c.platform === "linkedin");
+    const hasLinkedIn = (socialConnections ?? []).some((c: any) => c.platform === "linkedin" && c.connection_type === "company");
     if (!hasLinkedIn) { setPageHasData(false); return; }
     (async () => {
       try {
@@ -420,45 +434,65 @@ export default function Dashboard() {
     },
   ];
 
+  // Unified first-move object for all lanes/users so every first session gets
+  // an actionable modal (not just Lane 3 offer_gtm).
+  const resolvedFirstMove = useMemo(() => {
+    if (!strategy) return null;
+    const ef = strategy?.enhanced_foundation ?? {};
+    const fm = ef?.firstMove ?? null;
+    if (fm && typeof fm === "object" && fm.copy) {
+      return { ...fm, actionRoute: null as string | null, actionLabel: null as string | null };
+    }
+    const isFirstSession = !activationEvent && socialPosts.length === 0 && contentItems.length === 0;
+    if (!isFirstSession) return null;
+
+    const firstPillar = pillars[0] ?? "your core point of view";
+    const rawChannel = String(strategy.primary_channel ?? "linkedin").toLowerCase();
+    const channelSlug = rawChannel.includes("instagram") ? "instagram"
+      : rawChannel.includes("facebook") ? "facebook"
+      : "linkedin";
+    const channelLabel = channelSlug === "instagram" ? "Instagram"
+      : channelSlug === "facebook" ? "Facebook"
+      : "LinkedIn";
+    const audience = String(strategy.ideal_client ?? "").trim() || `Your ${channelLabel} audience`;
+    const positioning = String(strategy.positioning_statement ?? "").trim();
+    const copy = positioning
+      ? `Draft your first ${channelLabel} post anchored in "${firstPillar}":\n\n${positioning}\n\nShare one concrete lesson or observation your audience deals with this week and end with one simple question.`
+      : `Draft your first ${channelLabel} post introducing "${firstPillar}" — one clear takeaway, one short story, and one question to invite replies.`;
+    const params = new URLSearchParams({
+      platform: channelSlug,
+      prompt: `Write a first ${channelLabel} post on "${firstPillar}"${positioning ? ` anchored in: ${positioning}` : ""}`,
+    });
+    return {
+      type: "post",
+      audience,
+      copy,
+      why: `Publishing your first piece activates your strategy on ${channelLabel} and kicks off Day-7 / Day-14 test reads.`,
+      actionRoute: `/app/content?${params.toString()}`,
+      actionLabel: "Create my first post",
+    };
+  }, [strategy, activationEvent, socialPosts.length, contentItems.length, pillars]);
+
   // ---------- focus items ----------
   const focusItems = useMemo(() => {
     const items: any[] = [];
 
-    const ef = strategy?.enhanced_foundation ?? {};
     const lane = strategy?.strategy_lane ?? null;
-    const isFirstSession = !activationEvent && strategy && socialPosts.length === 0 && contentItems.length === 0;
 
-    // Lane 3 (offer_gtm): surface firstMove pinned until dismissed.
-    const fm = ef?.firstMove ?? null;
-    if (lane === "offer_gtm" && fm && typeof fm === "object" && fm.copy && !firstMoveDismissed) {
-      const typeLabel = fm.type === "dm" ? "Send DM"
-        : fm.type === "email" ? "Send email"
-        : fm.type === "post" ? "Publish post"
-        : "Make first move";
+    // Surface first-move activation modal for ALL lanes until dismissed/activated.
+    if (resolvedFirstMove && !firstMoveDismissed) {
+      const typeLabel = resolvedFirstMove.type === "dm" ? "Send DM to the warm list"
+        : resolvedFirstMove.type === "email" ? "Send email to the warm list"
+        : lane === "offer_gtm" ? "Publish post to the warm list"
+        : "Start your first move";
       items.push({
         icon: Rocket,
-        label: typeLabel + " to the warm list",
-        detail: fm.why || "Your launch starts here. Open to see the full message.",
+        label: typeLabel,
+        detail: resolvedFirstMove.why || "Your launch starts here. Open to see the full message.",
         action: "Open",
-        route: "/app/strategy",
+        route: resolvedFirstMove.actionRoute || "/app/strategy",
         urgent: true,
         onClick: () => setFirstMoveOpen(true),
-      });
-    }
-
-    // Lane 1 & 2 first-session activation: pinned "Start here" nudge.
-    // Shown once — disappears after user generates their first post.
-    if (isFirstSession && lane && lane !== "offer_gtm") {
-      const laneNudge = lane === "content_gtm"
-        ? { label: "Generate your first content piece", detail: "Your strategy is ready — create your first post to activate your plan.", route: "/app/content" }
-        : { label: "Review your strategy and generate your first post", detail: "Your plan is set. Start publishing to build momentum.", route: "/app/strategy" };
-      items.push({
-        icon: Rocket,
-        label: laneNudge.label,
-        detail: laneNudge.detail,
-        action: "Start",
-        route: laneNudge.route,
-        urgent: true,
       });
     }
 
@@ -506,7 +540,7 @@ export default function Dashboard() {
       });
     }
     return [...items].sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0)).slice(0, 3);
-  }, [postsScheduledToday, socialPosts, contentItems, totalDrafts, pillars, strategy, activationEvent, firstMoveDismissed]);
+  }, [postsScheduledToday, socialPosts, contentItems, totalDrafts, pillars, strategy, resolvedFirstMove, firstMoveDismissed]);
 
   // ---------- quick actions w/ live subtitles ----------
   const lastGeneratedPost = socialPosts[0]?.created_at || contentItems[0]?.created_at || null;
@@ -552,6 +586,7 @@ export default function Dashboard() {
   function connectionFor(key: string) {
     return socialConnections.find((c) => (c.platform || "").toLowerCase() === key);
   }
+  const hasLinkedInCompanyPage = socialConnections.some((c: any) => c.platform === "linkedin" && c.connection_type === "company");
 
   // ---------- recent activity ----------
   const activity = useMemo(() => {
@@ -782,7 +817,7 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="flex items-center gap-4 flex-wrap">
-            {!activationEvent && (
+            {approvedWeeksCount < 4 && (
               <div className="flex items-center gap-3">
                 <div style={{ fontSize: 12, color: "#6B6860", whiteSpace: "nowrap" }}>
                   {approvedWeeksCount} of 4 weeks approved
@@ -805,7 +840,7 @@ export default function Dashboard() {
                 </div>
               </div>
             )}
-            {activationEvent && (
+            {approvedWeeksCount >= 4 && (
               <div
                 style={{
                   fontSize: 11, fontWeight: 600,
@@ -1127,7 +1162,9 @@ export default function Dashboard() {
               ) : (
                 <div className="text-sm text-muted-foreground py-4">
                   {pageHasData === false
-                    ? "No LinkedIn Page posts in the last 30 days. Publish to your Page and the top performer will land here."
+                    ? hasLinkedInCompanyPage
+                      ? "No LinkedIn Page posts in the last 30 days. Publish to your Page and the top performer will land here."
+                      : "Connect your LinkedIn Company Page in Settings to see Page analytics here."
                     : "Reading your LinkedIn Page leaderboard."}
                 </div>
               )}
@@ -1265,11 +1302,16 @@ export default function Dashboard() {
         </div>
       </section>
     </div>
-    {firstMoveOpen && strategy?.enhanced_foundation?.firstMove ? (
+    {firstMoveOpen && resolvedFirstMove ? (
       <FirstMoveModal
-        firstMove={strategy.enhanced_foundation.firstMove}
+        firstMove={resolvedFirstMove}
         onClose={() => setFirstMoveOpen(false)}
         onDone={dismissFirstMove}
+        onAction={resolvedFirstMove.actionRoute ? () => {
+          const target = resolvedFirstMove.actionRoute;
+          setFirstMoveOpen(false);
+          if (target) navigate(target);
+        } : undefined}
       />
     ) : null}
     </>
@@ -1280,10 +1322,12 @@ function FirstMoveModal({
   firstMove,
   onClose,
   onDone,
+  onAction,
 }: {
   firstMove: any;
   onClose: () => void;
   onDone: () => void;
+  onAction?: () => void;
 }) {
   const typeLabel = firstMove.type === "dm" ? "Direct message"
     : firstMove.type === "email" ? "Email"
@@ -1342,9 +1386,18 @@ function FirstMoveModal({
             <div className="text-sm text-muted-foreground">{why}</div>
           </div>
         ) : null}
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center justify-end gap-2 flex-wrap">
           <Button variant="outline" size="sm" onClick={doCopy}>{copied ? "Copied" : "Copy message"}</Button>
-          <Button size="sm" onClick={onDone} className="bg-accent text-white hover:bg-accent/90">Mark as sent</Button>
+          {onAction ? (
+            <>
+              <Button variant="ghost" size="sm" onClick={onDone}>Dismiss</Button>
+              <Button size="sm" onClick={onAction} className="bg-accent text-white hover:bg-accent/90">
+                {firstMove.actionLabel || "Open in Content"} <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" onClick={onDone} className="bg-accent text-white hover:bg-accent/90">Mark as sent</Button>
+          )}
         </div>
       </div>
     </div>
