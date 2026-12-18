@@ -1581,12 +1581,13 @@ function ComposeBlock({
   const [pillarUsed, setPillarUsed] = useState<string | null>(null);
   const [strategy, setStrategy] = useState<Record<string, any> | null>(null);
 
+  const { brandId: composeBrandId } = useBrand();
   useEffect(() => {
     if (!userId) return;
     const stratQ2 = supabase.from("strategies").select("*");
-    (brandId ? stratQ2.eq("brand_id", brandId) : stratQ2.eq("user_id", userId)).maybeSingle()
+    (composeBrandId ? stratQ2.eq("brand_id", composeBrandId) : stratQ2.eq("user_id", userId)).maybeSingle()
       .then(({ data }) => setStrategy((data as any) ?? {}));
-  }, [userId]);
+  }, [userId, composeBrandId]);
 
   const limit = CHAR_LIMITS[platform];
 

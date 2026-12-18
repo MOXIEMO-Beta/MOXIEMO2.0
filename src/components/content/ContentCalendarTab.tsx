@@ -208,9 +208,29 @@ export default function ContentCalendarTab({ strategy, loading: strategyLoading,
 
   const calendar: (ResolvedCalendarItem & { _d: Date | null; _i: number })[] = useMemo(() => {
     const resolved = resolveCalendarDates(itemsWithIds, overrides);
-    return [...resolved]
-      .sort((a, b) => (a.resolvedDate || "").localeCompare(b.resolvedDate || ""))
-      .map((it, i) => ({ ...it, _i: i, _d: parseDate(it.resolvedDate) }));
+    const sorted = [...resolved].sort((a, b) => (a.resolvedDate || "").localeCompare(b.resolvedDate || ""));
+
+    // Rebase stored dates to start from today if the first date is more than 6 days in the past.
+    // This ensures the calendar always shows upcoming content, regardless of when the plan was generated.
+    const todayLocal = (() => {
+      const n = new Date();
+      return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+    })();
+    const firstResolved = sorted.find((it) => it.resolvedDate)?.resolvedDate;
+    const firstDate = firstResolved ? new Date(firstResolved + "T00:00:00") : null;
+    const offsetDays = firstDate && todayLocal.getTime() - firstDate.getTime() > 6 * 86400000
+      ? Math.round((todayLocal.getTime() - firstDate.getTime()) / 86400000)
+      : 0;
+
+    return sorted.map((it, i) => {
+      let resolvedDate = it.resolvedDate;
+      if (offsetDays > 0 && resolvedDate) {
+        const d = new Date(resolvedDate + "T00:00:00");
+        d.setDate(d.getDate() + offsetDays);
+        resolvedDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      }
+      return { ...it, resolvedDate, _i: i, _d: parseDate(resolvedDate) };
+    });
   }, [itemsWithIds, overrides]);
 
   const weeks = useMemo(() => {
