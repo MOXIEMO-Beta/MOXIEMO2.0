@@ -130,10 +130,18 @@ export default function Social() {
     return () => { void supabase.removeChannel(channel); };
   }, [user, loadPendingCount]);
 
-  // Load history only when that tab is active
+  // Load history + sync analytics when that tab is active
   useEffect(() => {
     if (panelTab === "history" && user) {
       loadHistory();
+      // Trigger analytics sync in background so metrics populate without user going to Analytics page
+      supabase.auth.getSession().then(({ data: { session } }) => {
+        if (!session?.access_token) return;
+        supabase.functions.invoke("fetch-social-analytics", {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+          body: { days: 30 },
+        }).then(() => loadHistory()); // reload after sync lands
+      });
     }
   }, [panelTab, user, loadHistory]);
 
