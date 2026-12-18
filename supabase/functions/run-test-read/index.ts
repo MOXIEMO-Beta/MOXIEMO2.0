@@ -130,7 +130,21 @@ Deno.serve(async (req) => {
 
   const force: boolean = body?.force === true;
 
-  // Load the user's strategy for context
+  // Resolve brand — all queries use brand_id when present, user_id otherwise
+  const { data: brandRow } = await admin
+    .from("brands")
+    .select("id")
+    .eq("owner_id", userId)
+    .limit(1)
+    .maybeSingle();
+  const brandId: string | null = brandRow?.id ?? null;
+
+  function scopeQ(q: any) {
+    return brandId ? q.eq("brand_id", brandId) : q.eq("user_id", userId);
+  }
+  const brandScope = brandId ? { brand_id: brandId } : {};
+
+  // Load the user's strategy for context (strategy is always user-scoped)
   const { data: strategyData } = await admin
     .from("strategies")
     .select("positioning_statement, brand_voice")
@@ -142,17 +156,19 @@ Deno.serve(async (req) => {
 
   // Batch-fetch all published posts + their analytics in 2 queries (no N+1)
   const [postsRes, analyticsRes, existingReadsRes] = await Promise.all([
-    admin
-      .from("social_posts")
-      .select("id, platforms, content_by_platform, topic, published_at, pillar")
-      .eq("user_id", userId)
-      .eq("status", "published")
-      .not("published_at", "is", null),
-    admin
-      .from("social_analytics")
-      .select("post_id, platform, impressions, engagement_rate, likes, comments, shares, fetched_at")
-      .eq("user_id", userId)
-      .order("fetched_at", { ascending: false }),
+    scopeQ(
+      admin
+        .from("social_posts")
+        .select("id, platforms, content_by_platform, topic, published_at, pillar")
+        .eq("status", "published")
+        .not("published_at", "is", null)
+    ),
+    scopeQ(
+      admin
+        .from("social_analytics")
+        .select("post_id, platform, impressions, engagement_rate, likes, comments, shares, fetched_at")
+        .order("fetched_at", { ascending: false })
+    ),
     admin
       .from("test_reads")
       .select("post_id, read_day")
@@ -218,6 +234,7 @@ Deno.serve(async (req) => {
       comments: a?.comments ?? null,
       shares: a?.shares ?? null,
       read_at: new Date().toISOString(),
+      ...brandScope,
     };
   });
 
@@ -300,6 +317,7 @@ Deno.serve(async (req) => {
         evidence_strength: strength,
         what_changed: whatChanged,
         metrics_snapshot: metricsSnapshot,
+        ...brandScope,
       };
 
       newLearnings.push(record);
@@ -310,13 +328,14 @@ Deno.serve(async (req) => {
     await admin.from("learning_records").insert(newLearnings);
   }
 
-  // Return all learning_records for this user so the UI can render them
-  const { data: allRecords } = await admin
-    .from("learning_records")
-    .select("*")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(50);
+  // Return all learning_records for this user/brand so the UI can render them
+  const { data: allRecords } = await scopeQ(
+    admin
+      .from("learning_records")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(50)
+  );
 
   return json(200, {
     ok: true,

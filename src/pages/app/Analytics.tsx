@@ -273,7 +273,7 @@ export default function Analytics() {
     const [postsRes, contentItemsRes, analyticsRes, strategyRes, profileRes] = await Promise.all([
       (brandId ? supabase.from("social_posts").select("id,platforms,content_by_platform,pillar,status,published_at,topic,platform_post_ids").eq("brand_id", brandId) : supabase.from("social_posts").select("id,platforms,content_by_platform,pillar,status,published_at,topic,platform_post_ids").eq("user_id", user.id)).order("created_at", { ascending: false }).limit(1000),
       (brandId ? supabase.from("content_items").select("id,platform,body,status,published_at,topic").eq("brand_id", brandId) : supabase.from("content_items").select("id,platform,body,status,published_at,topic").eq("user_id", user.id)).order("created_at", { ascending: false }).limit(1000),
-      supabase.from("social_analytics").select("post_id,platform,impressions,reach,likes,comments,shares,engagement_rate,fetched_at").eq("user_id", user.id).order("fetched_at", { ascending: false }).limit(1000),
+      (brandId ? supabase.from("social_analytics").select("post_id,platform,impressions,reach,likes,comments,shares,engagement_rate,fetched_at").eq("brand_id", brandId) : supabase.from("social_analytics").select("post_id,platform,impressions,reach,likes,comments,shares,engagement_rate,fetched_at").eq("user_id", user.id)).order("fetched_at", { ascending: false }).limit(1000),
       (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", user.id)).maybeSingle(),
       supabase.from("profiles").select("onboarding_goal,onboarding_timeframe_days").eq("id", user.id).maybeSingle(),
     ]);

@@ -1116,9 +1116,9 @@ function MediaPanel({ userId, postId, onClose, onAttached }: {
     if (tab !== "stock" || !userId) return;
     let cancelled = false;
     (async () => {
-      // Determine if we have enhanced_foundation for this user
-      const { data: strat } = await supabase
-        .from("strategies").select("enhanced_foundation").eq("user_id", userId).maybeSingle();
+      // Determine if we have enhanced_foundation for this user/brand
+      const stratQ = supabase.from("strategies").select("enhanced_foundation");
+      const { data: strat } = await (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", userId)).maybeSingle();
       const ef = (strat as any)?.enhanced_foundation;
       const hasStrategy = ef && typeof ef === "object" && Object.keys(ef).length > 0;
       if (cancelled) return;
@@ -1583,7 +1583,8 @@ function ComposeBlock({
 
   useEffect(() => {
     if (!userId) return;
-    supabase.from("strategies").select("*").eq("user_id", userId).maybeSingle()
+    const stratQ2 = supabase.from("strategies").select("*");
+    (brandId ? stratQ2.eq("brand_id", brandId) : stratQ2.eq("user_id", userId)).maybeSingle()
       .then(({ data }) => setStrategy((data as any) ?? {}));
   }, [userId]);
 

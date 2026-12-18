@@ -47,14 +47,32 @@ Deno.serve(async (req) => {
     const days: number = Number(body?.days ?? 30);
     const forceRefresh: boolean = body?.forceRefresh === true;
 
+    // Resolve the user's primary brand once — all subsequent queries use brand_id
+    // when available, falling back to user_id for accounts without a brand.
+    const { data: brandRow } = await admin
+      .from("brands")
+      .select("id")
+      .eq("owner_id", userId)
+      .limit(1)
+      .maybeSingle();
+    const brandId: string | null = brandRow?.id ?? null;
+
+    // Helper: scope a social_posts query to this user's posts (brand or personal)
+    function scopePosts(q: any) {
+      return brandId ? q.eq("brand_id", brandId) : q.eq("user_id", userId);
+    }
+
+    // Helper: extra field to include in social_analytics upsert rows
+    const brandScope = brandId ? { brand_id: brandId } : {};
+
     // Check if we have fresh data already (15-min TTL).
     // Always bypass cache if any published post has no analytics row yet.
     if (!forceRefresh) {
       const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
-      const { data: recentAnalytics } = await admin
-        .from("social_analytics")
-        .select("fetched_at, post_id")
-        .eq("user_id", userId)
+      const analyticsQ = brandId
+        ? admin.from("social_analytics").select("fetched_at, post_id").eq("brand_id", brandId)
+        : admin.from("social_analytics").select("fetched_at, post_id").eq("user_id", userId);
+      const { data: recentAnalytics } = await analyticsQ
         .order("fetched_at", { ascending: false })
         .limit(100);
 
@@ -63,12 +81,9 @@ Deno.serve(async (req) => {
         const age = Date.now() - mostRecentFetch;
         if (age < CACHE_TTL_MS) {
           // Check if any published post in the window has no analytics row
-          const { data: publishedPosts } = await admin
-            .from("social_posts")
-            .select("id")
-            .eq("user_id", userId)
-            .eq("status", "published")
-            .gte("published_at", cutoff);
+          const { data: publishedPosts } = await scopePosts(
+            admin.from("social_posts").select("id").eq("status", "published").gte("published_at", cutoff)
+          );
           const analyzedIds = new Set((recentAnalytics).map((r: any) => r.post_id));
           const hasUncovered = (publishedPosts ?? []).some((p: any) => !analyzedIds.has(p.id));
           if (!hasUncovered) {
@@ -143,12 +158,11 @@ Deno.serve(async (req) => {
         const allZernioIds = [...zernioIdToPlatform.keys()];
         const zernioIdToOurId: Map<string, string> = new Map();
         if (allZernioIds.length > 0) {
-          // Fetch all social_posts for this user and filter in memory — avoids
+          // Fetch all social_posts for this user/brand and filter in memory — avoids
           // per-row jsonb queries which Supabase can't batch with .contains().
-          const { data: allSocialPosts } = await admin
-            .from("social_posts")
-            .select("id, platform_post_ids")
-            .eq("user_id", userId);
+          const { data: allSocialPosts } = await scopePosts(
+            admin.from("social_posts").select("id, platform_post_ids")
+          );
           for (const sp of allSocialPosts ?? []) {
             const pids = sp.platform_post_ids as Record<string, unknown> | null;
             if (!pids) continue;
@@ -194,6 +208,7 @@ Deno.serve(async (req) => {
               shares,
               engagement_rate: engRate,
               fetched_at: fetchedAt,
+              ...brandScope,
             });
           }
         }
@@ -256,12 +271,13 @@ Deno.serve(async (req) => {
       //    that has a linkedin platform_post_id and was published within the window.
       try {
         const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
-        const { data: liPosts } = await admin
-          .from("social_posts")
-          .select("id, platform_post_ids, published_at")
-          .eq("user_id", userId)
-          .eq("status", "published")
-          .gte("published_at", cutoff);
+        const { data: liPosts } = await scopePosts(
+          admin
+            .from("social_posts")
+            .select("id, platform_post_ids, published_at")
+            .eq("status", "published")
+            .gte("published_at", cutoff)
+        );
 
         for (const sp of liPosts ?? []) {
           const pids = sp.platform_post_ids as Record<string, unknown> | null;
@@ -324,7 +340,19 @@ Deno.serve(async (req) => {
           const clicks = Number(el.clickCount ?? 0);
           const engagement = impressions > 0 ? Math.round(((likes + comments + clicks) / impressions) * 10000) / 100 : 0;
           if (impressions > 0 || likes > 0) {
-            upsertRows.push({ user_id: userId, post_id: sp.id, platform: "linkedin", impressions, reach: impressions, likes, comments, shares: Number(el.shareCount ?? 0), engagement_rate: engagement, fetched_at: fetchedAt });
+            upsertRows.push({
+              user_id: userId,
+              post_id: sp.id,
+              platform: "linkedin",
+              impressions,
+              reach: impressions,
+              likes,
+              comments,
+              shares: Number(el.shareCount ?? 0),
+              engagement_rate: engagement,
+              fetched_at: fetchedAt,
+              ...brandScope,
+            });
           }
         }
       } catch (e) {

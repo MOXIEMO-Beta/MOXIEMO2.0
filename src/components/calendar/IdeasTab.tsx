@@ -44,6 +44,7 @@ export default function IdeasTab({ ctx }: { ctx: any }) {
       });
       if (handleGenerationResponse(data, error)) return;
       if (error) throw error;
+      if ((data as any)?.error) throw new Error(String((data as any).error));
       const newIdeas = (data as any)?.ideas ?? [];
       // Persist
       if (newIdeas.length > 0) {
