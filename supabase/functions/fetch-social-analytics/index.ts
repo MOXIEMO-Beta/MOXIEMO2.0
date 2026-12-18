@@ -47,19 +47,33 @@ Deno.serve(async (req) => {
     const days: number = Number(body?.days ?? 30);
     const forceRefresh: boolean = body?.forceRefresh === true;
 
-    // Check if we have fresh data already (15-min TTL)
+    // Check if we have fresh data already (15-min TTL).
+    // Always bypass cache if any published post has no analytics row yet.
     if (!forceRefresh) {
-      const { data: recent } = await admin
+      const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+      const { data: recentAnalytics } = await admin
         .from("social_analytics")
-        .select("fetched_at")
+        .select("fetched_at, post_id")
         .eq("user_id", userId)
         .order("fetched_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (recent?.fetched_at) {
-        const age = Date.now() - new Date(recent.fetched_at).getTime();
+        .limit(100);
+
+      if (recentAnalytics && recentAnalytics.length > 0) {
+        const mostRecentFetch = new Date(recentAnalytics[0].fetched_at).getTime();
+        const age = Date.now() - mostRecentFetch;
         if (age < CACHE_TTL_MS) {
-          return json(200, { cached: true, message: "Using cached analytics data" });
+          // Check if any published post in the window has no analytics row
+          const { data: publishedPosts } = await admin
+            .from("social_posts")
+            .select("id")
+            .eq("user_id", userId)
+            .eq("status", "published")
+            .gte("published_at", cutoff);
+          const analyzedIds = new Set((recentAnalytics).map((r: any) => r.post_id));
+          const hasUncovered = (publishedPosts ?? []).some((p: any) => !analyzedIds.has(p.id));
+          if (!hasUncovered) {
+            return json(200, { cached: true, message: "Using cached analytics data" });
+          }
         }
       }
     }
@@ -257,41 +271,61 @@ Deno.serve(async (req) => {
           const urn = String(pids.linkedin ?? pids.linkedin_post_id ?? "");
           if (!urn.startsWith("urn:li:")) continue;
 
-          // Try ugcPostStatistics first (works for ugcPost URNs), fall back to shareStatistics
+          // LinkedIn stat endpoints differ by URN type:
+          // ugcPost URN → /v2/ugcPostStatistics?q=ugcPost&ugcPost=<urn>
+          // share URN   → /v2/shareStatistics?q=shares&shares=List(<urn>)
           const isUgc = urn.startsWith("urn:li:ugcPost:");
-          const statEndpoint = isUgc
-            ? `https://api.linkedin.com/rest/ugcPostStatistics?q=ugcPost&ugcPost=${encodeURIComponent(urn)}&timeIntervals.timeGranularityType=ALL&timeIntervals.timeRange.start=0&timeIntervals.timeRange.end=9999999999999`
-            : `https://api.linkedin.com/rest/organizationalEntityShareStatistics?q=organizationalEntity&organizationalEntity=${encodeURIComponent(urn)}&timeIntervals.timeGranularityType=ALL`;
+          const isShare = urn.startsWith("urn:li:share:");
 
-          // Simpler: use the v2 share stats endpoint which works for both
-          const shareStatsUrl = `https://api.linkedin.com/v2/shareStatistics?q=shares&shares=List(${encodeURIComponent(urn)})`;
+          let el: Record<string, unknown> = {};
 
-          const r = await fetch(shareStatsUrl, { headers: liHeaders }).catch(() => null);
-          if (!r || !r.ok) {
-            // Try ugcPost stats as fallback
-            const r2 = await fetch(
-              `https://api.linkedin.com/v2/ugcPostStatistics?q=ugcPosts&ugcPosts=List(${encodeURIComponent(urn)})`,
+          if (isUgc) {
+            const r = await fetch(
+              `https://api.linkedin.com/v2/ugcPostStatistics?q=ugcPost&ugcPost=${encodeURIComponent(urn)}`,
               { headers: liHeaders }
             ).catch(() => null);
-            if (!r2 || !r2.ok) continue;
-            const d2 = await r2.json().catch(() => ({}));
-            const el = (d2?.elements ?? [])[0]?.totalShareStatistics ?? {};
-            const impressions = Number(el.impressionCount ?? 0);
-            const likes = Number(el.likeCount ?? 0);
-            const comments = Number(el.commentCount ?? 0);
-            const clicks = Number(el.clickCount ?? 0);
-            const engagement = impressions > 0 ? Math.round(((likes + comments + clicks) / impressions) * 10000) / 100 : 0;
-            upsertRows.push({ user_id: userId, post_id: sp.id, platform: "linkedin", impressions, reach: impressions, likes, comments, shares: Number(el.shareCount ?? 0), engagement_rate: engagement, fetched_at: fetchedAt });
-            continue;
+            if (r?.ok) {
+              const d = await r.json().catch(() => ({}));
+              el = (d?.elements ?? [])[0]?.totalShareStatistics ?? {};
+            }
+          } else if (isShare) {
+            const r = await fetch(
+              `https://api.linkedin.com/v2/shareStatistics?q=shares&shares=List(${encodeURIComponent(urn)})`,
+              { headers: liHeaders }
+            ).catch(() => null);
+            if (r?.ok) {
+              const d = await r.json().catch(() => ({}));
+              el = (d?.elements ?? [])[0]?.totalShareStatistics ?? {};
+            }
+          } else {
+            // Unknown URN type — try ugcPost first, fall back to shareStatistics
+            const r1 = await fetch(
+              `https://api.linkedin.com/v2/ugcPostStatistics?q=ugcPost&ugcPost=${encodeURIComponent(urn)}`,
+              { headers: liHeaders }
+            ).catch(() => null);
+            if (r1?.ok) {
+              const d = await r1.json().catch(() => ({}));
+              el = (d?.elements ?? [])[0]?.totalShareStatistics ?? {};
+            } else {
+              const r2 = await fetch(
+                `https://api.linkedin.com/v2/shareStatistics?q=shares&shares=List(${encodeURIComponent(urn)})`,
+                { headers: liHeaders }
+              ).catch(() => null);
+              if (r2?.ok) {
+                const d = await r2.json().catch(() => ({}));
+                el = (d?.elements ?? [])[0]?.totalShareStatistics ?? {};
+              }
+            }
           }
-          const d = await r.json().catch(() => ({}));
-          const el = (d?.elements ?? [])[0]?.totalShareStatistics ?? {};
+
           const impressions = Number(el.impressionCount ?? 0);
           const likes = Number(el.likeCount ?? 0);
           const comments = Number(el.commentCount ?? 0);
           const clicks = Number(el.clickCount ?? 0);
           const engagement = impressions > 0 ? Math.round(((likes + comments + clicks) / impressions) * 10000) / 100 : 0;
-          upsertRows.push({ user_id: userId, post_id: sp.id, platform: "linkedin", impressions, reach: impressions, likes, comments, shares: Number(el.shareCount ?? 0), engagement_rate: engagement, fetched_at: fetchedAt });
+          if (impressions > 0 || likes > 0) {
+            upsertRows.push({ user_id: userId, post_id: sp.id, platform: "linkedin", impressions, reach: impressions, likes, comments, shares: Number(el.shareCount ?? 0), engagement_rate: engagement, fetched_at: fetchedAt });
+          }
         }
       } catch (e) {
         console.error("[fetch-social-analytics] per-post LinkedIn stats failed", e);
