@@ -41,6 +41,12 @@ const GROUPS: { key: PRDGroup; label: string; paidOnly: boolean }[] = [
   { key: "how-you-grow",    label: "How you grow",    paidOnly: true },
 ];
 
+function toWordList(val: unknown): string[] {
+  if (!val) return [];
+  const raw = Array.isArray(val) ? val.map(String) : [String(val)];
+  return raw.flatMap((s) => s.includes(",") ? s.split(",") : [s]).map((s) => s.trim()).filter(Boolean);
+}
+
 function SkeletonCard() {
   return (
     <div style={{
@@ -508,20 +514,8 @@ export default function Strategy() {
           ? [vg.sentenceStructure]
           : [],
         fullExample: vg.sentenceStructure?.example || "",
-        wordsToUse: Array.isArray(vg.vocabulary?.use) && vg.vocabulary.use.length > 0
-          ? vg.vocabulary.use
-          : Array.isArray(ef.vocabulary?.use) && ef.vocabulary.use.length > 0
-          ? ef.vocabulary.use
-          : [],
-        wordsToAvoid: Array.isArray(vg.vocabulary?.avoid) && vg.vocabulary.avoid.length > 0
-          ? vg.vocabulary.avoid
-          : Array.isArray(ef.vocabulary?.avoid) && ef.vocabulary.avoid.length > 0
-          ? ef.vocabulary.avoid
-          : Array.isArray(s?.avoid_phrases)
-          ? s.avoid_phrases
-          : typeof s?.avoid_phrases === "string" && s.avoid_phrases
-          ? s.avoid_phrases.split(/[,;]+/).map((x: string) => x.trim()).filter(Boolean)
-          : [],
+        wordsToUse: toWordList(vg.vocabulary?.use ?? ef.vocabulary?.use),
+        wordsToAvoid: toWordList(vg.vocabulary?.avoid ?? ef.vocabulary?.avoid ?? s?.avoid_phrases),
         toneByPlatform: vg.toneByPlatform || {},
         voiceExamples: vg.voiceExamples || {},
         neverSoundLikeRich: vg.neverSoundLike || [],

@@ -29,19 +29,20 @@ export function VoiceTab() {
     : [];
   const fullExample: string = vg.sentenceStructure?.example || "";
 
-  // Vocabulary
-  const wordsToUse: string[] = Array.isArray(vg.vocabulary?.use)
-    ? vg.vocabulary.use
-    : Array.isArray(vg.vocabulary)
-    ? vg.vocabulary
-    : [];
-  const wordsToAvoid: string[] = Array.isArray(vg.vocabulary?.avoid)
-    ? vg.vocabulary.avoid
-    : Array.isArray(strategy?.avoid_phrases)
-    ? strategy.avoid_phrases
-    : typeof strategy?.avoid_phrases === "string" && strategy.avoid_phrases
-    ? [strategy.avoid_phrases]
-    : [];
+  // Normalise a vocabulary value into individual word/phrase tokens.
+  // Handles: string[], string (comma-separated), or array with one joined string.
+  function toWordList(val: unknown): string[] {
+    if (!val) return [];
+    const raw: string[] = Array.isArray(val) ? val.map(String) : [String(val)];
+    // If any element contains commas it was stored as a single joined string — split it.
+    const split = raw.flatMap((s) => s.includes(",") ? s.split(",") : [s]);
+    return split.map((s) => s.trim()).filter(Boolean);
+  }
+
+  const wordsToUse: string[] = toWordList(vg.vocabulary?.use ?? vg.vocabulary);
+  const wordsToAvoid: string[] = toWordList(
+    vg.vocabulary?.avoid ?? strategy?.avoid_phrases
+  );
 
   // Tone by platform — handle both string and {tone, mode, example} shapes
   const toneByPlatform: Record<string, any> = vg.toneByPlatform || {};
@@ -158,7 +159,7 @@ export function VoiceTab() {
               </div>
               <div className="flex flex-wrap gap-2">
                 {wordsToAvoid.map((w, i) => (
-                  <Badge key={i} variant="secondary" className="text-xs line-through opacity-60">{w}</Badge>
+                  <Badge key={i} variant="outline" className="text-xs border-red-200 text-red-500 bg-red-50">{w}</Badge>
                 ))}
               </div>
             </Card>
