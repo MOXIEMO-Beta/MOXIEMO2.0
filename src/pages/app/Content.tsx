@@ -263,6 +263,7 @@ export default function Content() {
   const [copyState, setCopyState] = useState(false);
   const [savedState, setSavedState] = useState(false);
   const [queuedState, setQueuedState] = useState(false);
+  const autoGeneratePending = useRef(false);
   const [queueConfirmOpen, setQueueConfirmOpen] = useState(false);
 
   function handleQueueClick() {
@@ -304,6 +305,7 @@ export default function Content() {
     const qpContentType = searchParams.get("contentType");
     const qpRewriteBody = searchParams.get("rewrite_body");
     const qpTopic = searchParams.get("topic");
+    const qpAutoGenerate = searchParams.get("autoGenerate") === "true";
     if (!qpPlatform && !qpCampaign && !qpCampaignId && !qpPrompt && !qpPillar && !qpTheme && !qpContentType && !qpRewriteBody) return;
 
     // Rewrite flow: pre-fill topic and show existing content as the base
@@ -341,6 +343,7 @@ export default function Content() {
     }
     if (qpPrompt) {
       setTopic(qpPrompt);
+      if (qpAutoGenerate) autoGeneratePending.current = true;
     }
     if (qpContentType) {
       setContentType(qpContentType);
@@ -383,6 +386,16 @@ export default function Content() {
     const i = setInterval(() => setDotCount((c) => (c % 3) + 1), 400);
     return () => clearInterval(i);
   }, [generating]);
+
+  // Auto-generate when arriving from Growth Ideas with ?autoGenerate=true
+  // Wait until strategy and topic are both ready before firing.
+  useEffect(() => {
+    if (!autoGeneratePending.current) return;
+    if (!strategy || !topic.trim()) return;
+    autoGeneratePending.current = false;
+    void handleGenerate();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [strategy, topic]);
 
   useEffect(() => {
     if (!user) return;

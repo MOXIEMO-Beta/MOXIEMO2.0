@@ -133,7 +133,10 @@ export default function IdeasTab({ ctx }: { ctx: any }) {
   function actionRoute(channel: string, prompt?: string) {
     if (channel === "email") return "/app/email";
     const params = new URLSearchParams();
-    if (prompt) params.set("prompt", prompt);
+    if (prompt) {
+      params.set("prompt", prompt);
+      params.set("autoGenerate", "true");
+    }
     const platformSlug = channel === "linkedin" ? "linkedin"
       : channel === "instagram" ? "instagram"
       : channel === "facebook" ? "facebook"
