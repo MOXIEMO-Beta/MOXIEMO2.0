@@ -1036,7 +1036,7 @@ function GenerateModal({
                       background: "#22C55E",
                     }}
                   />
-                  Generated
+                  Ready
                 </span>
                 <span style={{ fontSize: 11, color: "#9A9896" }}>{wordCount} words</span>
               </div>

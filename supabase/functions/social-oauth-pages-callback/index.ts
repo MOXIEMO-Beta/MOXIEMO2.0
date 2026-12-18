@@ -90,6 +90,7 @@ Deno.serve(async (req) => {
       return Response.redirect(appRedirect(`/app/settings?pages_error=not_configured#integrations-section`), 302);
     }
 
+    console.log("[pages-cb] step1: exchanging token, redirectUri=", redirectUri, "clientId=", clientId?.slice(0,8));
     const tokenRes = await fetch("https://www.linkedin.com/oauth/v2/accessToken", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -101,12 +102,13 @@ Deno.serve(async (req) => {
         client_secret: clientSecret,
       }),
     });
+    const tokenTxt = await tokenRes.text();
+    console.log("[pages-cb] step1 result:", tokenRes.status, tokenTxt.slice(0, 200));
     if (!tokenRes.ok) {
-      const txt = await tokenRes.text();
-      console.error("Pages token exchange failed", tokenRes.status, txt);
       return Response.redirect(appRedirect(`/app/settings?pages_error=token_exchange_failed#integrations-section`), 302);
     }
-    const token = await tokenRes.json();
+    let token: any = {};
+    try { token = JSON.parse(tokenTxt); } catch { return Response.redirect(appRedirect(`/app/settings?pages_error=token_exchange_failed#integrations-section`), 302); }
     const accessToken = token.access_token as string;
     console.log("pages-callback granted scope:", token.scope ?? "(none returned)");
     const expiresAt = token.expires_in
@@ -343,8 +345,9 @@ Deno.serve(async (req) => {
     );
   } catch (err) {
     console.error("social-oauth-pages-callback error", err);
+    const msg = encodeURIComponent((err as Error)?.message?.slice(0, 80) ?? "unknown");
     return Response.redirect(
-      appRedirect(`/app/settings?pages_error=callback_failed#integrations-section`),
+      appRedirect(`/app/settings?pages_error=callback_failed&pages_detail=${msg}#integrations-section`),
       302,
     );
   }

@@ -420,7 +420,7 @@ export default function Content() {
     };
   }, [user, brandId]);
 
-  const drafts = useMemo(() => items.filter((i) => i.status === "draft"), [items]);
+  const drafts = useMemo(() => items.filter((i) => i.status === "draft" || i.status === "published"), [items]);
 
   const pillars: string[] = useMemo(() => {
     const raw = strategy?.content_pillars;
@@ -801,7 +801,7 @@ export default function Content() {
           {[
             { v: "calendar", label: "Content Calendar" },
             { v: "generate", label: "Generate" },
-            { v: "drafts", label: `Drafts${drafts.length > 0 ? ` (${drafts.length})` : ""}` },
+            { v: "drafts", label: `My Content${drafts.length > 0 ? ` (${drafts.length})` : ""}` },
             { v: "repurpose", label: "Repurpose" },
           ].map((t) => (
             <TabsTrigger
@@ -1170,7 +1170,7 @@ export default function Content() {
           ) : drafts.length === 0 ? (
             <EmptyState
               emoji="📝"
-              heading="No drafts yet"
+              heading="No content yet"
               body="Generate content and save it as a draft to continue editing later."
               ctaLabel="Generate content →"
               onCta={() => setTab("generate")}
