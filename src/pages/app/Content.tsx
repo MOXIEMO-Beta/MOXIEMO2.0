@@ -323,7 +323,7 @@ export default function Content() {
         setPlatform(mapped);
         setLockedMeta({ platform: mapped, contentType: "My take / Opinion" });
       }
-      setTab("create");
+      setTab("generate");
       setTimeout(() => outputRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
     }
 
@@ -343,7 +343,10 @@ export default function Content() {
     }
     if (qpPrompt) {
       setTopic(qpPrompt);
-      if (qpAutoGenerate) autoGeneratePending.current = true;
+      if (qpAutoGenerate) {
+        autoGeneratePending.current = true;
+        setTab("generate");
+      }
     }
     if (qpContentType) {
       setContentType(qpContentType);
