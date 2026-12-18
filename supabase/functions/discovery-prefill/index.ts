@@ -1,5 +1,5 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { requireAuth, unauthorizedResponse } from "../_shared/auth-guard.ts";
+import { assertSafePublicUrl, safeFetch } from "../_shared/safe-url.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
@@ -40,24 +40,18 @@ function htmlToText(html: string): string {
 }
 
 async function fetchUrlText(url: string, timeoutMs = 8000): Promise<string> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const r = await fetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; MoxiemoBot/1.0)" },
-      redirect: "follow",
-      signal: controller.signal,
-    });
-    if (!r.ok) throw new Error(`Fetch ${url} → ${r.status}`);
-    // Only follow on-domain redirects (avoid social-login walls etc.)
-    const finalUrl = new URL(r.url);
-    const origUrl = new URL(url);
-    if (finalUrl.host !== origUrl.host) throw new Error("Off-domain redirect");
-    const html = await r.text();
-    return htmlToText(html).slice(0, 20000);
-  } finally {
-    clearTimeout(timer);
-  }
+  const origUrl = assertSafePublicUrl(url);
+  const r = await safeFetch(
+    origUrl.toString(),
+    { headers: { "User-Agent": "Mozilla/5.0 (compatible; MoxiemoBot/1.0)" } },
+    { timeoutMs, maxRedirects: 4 },
+  );
+  if (!r.ok) throw new Error(`Fetch ${url} → ${r.status}`);
+  // Only follow on-domain redirects (avoid social-login walls etc.)
+  const finalUrl = assertSafePublicUrl(r.url || origUrl.toString());
+  if (finalUrl.host !== origUrl.host) throw new Error("Off-domain redirect");
+  const html = await r.text();
+  return htmlToText(html).slice(0, 20000);
 }
 
 const SUBPATHS = [
@@ -116,7 +110,7 @@ async function extractBrandData(sourceText: string): Promise<any | null> {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "claude-sonnet-4-20250514",
+        model: "claude-sonnet-4-6",
         max_tokens: 1500,
         system: BRAND_SYSTEM,
         messages: [{
@@ -141,7 +135,7 @@ async function extractBrandData(sourceText: string): Promise<any | null> {
   }
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
 
