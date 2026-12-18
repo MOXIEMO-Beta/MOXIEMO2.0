@@ -31,7 +31,7 @@ Deno.serve(async (req) => {
 
     const state = btoa(JSON.stringify({ user_id, redirect_uri: redirectUri, intent }));
 
-    // Community Management scopes: member posting + page admin + analytics
+    // Community Management scopes: member posting + page admin
     const scope = [
       "openid",
       "profile",
@@ -39,7 +39,6 @@ Deno.serve(async (req) => {
       "w_member_social",
       "r_organization_social",
       "rw_organization_admin",
-      "r_member_postAnalytics",
     ].join(" ");
 
     const url =
