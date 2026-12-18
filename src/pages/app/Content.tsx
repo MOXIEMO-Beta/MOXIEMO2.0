@@ -433,7 +433,7 @@ export default function Content() {
     };
   }, [user, brandId]);
 
-  const drafts = useMemo(() => items.filter((i) => i.status === "draft" || i.status === "published"), [items]);
+  const drafts = useMemo(() => items.filter((i) => ["draft", "published", "queued", "scheduled", "publishing"].includes(i.status)), [items]);
 
   const pillars: string[] = useMemo(() => {
     const raw = strategy?.content_pillars;
@@ -1850,6 +1850,27 @@ function DraftActions({
           </span>
           <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={onDelete} title="Remove from MOXIEMO only — does not delete from LinkedIn">
             <Trash2 className="mr-2 h-3.5 w-3.5" /> Remove from here
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (item.status === "queued" || item.status === "scheduled" || item.status === "publishing") {
+    const label = item.status === "publishing" ? "Sending…"
+      : item.status === "scheduled" ? `Scheduled · ${item.scheduled_for ? new Date(item.scheduled_for).toLocaleDateString() : ""}`
+      : "In Social Queue";
+    const color = item.status === "publishing" ? "text-blue-700 bg-blue-50 border-blue-200"
+      : item.status === "scheduled" ? "text-violet-700 bg-violet-50 border-violet-200"
+      : "text-amber-700 bg-amber-50 border-amber-200";
+    return (
+      <div className="space-y-2 mt-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className={`inline-flex items-center gap-1.5 text-xs font-medium border rounded-md px-2.5 py-1.5 ${color}`}>
+            {label}
+          </span>
+          <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={onDelete}>
+            <Trash2 className="mr-2 h-3.5 w-3.5" /> Delete
           </Button>
         </div>
       </div>
