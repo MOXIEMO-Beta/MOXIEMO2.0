@@ -51,21 +51,35 @@ export function ProtectedRoute({
           return;
         }
 
-        // Existing-user bypass: account pre-dates today and has a strategy.
+        // Existing-user bypass: account pre-dates today and has a strategy OR
+        // completed discovery. Also covers brand-scoped strategies.
         const created = data.created_at ? new Date(data.created_at) : null;
         const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
         if (created && created < startOfToday) {
-          supabase.from("strategies").select("id").eq("user_id", user.id).maybeSingle()
-            .then(({ data: s }) => {
-              if (s) {
-                supabase.from("profiles").update({ onboarding_completed: true }).eq("id", user.id).then(() => {
-                  markOnboardingDone(user.id);
-                  setDbOnboardingDone(true);
-                });
-              } else {
-                setDbOnboardingDone(false);
-              }
-            });
+          Promise.all([
+            // Check strategy by user_id (direct) OR brand ownership
+            supabase.from("strategies").select("id").eq("user_id", user.id).limit(1).maybeSingle(),
+            supabase
+              .from("brands").select("id").eq("owner_id", user.id).limit(1).maybeSingle()
+              .then(({ data: brand }) =>
+                brand?.id
+                  ? supabase.from("strategies").select("id").eq("brand_id", brand.id).limit(1).maybeSingle()
+                  : Promise.resolve({ data: null })
+              ),
+            // Also treat completed discovery as sufficient to bypass onboarding
+            supabase.from("discovery_sessions").select("id").eq("user_id", user.id).eq("status", "completed").limit(1).maybeSingle(),
+          ]).then(([directStrat, brandStrat, discoverySess]) => {
+            const hasStrategy = !!(directStrat.data || (brandStrat as any)?.data);
+            const hasDiscovery = !!(discoverySess.data);
+            if (hasStrategy || hasDiscovery) {
+              supabase.from("profiles").update({ onboarding_completed: true }).eq("id", user.id).then(() => {
+                markOnboardingDone(user.id);
+                setDbOnboardingDone(true);
+              });
+            } else {
+              setDbOnboardingDone(false);
+            }
+          });
         } else {
           setDbOnboardingDone(false);
         }

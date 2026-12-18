@@ -14,6 +14,14 @@ import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
 import ScrollToTop from "./components/ScrollToTop.tsx";
 import { CookieConsent } from "./components/CookieConsent";
 import { PageLoader as BrandedPageLoader } from "./components/ui/PageLoader";
+import { useAuth } from "./hooks/useAuth.tsx";
+
+// Redirect logged-in users to /app, guests to /auth
+function RootRedirect() {
+  const { user, loading } = useAuth();
+  if (loading) return <BrandedPageLoader />;
+  return <Navigate to={user ? "/app" : "/auth"} replace />;
+}
 
 // ── Eagerly loaded: critical path (landing, auth, marketing shell) ──────────
 import Index from "./pages/Index.tsx";
@@ -130,7 +138,7 @@ const App = () => (
             <ChunkErrorBoundary>
             <Suspense fallback={<PageLoader />}>
               <Routes>
-                <Route path="/" element={<Navigate to="/auth" replace />} />
+                <Route path="/" element={<RootRedirect />} />
                 <Route path="/home" element={<Index />} />
                 <Route path="/auth" element={<Auth />} />
                 <Route path="/auth/forgot-password" element={<ForgotPassword />} />
