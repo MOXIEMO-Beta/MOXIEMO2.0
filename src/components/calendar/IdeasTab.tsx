@@ -130,9 +130,17 @@ export default function IdeasTab({ ctx }: { ctx: any }) {
     { icon: Sparkles, title: "Speaking & events", body: "Your themes align with industry conferences. Submit a speaker application to 3 events this quarter.", tag: "Low effort · High credibility" },
   ];
 
-  function actionRoute(channel: string) {
+  function actionRoute(channel: string, prompt?: string) {
     if (channel === "email") return "/app/email";
-    return "/app/content";
+    const params = new URLSearchParams();
+    if (prompt) params.set("prompt", prompt);
+    const platformSlug = channel === "linkedin" ? "linkedin"
+      : channel === "instagram" ? "instagram"
+      : channel === "facebook" ? "facebook"
+      : channel === "twitter" || channel === "x" ? "x"
+      : "linkedin";
+    params.set("platform", platformSlug);
+    return `/app/content?${params.toString()}`;
   }
 
   return (
@@ -168,7 +176,7 @@ export default function IdeasTab({ ctx }: { ctx: any }) {
                 </div>
                 <div className="font-medium text-sm mb-2">{o.idea_text}</div>
                 <div className="text-xs text-muted-foreground mb-3 flex-1">{o.metadata?.insight}</div>
-                <Button size="sm" onClick={() => navigate(actionRoute(o.channel ?? "linkedin"))}>
+                <Button size="sm" onClick={() => navigate(actionRoute(o.channel ?? "linkedin", o.idea_text))}>
                   {o.metadata?.action ?? "Create this"} <ArrowRight className="w-3 h-3" />
                 </Button>
               </Card>
@@ -190,7 +198,7 @@ export default function IdeasTab({ ctx }: { ctx: any }) {
                   <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                   <div className="text-sm truncate">{g.title}</div>
                 </div>
-                <Button size="sm" variant="outline" onClick={() => navigate(actionRoute(g.channel))}>
+                <Button size="sm" variant="outline" onClick={() => navigate(actionRoute(g.channel, g.title))}>
                   {g.action}
                 </Button>
               </Card>
@@ -220,7 +228,7 @@ export default function IdeasTab({ ctx }: { ctx: any }) {
                         <Lightbulb className="w-3 h-3" />
                         {addingPlan === i ? "Saving…" : "Add to plan"}
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => navigate("/app/content")}>
+                      <Button size="sm" variant="outline" onClick={() => navigate(actionRoute("linkedin", e.title))}>
                         <ArrowRight className="w-3 h-3" /> Create content
                       </Button>
                     </div>
