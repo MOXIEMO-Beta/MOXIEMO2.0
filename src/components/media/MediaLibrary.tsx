@@ -340,9 +340,7 @@ export default function MediaLibrary({ userId, mode = "page", onSelect, headerle
 
   const handleFiles = useCallback(
     async (files: File[]) => {
-      for (const f of files) {
-        await handleFile(f);
-      }
+      await Promise.all(files.map((f) => handleFile(f)));
     },
     [handleFile],
   );
@@ -402,6 +400,13 @@ export default function MediaLibrary({ userId, mode = "page", onSelect, headerle
 
   async function confirmDelete() {
     if (!deleteFor) return;
+    // Delete storage file for user-uploaded assets (not Pexels stock photos)
+    if (deleteFor.source !== "pexels") {
+      const path = extractStoragePath(deleteFor.url);
+      if (path) {
+        await supabase.storage.from(STORAGE_BUCKET).remove([path]);
+      }
+    }
     const { error } = await supabase.from("assets").delete().eq("id", deleteFor.id);
     if (error) {
       toast.error(error.message);
