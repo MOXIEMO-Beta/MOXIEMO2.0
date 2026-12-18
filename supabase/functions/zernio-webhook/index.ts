@@ -90,23 +90,30 @@ Deno.serve(async (req) => {
     // Find the social_post by zernio_post_id stored in platform_post_ids
     const { data: posts } = await admin
       .from("social_posts")
-      .select("id, platform_post_ids")
+      .select("id, platform_post_ids, source_content_item_id")
       .contains("platform_post_ids", { zernio_post_id: externalPostId });
 
     // Parallelize per-post updates — jsonb merge requires per-row data so we can't
     // use a single batch UPDATE, but Promise.all eliminates sequential round trips.
     const moxiePlatform = zernioPlatform === "twitter" ? "x" : zernioPlatform;
-    await Promise.all((posts ?? []).map((post) => {
+    await Promise.all((posts ?? []).map(async (post) => {
       const prevIds = (post.platform_post_ids ?? {}) as Record<string, unknown>;
       const nextIds = {
         ...prevIds,
         [moxiePlatform]: event?.data?.platform_post_id ?? externalPostId,
         zernio_post_id: externalPostId,
       };
-      return admin
+      await admin
         .from("social_posts")
         .update({ status: "published", published_at: publishedAt, platform_post_ids: nextIds })
         .eq("id", post.id);
+      // If this social_post was created from a content_item, sync its status too.
+      if (post.source_content_item_id) {
+        await admin
+          .from("content_items")
+          .update({ status: "published", published_at: publishedAt })
+          .eq("id", post.source_content_item_id);
+      }
     }));
 
     return json(200, { ok: true });

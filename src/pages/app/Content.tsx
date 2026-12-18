@@ -743,7 +743,7 @@ export default function Content() {
 
       // Upsert into social_posts so Analytics & Social queue track this publish
       const plainContent = htmlToPlain(it.body ?? "").trim();
-      const platformPostId = data?.platform_post_id ?? data?.id ?? null;
+      const platformPostId = data?.platform_post_id ?? data?.post_id ?? data?.id ?? null;
       await supabase.from("social_posts").upsert(
         {
           user_id: user.id,

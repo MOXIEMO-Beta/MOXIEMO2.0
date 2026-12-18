@@ -32,7 +32,7 @@ type Connection = {
   expires_at: string | null;
 };
 
-type ZernioPlatform = "linkedin" | "instagram" | "facebook" | "x";
+type ZernioPlatform = "instagram" | "facebook" | "x";
 
 function ChannelRow({
   emoji,

@@ -118,10 +118,8 @@ Deno.serve(async (req) => {
       console.warn("[publish-social-post] link rewrite skipped:", linkErr);
     }
 
-    // All platforms now route through Zernio's unified POST /v1/posts endpoint.
-    // Legacy direct-LinkedIn path is preserved as a fallback when the connection
-    // has an access_token stored (pre-Zernio connections).
-    const ZERNIO_SUPPORTED = new Set(["linkedin", "instagram", "facebook", "x", "twitter"]);
+    // Instagram, Facebook, X → Zernio. LinkedIn → direct OAuth path below.
+    const ZERNIO_SUPPORTED = new Set(["instagram", "facebook", "x", "twitter"]);
 
     if (ZERNIO_SUPPORTED.has(platform)) {
       // Resolve the connection to get the Zernio account ID.
@@ -149,28 +147,22 @@ Deno.serve(async (req) => {
         connection = connections[0];
       }
 
-      // If this is a legacy connection with a stored access_token (direct LinkedIn),
-      // fall through to the LinkedIn direct path below.
-      if (platform === "linkedin" && connection?.access_token && connection?.external_provider !== "zernio") {
-        // Fall through to legacy LinkedIn block
-      } else {
-        return await publishViaZernio({
-          supabase,
-          user_id,
-          post,
-          post_id,
-          platform,
-          content,
-          connection,
-        });
-      }
+      return await publishViaZernio({
+        supabase,
+        user_id,
+        post,
+        post_id,
+        platform,
+        content,
+        connection,
+      });
     }
 
     if (platform !== "linkedin") {
       return json({ error: `Platform ${platform} requires a Zernio connection. Connect it in Settings.` }, 400);
     }
 
-    // ── Legacy direct-LinkedIn path (pre-Zernio connections) ──────────────────
+    // ── Direct LinkedIn path (personal + company pages via direct OAuth) ────────
     let connection: any = null;
     if (connection_id) {
       const { data, error } = await supabase
@@ -255,9 +247,8 @@ Deno.serve(async (req) => {
     // Skip DB updates when post_id is absent (inline publish from Campaign Calendar —
     // the caller handles its own social_posts upsert after getting platform_post_id).
     const publishedAt = new Date().toISOString();
-    const key = connection.connection_type === "company"
-      ? `linkedin:org:${connection.organization_id}`
-      : "linkedin";
+    // Always store the URN under "linkedin" so fetch-social-analytics can find it.
+    const key = "linkedin";
     if (post_id) {
       const { count: ciUpdated } = await supabase
         .from("content_items")
@@ -265,6 +256,7 @@ Deno.serve(async (req) => {
         .eq("id", post_id)
         .select("id", { count: "exact", head: true });
       if ((ciUpdated ?? 0) === 0) {
+        // post_id is a social_posts.id — update it directly
         const { error: rpcErr } = await supabase.rpc("merge_platform_post_id", {
           p_post_id: post_id,
           p_key: key,
@@ -280,6 +272,22 @@ Deno.serve(async (req) => {
             status: "published", published_at: publishedAt,
             platform_post_ids: { ...prevIds, [key]: result.id },
           }).eq("id", post_id);
+        }
+      } else {
+        // post_id is a content_items.id — also update the mirrored social_posts row
+        // so fetch-social-analytics can find the platform post URN for metrics.
+        const { data: existing } = await supabase
+          .from("social_posts")
+          .select("id, platform_post_ids")
+          .eq("source_content_item_id", post_id)
+          .maybeSingle();
+        if (existing) {
+          const prevIds = (existing.platform_post_ids ?? {}) as Record<string, unknown>;
+          await supabase.from("social_posts").update({
+            status: "published",
+            published_at: publishedAt,
+            platform_post_ids: { ...prevIds, [key]: result.id },
+          }).eq("id", existing.id);
         }
       }
     }
@@ -516,6 +524,7 @@ async function publishViaZernio(args: {
       .select("id", { count: "exact", head: true });
 
     if ((ciUpdated ?? 0) === 0) {
+      // post_id is a social_posts.id — update it directly
       const { error: rpcZernioErr } = await supabase.rpc("merge_zernio_post_id", {
         p_post_id: post_id,
         p_zernio_post_id: zernioPostId ?? null,
@@ -529,6 +538,20 @@ async function publishViaZernio(args: {
           status: "publishing",
           platform_post_ids: { ...prevIds, zernio_post_id: zernioPostId, zernio_accepted_at: publishingAt },
         }).eq("id", post_id);
+      }
+    } else {
+      // post_id is a content_items.id — also update the mirrored social_posts row
+      const { data: existing } = await supabase
+        .from("social_posts")
+        .select("id, platform_post_ids")
+        .eq("source_content_item_id", post_id)
+        .maybeSingle();
+      if (existing) {
+        const prevIds = (existing.platform_post_ids ?? {}) as Record<string, unknown>;
+        await supabase.from("social_posts").update({
+          status: "publishing",
+          platform_post_ids: { ...prevIds, zernio_post_id: zernioPostId, zernio_accepted_at: publishingAt },
+        }).eq("id", existing.id);
       }
     }
   }

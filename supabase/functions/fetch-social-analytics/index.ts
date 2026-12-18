@@ -103,7 +103,7 @@ Deno.serve(async (req) => {
       (c: any) => c.external_provider === "zernio" && c.external_account_id,
     );
     const directLinkedInConn = (connections ?? []).find(
-      (c: any) => c.platform === "linkedin" && c.external_provider !== "zernio" && c.access_token,
+      (c: any) => c.platform === "linkedin" && c.access_token,
     );
 
     const fetchedAt = new Date().toISOString();
@@ -120,7 +120,7 @@ Deno.serve(async (req) => {
     let engagementRates: number[] = [];
     const upsertRows: any[] = [];
 
-    // ── Zernio analytics (Instagram, Facebook, X, LinkedIn via Zernio) ──────────
+    // ── Zernio analytics (Instagram, Facebook, X) ──────────────────────────────
     if (zernioKey && zernioConnections.length > 0) {
       // Fetch post-level analytics from Zernio
       const accountIds = zernioConnections

@@ -8,7 +8,8 @@
 //   sync       – pull connected Zernio accounts and upsert into social_connections
 //   disconnect – revoke from Zernio and delete the local row
 //
-// Supported platforms: linkedin | instagram | facebook | x | sms
+// Supported platforms: instagram | facebook | x | sms
+// LinkedIn uses its own direct OAuth flow (personal + company pages), not Zernio.
 //
 // Env vars required:
 //   ZERNIO_API_KEY          – Bearer token for Zernio REST API (workspace key)
@@ -26,7 +27,6 @@ const cors = {
 const ZERNIO_BASE = "https://zernio.com/api/v1";
 
 const PLATFORM_MAP: Record<string, string> = {
-  linkedin: "linkedin",
   instagram: "instagram",
   facebook: "facebook",
   x: "twitter",
