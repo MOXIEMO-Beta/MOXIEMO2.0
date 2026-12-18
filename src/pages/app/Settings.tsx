@@ -77,7 +77,7 @@ function ChannelRow({
               onClick={onDisconnect}
               disabled={connecting}
             >
-              Reconnect
+              Disconnect
             </Button>
           </>
         ) : (
@@ -214,6 +214,7 @@ export default function Settings() {
         not_configured: "LinkedIn Pages is not configured. Contact support.",
         token_exchange_failed: "LinkedIn authentication failed. Please try again.",
         acl_lookup_failed: "Could not read your LinkedIn pages. Please try again.",
+        acl_forbidden: "LinkedIn did not grant page access. Make sure you approved all permissions and are a Page Admin.",
         no_pages_found: "No LinkedIn Pages found. Make sure you're an admin of a page.",
         save_failed: "Could not save LinkedIn connection. Please try again.",
         callback_failed: "LinkedIn connection failed. Please try again.",

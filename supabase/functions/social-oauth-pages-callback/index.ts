@@ -211,10 +211,13 @@ Deno.serve(async (req) => {
     let orgUrns: string[] = [];
     if (aclsRes.ok) {
       const acls = await aclsRes.json();
+      console.log("[pages-callback] organizationAcls REST ok, elements:", acls?.elements?.length ?? 0);
       orgUrns = (acls?.elements ?? [])
         .map((el: any) => el?.organization)
         .filter((v: any) => typeof v === "string");
     } else {
+      const restTxt = await aclsRes.text();
+      console.error("[pages-callback] organizationAcls REST failed", aclsRes.status, restTxt);
       // Fallback to legacy v2 endpoint if the rest one fails.
       const legacyRes = await fetch(
         "https://api.linkedin.com/v2/organizationAcls?q=roleAssignee&role=ADMINISTRATOR&state=APPROVED",
@@ -233,14 +236,16 @@ Deno.serve(async (req) => {
       } else {
         const txt = await legacyRes.text();
         console.error("organizationAcls failed", legacyRes.status, txt);
+        // Pass the status code so we can diagnose in the UI
+        const errCode = legacyRes.status === 403 ? "acl_forbidden" : "acl_lookup_failed";
         if (intent === "both" && personalSaved) {
           return Response.redirect(
-            appRedirect(`/app/settings?pages_connected=personal&pages_error=acl_lookup_failed#integrations-section`),
+            appRedirect(`/app/settings?pages_connected=personal&pages_error=${errCode}#integrations-section`),
             302,
           );
         }
         return Response.redirect(
-          appRedirect(`/app/settings?pages_error=acl_lookup_failed#integrations-section`),
+          appRedirect(`/app/settings?pages_error=${errCode}#integrations-section`),
           302,
         );
       }
