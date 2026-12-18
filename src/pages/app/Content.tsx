@@ -1841,6 +1841,21 @@ function DraftActions({
     toast.success(text ? "Copied and marked as posted." : "Marked as posted.");
   }
 
+  if (item.status === "published") {
+    return (
+      <div className="space-y-2 mt-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-2.5 py-1.5">
+            <Check className="h-3.5 w-3.5" /> Published{item.published_at ? ` · ${new Date(item.published_at).toLocaleDateString()}` : ""}
+          </span>
+          <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={onDelete}>
+            <Trash2 className="mr-2 h-3.5 w-3.5" /> Delete
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-2 mt-3">
       <div className="flex items-center gap-2 flex-wrap">
