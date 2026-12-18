@@ -179,7 +179,7 @@ export default function IdeasTab({ ctx }: { ctx: any }) {
                 </div>
                 <div className="font-medium text-sm mb-2">{o.idea_text}</div>
                 <div className="text-xs text-muted-foreground mb-3 flex-1">{o.metadata?.insight}</div>
-                <Button size="sm" onClick={() => navigate(actionRoute(o.channel ?? "linkedin", o.idea_text))}>
+                <Button size="sm" onClick={() => navigate(actionRoute(o.channel ?? "linkedin", [o.idea_text, o.metadata?.insight].filter(Boolean).join("\n\n")))}>
                   {o.metadata?.action ?? "Create this"} <ArrowRight className="w-3 h-3" />
                 </Button>
               </Card>

@@ -388,10 +388,10 @@ export default function Content() {
   }, [generating]);
 
   // Auto-generate when arriving from Growth Ideas with ?autoGenerate=true
-  // Wait until strategy and topic are both ready before firing.
+  // Wait until strategy (with positioning) and topic are both ready.
   useEffect(() => {
     if (!autoGeneratePending.current) return;
-    if (!strategy || !topic.trim()) return;
+    if (!strategy?.positioning_statement || !topic.trim()) return;
     autoGeneratePending.current = false;
     void handleGenerate();
   // eslint-disable-next-line react-hooks/exhaustive-deps
