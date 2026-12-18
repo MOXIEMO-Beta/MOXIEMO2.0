@@ -622,10 +622,12 @@ function TaskGenerationModal({
           .eq("user_id", user.id)
           .eq("topic", task.date + "::" + pKey)
           .maybeSingle();
+        const brief = [task.action, task.contentNote].filter(Boolean).join(" — ") || null;
         if (existing) {
           await supabase.from("social_posts").update({
             content_by_platform: { [pKey]: content.trim() },
             status: "pending_approval",
+            moxie_note: brief,
           }).eq("id", existing.id);
         } else {
           await supabase.from("social_posts").insert({
@@ -635,7 +637,7 @@ function TaskGenerationModal({
             content_by_platform: { [pKey]: content.trim() },
             status: "pending_approval",
             topic: task.date + "::" + pKey,
-            moxie_note: task.action ?? null,
+            moxie_note: brief,
             source: "campaign",
             source_campaign_id: task.campaignId,
           });
@@ -661,6 +663,7 @@ function TaskGenerationModal({
 
       // Create/update a social_posts row so it appears in Social queue
       if (category === "social" && pKey !== "default") {
+        const brief = [task.action, task.contentNote].filter(Boolean).join(" — ") || null;
         await supabase.from("social_posts").upsert(
           {
             user_id: user?.id,
@@ -670,6 +673,7 @@ function TaskGenerationModal({
             status: "scheduled",
             scheduled_at: iso,
             topic: task.action ?? null,
+            moxie_note: brief,
             source: "campaign",
             source_campaign_id: task.campaignId,
           },
@@ -708,6 +712,7 @@ function TaskGenerationModal({
         const platformPostId = !error && data && !data.error
           ? (data.platform_post_id ?? data.id ?? null)
           : null;
+        const brief = [task.action, task.contentNote].filter(Boolean).join(" — ") || null;
         await supabase.from("social_posts").upsert(
           {
             user_id: user?.id,
@@ -717,6 +722,7 @@ function TaskGenerationModal({
             status: platformPostId ? "published" : "pending_approval",
             published_at: platformPostId ? now : null,
             topic: task.action ?? null,
+            moxie_note: brief,
             source: "campaign",
             source_campaign_id: task.campaignId,
             ...(platformPostId ? { platform_post_ids: { [pKey]: platformPostId } } : {}),

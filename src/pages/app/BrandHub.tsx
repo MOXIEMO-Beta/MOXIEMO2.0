@@ -682,7 +682,7 @@ export default function BrandHub() {
 
   if (loading) {
     return (
-      <div style={{ background: C.paper, minHeight: "100vh", padding: "40px 48px" }}>
+      <div className="px-4 sm:px-6 lg:px-10 py-8" style={{ background: C.paper, minHeight: "100vh" }}>
         <div style={{ ...card, height: 80, background: C.border, opacity: 0.4 }} />
         <div style={{ ...card, height: 80, background: C.border, opacity: 0.4 }} />
         <div style={{ ...card, height: 80, background: C.border, opacity: 0.4 }} />
@@ -692,7 +692,7 @@ export default function BrandHub() {
 
   if (!strategy) {
     return (
-      <div style={{ background: C.paper, minHeight: "100vh", padding: "40px 48px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+      <div className="px-4 sm:px-6 lg:px-10 py-8" style={{ background: C.paper, minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
         <p style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 18, color: C.ink, marginBottom: 24 }}>
           No strategy yet. Complete Discovery first.
         </p>
@@ -777,7 +777,7 @@ export default function BrandHub() {
       {/* spin animation for loaders */}
       <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
 
-      <div style={{ background: C.paper, minHeight: "100vh", padding: "40px 48px" }}>
+      <div className="px-4 sm:px-6 lg:px-10 py-8" style={{ background: C.paper, minHeight: "100vh" }}>
         <div style={{ maxWidth: 900, margin: "0 auto" }}>
           <h1 style={h1Style}>Brand Hub</h1>
           <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, marginBottom: 32 }}>

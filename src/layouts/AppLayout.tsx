@@ -78,7 +78,7 @@ export default function AppLayout() {
   }
 
   return (
-    <div className="moxie-app-shell min-h-dvh w-full" style={{ background: "#F7F5F1", minWidth: 390 }}>
+    <div className="moxie-app-shell min-h-dvh w-full" style={{ background: "#F7F5F1" }}>
       <AppSidebar />
       <div className="flex flex-col min-h-dvh" style={{ marginLeft: "var(--sidebar-offset, 0px)" }}>
         <header
@@ -111,7 +111,8 @@ export default function AppLayout() {
                   />
                   <div
                     style={{
-                      position: "absolute", top: 40, right: 0, width: 280,
+                      position: "absolute", top: 40, right: 0,
+                      width: "min(280px, calc(100vw - 24px))",
                       background: "#fff", border: "1px solid #ECEAE5",
                       borderRadius: 12, boxShadow: "0 8px 32px rgba(0,0,0,0.12)",
                       zIndex: 100, overflow: "hidden",
@@ -142,7 +143,7 @@ export default function AppLayout() {
           </div>
         </header>
         {emailUnconfirmed && (
-          <div style={{ background: "#FFF3CD", borderBottom: "1px solid #FDDFA0", padding: "10px 20px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" as const }}>
+          <div className="flex flex-wrap items-center gap-2.5 px-4 sm:px-6 py-2.5" style={{ background: "#FFF3CD", borderBottom: "1px solid #FDDFA0" }}>
             <AlertTriangle size={15} style={{ color: "#92710A", flexShrink: 0 }} />
             <span style={{ fontSize: 13, color: "#6B5109", flex: 1 }}>
               Please confirm your email address. Without it, you will be locked out when your session expires.

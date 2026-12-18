@@ -509,6 +509,7 @@ export default function ReportsTab({ userId, brandId, onSwitchTab, onRepurposePo
     } else {
       const res = await supabase.from("social_analytics").insert({
         user_id: userId,
+        ...(brandId ? { brand_id: brandId } : {}),
         post_id: post.id,
         platform,
         likes,
@@ -526,8 +527,9 @@ export default function ReportsTab({ userId, brandId, onSwitchTab, onRepurposePo
       toast.error("Couldn't save metrics");
       return;
     }
-    // refresh
-    const { data } = await supabase.from("social_analytics").select("*").eq("user_id", userId);
+    // refresh scoped by brand
+    const refetchQ = supabase.from("social_analytics").select("*");
+    const { data } = await (brandId ? refetchQ.eq("brand_id", brandId) : refetchQ.eq("user_id", userId));
     setAnalytics((data as Analytics[]) ?? []);
     setEditingMetricsId(null);
     toast.success("Metrics saved");

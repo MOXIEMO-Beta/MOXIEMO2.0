@@ -667,7 +667,7 @@ export default function Admin() {
   // ── Render ────────────────────────────────────────────────────────────────────
 
   return (
-    <div style={{ background: C.paper, minHeight: "100vh", padding: "36px 48px" }}>
+    <div className="px-4 sm:px-6 lg:px-10 py-8" style={{ background: C.paper, minHeight: "100vh" }}>
       <div style={{ maxWidth: 1100, margin: "0 auto" }}>
 
         {/* Header */}

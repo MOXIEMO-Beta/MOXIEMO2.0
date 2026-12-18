@@ -40,7 +40,8 @@
 @tailwind utilities;
 
 body {
-  min-width: 390px;
+  min-width: 320px;
+  overflow-x: hidden;
 }
 
 :root {

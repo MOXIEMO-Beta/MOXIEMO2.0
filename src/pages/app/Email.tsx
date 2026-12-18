@@ -305,7 +305,7 @@ export default function Email() {
     );
     const segQ = supabase.from("subscriber_segments").select("*");
     const [subsRes, sendsRes, profileRes, strategyRes, segRes] = await Promise.all([
-      (brandId ? subsQ.eq("brand_id", brandId) : subsQ.eq("user_id", user.id)).order("subscribed_at", { ascending: false }),
+      (brandId ? subsQ.eq("brand_id", brandId) : subsQ.eq("user_id", user.id)).order("subscribed_at", { ascending: false }).limit(500),
       (brandId ? sendsQ.eq("brand_id", brandId) : sendsQ.eq("user_id", user.id)).order("sent_at", { ascending: false }),
       supabase
         .from("profiles")
@@ -467,6 +467,7 @@ export default function Email() {
     try {
       const finalBody = bodyWithCta();
       const payload: Record<string, unknown> = { subject, body: finalBody };
+      if (brandId) payload.brand_id = brandId;
       if (audienceMode === "selected") {
         payload.subscriber_ids = Array.from(selectedIds);
       } else if (audienceMode === "segment" && sendSegmentIds.length > 0) {
@@ -526,6 +527,7 @@ export default function Email() {
         : "all";
     const { error } = await supabase.from("email_sends").insert({
       user_id: user.id,
+      ...(brandId ? { brand_id: brandId } : {}),
       subject,
       body: bodyWithCta(),
       status: "scheduled",
@@ -553,6 +555,7 @@ export default function Email() {
         : "all";
     const { error } = await supabase.from("email_sends").insert({
       user_id: user.id,
+      ...(brandId ? { brand_id: brandId } : {}),
       subject,
       body: bodyWithCta(),
       status: "queued",
@@ -612,6 +615,7 @@ export default function Email() {
       subject: item.subject,
       body: item.body,
     };
+    if (brandId) payload.brand_id = brandId;
     if (ids.length > 0) payload.subscriber_ids = ids;
     if (item.segment && item.segment !== "all") payload.segment = item.segment;
     const { data, error } = await supabase.functions.invoke("send-email", { body: payload });
@@ -944,9 +948,9 @@ export default function Email() {
   }
 
   return (
-    <div className="container max-w-5xl py-8 space-y-6">
+    <div className="px-4 sm:px-6 lg:px-10 py-8 max-w-5xl mx-auto space-y-6">
       <div>
-        <h1 className="text-3xl font-bold">Email</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold">Email</h1>
         <p className="text-muted-foreground mt-1">
           Write, generate, and send newsletters to your audience.
         </p>

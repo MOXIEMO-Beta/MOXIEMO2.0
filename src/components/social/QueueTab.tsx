@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -183,11 +183,15 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
     if (!userId) return;
     setLoading(true);
     (async () => {
+      const basePostsQ = supabase
+        .from("social_posts")
+        .select("id, user_id, platforms, content_by_platform, pillar, status, scheduled_at, published_at, approved_at, moxie_note, media_urls, sort_order, created_at")
+        .not("status", "in", '("published","failed")');
+      const scopedPostsQ = brandId
+        ? basePostsQ.eq("brand_id", brandId)
+        : basePostsQ.eq("user_id", userId);
       const [{ data: rows }, { data: conns }] = await Promise.all([
-        supabase
-          .from("social_posts")
-          .select("id, user_id, platforms, content_by_platform, pillar, status, scheduled_at, published_at, approved_at, moxie_note, media_urls, sort_order, created_at")
-          .eq("user_id", userId)
+        scopedPostsQ
           .order("sort_order", { ascending: true })
           .order("scheduled_at", { ascending: true, nullsFirst: false })
           .order("created_at", { ascending: false }),
@@ -341,17 +345,22 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
     return () => { cancelled = true; };
   }, [posts]);
 
-  // Poll while any post is in the "publishing" state so the webhook flip to
-  // published or failed is reflected without a refresh.
+  // Track publishing IDs in a ref so the polling interval doesn't restart on every posts change.
+  const publishingIdsRef = useRef<string[]>([]);
+  useEffect(() => {
+    publishingIdsRef.current = posts.filter((p) => p.status === "publishing").map((p) => p.id);
+  }, [posts]);
+
+  // Poll while any post is in "publishing" state so the webhook flip is reflected without refresh.
   useEffect(() => {
     if (!userId) return;
-    const publishingIds = posts.filter((p) => p.status === "publishing").map((p) => p.id);
-    if (publishingIds.length === 0) return;
     const timer = setInterval(async () => {
+      const ids = publishingIdsRef.current;
+      if (ids.length === 0) return;
       const { data } = await supabase
         .from("social_posts")
         .select("id, status, published_at, platform_post_ids")
-        .in("id", publishingIds);
+        .in("id", ids);
       if (!data) return;
       setPosts((arr) =>
         arr.map((p) => {
@@ -363,11 +372,12 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
       );
     }, 5000);
     return () => clearInterval(timer);
-  }, [posts, userId]);
+  }, [userId]);
 
   const filtered = useMemo(() => {
-    if (filter === "all") return posts;
-    return posts.filter((p) => primaryPlatform(p) === filter);
+    const queued = posts.filter((p) => p.status !== "published" && p.status !== "failed");
+    if (filter === "all") return queued;
+    return queued.filter((p) => primaryPlatform(p) === filter);
   }, [posts, filter]);
 
   async function handleDateChange(post: SocialPost, value: string) {
@@ -1958,74 +1968,102 @@ function EditPostPanel({
   }
 
   return (
-    <div style={{ background: "#F7F5F1", border: "0.5px solid #ECEAE5", borderRadius: 10, padding: 16, marginTop: 8, marginBottom: 8 }}>
-      <div className="flex flex-wrap gap-1.5" style={{ marginBottom: 10 }}>
+    <div style={{
+      background: "#fff",
+      border: "1.5px solid #E85A46",
+      borderRadius: 12,
+      marginTop: 8,
+      overflow: "hidden",
+    }}>
+      {/* Platform selector */}
+      <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "10px 14px", borderBottom: "1px solid #F0EFEC", background: "#FAFAF8" }}>
+        <span style={{ fontSize: 11, fontWeight: 600, color: "#9A9896", marginRight: 4, textTransform: "uppercase", letterSpacing: "0.05em" }}>Platform</span>
         {(["linkedin","instagram","facebook","x"] as Platform[]).map((p) => {
           const meta = PLATFORM_META[p];
           const Icon = meta.Icon;
           const active = platform === p;
           const a = PILL_ACTIVE[p];
           return (
-            <button key={p} onClick={() => setPlatform(p)} className="flex items-center gap-1.5"
+            <button key={p} onClick={() => setPlatform(p)} className="flex items-center gap-1"
               style={{
-                borderRadius: 20, padding: "4px 10px", fontSize: 11, fontWeight: 500, cursor: "pointer",
-                border: active ? `1px solid ${a.border}` : "0.5px solid #ECEAE5",
-                background: active ? a.bg : "#fff",
-                color: active ? a.color : "#6B6860",
-              }}><Icon size={12} /> {meta.label}</button>
+                borderRadius: 20, padding: "3px 10px", fontSize: 11, fontWeight: 500, cursor: "pointer",
+                border: active ? `1.5px solid ${a.border}` : "1px solid #E8E4DD",
+                background: active ? a.bg : "transparent",
+                color: active ? a.color : "#9A9896",
+                transition: "all 0.1s",
+              }}>
+              <Icon size={11} /> {meta.label}
+            </button>
           );
         })}
       </div>
 
-      <textarea
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        style={{
-          background: "#fff", border: "0.5px solid #ECEAE5", borderRadius: 8, padding: 12,
-          fontSize: 13, color: "#0E0F10", lineHeight: 1.6, width: "100%", minHeight: 96, resize: "vertical",
-          outline: "none", fontFamily: "Space Grotesk, sans-serif",
-        }}
-      />
+      {/* Textarea */}
+      <div style={{ padding: "12px 14px 0" }}>
+        <textarea
+          autoFocus
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          style={{
+            background: "transparent",
+            border: "none",
+            padding: 0,
+            fontSize: 13,
+            color: "#0E0F10",
+            lineHeight: 1.65,
+            width: "100%",
+            minHeight: 120,
+            resize: "vertical",
+            outline: "none",
+            fontFamily: "'DM Sans Variable', system-ui, sans-serif",
+            display: "block",
+          }}
+          placeholder="Edit post content…"
+        />
+      </div>
 
+      {/* Attached image preview */}
       {mediaPath && (
-        <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 8 }}>
-          <div style={{ position: "relative", width: 52, height: 52, borderRadius: 6, border: "0.5px solid #ECEAE5", overflow: "hidden", background: "#F0EFEC" }}>
-            {thumbUrl ? (
-              <img src={thumbUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center"><ImageIcon size={16} color="#9A9896" /></div>
-            )}
+        <div style={{ padding: "8px 14px 0", display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ width: 48, height: 48, borderRadius: 6, border: "1px solid #ECEAE5", overflow: "hidden", background: "#F0EFEC", flexShrink: 0 }}>
+            {thumbUrl
+              ? <img src={thumbUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+              : <div className="w-full h-full flex items-center justify-center"><ImageIcon size={14} color="#9A9896" /></div>
+            }
           </div>
           <button onClick={() => setMediaPath(null)} title="Remove image"
-            style={{ border: "0.5px solid #ECEAE5", borderRadius: "50%", width: 22, height: 22, display: "flex", alignItems: "center", justifyContent: "center", background: "#fff" }}>
-            <X size={12} color="#6B6860" />
+            style={{ border: "1px solid #ECEAE5", borderRadius: "50%", width: 22, height: 22, display: "flex", alignItems: "center", justifyContent: "center", background: "#fff", cursor: "pointer" }}>
+            <X size={11} color="#6B6860" />
           </button>
+          <span style={{ fontSize: 11, color: "#9A9896" }}>Image attached</span>
         </div>
       )}
 
-      <div className="flex items-center justify-between" style={{ marginTop: 10 }}>
-        <div className="flex items-center gap-3">
-          <span style={{ fontSize: 11, color: text.length > limit ? "#E85A46" : "#9A9896" }}>{text.length} / {limit}</span>
-          <button onClick={() => setShowLibrary((v) => !v)} className="flex items-center gap-1.5"
-            style={{ border: "0.5px solid #ECEAE5", borderRadius: 20, padding: "5px 12px", fontSize: 12, color: "#6B6860", background: "transparent", cursor: "pointer" }}>
-            <ImageIcon size={12} /> {mediaPath ? "Change image" : "Add image"}
+      {/* Footer: char count + actions */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 14px", borderTop: "1px solid #F0EFEC", marginTop: 10, background: "#FAFAF8" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{ fontSize: 11, color: text.length > limit ? "#E85A46" : "#9A9896", fontVariantNumeric: "tabular-nums" }}>
+            {text.length} / {limit}
+          </span>
+          <button onClick={() => setShowLibrary((v) => !v)} className="flex items-center gap-1"
+            style={{ border: "1px solid #E8E4DD", borderRadius: 20, padding: "4px 10px", fontSize: 11, color: "#6B6860", background: "transparent", cursor: "pointer" }}>
+            <ImageIcon size={11} /> {mediaPath ? "Change image" : "Add image"}
           </button>
         </div>
-        <div className="flex gap-2">
+        <div style={{ display: "flex", gap: 8 }}>
           <button onClick={onClose}
-            style={{ border: "0.5px solid #ECEAE5", color: "#6B6860", borderRadius: 20, padding: "5px 14px", fontSize: 12, fontWeight: 500, background: "transparent", cursor: "pointer" }}>
+            style={{ border: "1px solid #E8E4DD", color: "#6B6860", borderRadius: 20, padding: "5px 14px", fontSize: 12, fontWeight: 500, background: "#fff", cursor: "pointer" }}>
             Cancel
           </button>
           <button onClick={handleSave} disabled={saving}
-            style={{ background: "#E85A46", color: "#fff", borderRadius: 20, padding: "5px 14px", fontSize: 12, fontWeight: 600, border: "none", cursor: "pointer", opacity: saving ? 0.6 : 1 }}>
-            Save changes
+            style={{ background: "#E85A46", color: "#fff", borderRadius: 20, padding: "5px 16px", fontSize: 12, fontWeight: 600, border: "none", cursor: saving ? "not-allowed" : "pointer", opacity: saving ? 0.6 : 1 }}>
+            {saving ? "Saving…" : "Save changes"}
           </button>
         </div>
       </div>
 
       {showLibrary && (
-        <div style={{ marginTop: 12 }}>
+        <div style={{ borderTop: "1px solid #F0EFEC" }}>
           <MediaPanel
             userId={userId}
             postId={post.id}

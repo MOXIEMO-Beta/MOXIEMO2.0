@@ -142,7 +142,7 @@ export default function Social() {
 
   if (loading) {
     return (
-      <div className="px-6 lg:px-10 py-8 max-w-7xl mx-auto">
+      <div className="px-4 sm:px-6 lg:px-10 py-8 max-w-7xl mx-auto">
         <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: "#6B6B6B" }}>
           Loading…
         </p>
@@ -151,7 +151,7 @@ export default function Social() {
   }
 
   return (
-    <div className="px-6 lg:px-10 py-8 max-w-7xl mx-auto">
+    <div className="px-4 sm:px-6 lg:px-10 py-8 max-w-7xl mx-auto">
 
       {/* Page header */}
       <div className="mb-6 flex items-start justify-between gap-4">
@@ -270,7 +270,7 @@ export default function Social() {
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
+                gridTemplateColumns: "repeat(auto-fill, minmax(min(300px, 100%), 1fr))",
                 gap: 16,
               }}
             >

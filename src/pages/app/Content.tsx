@@ -783,7 +783,7 @@ export default function Content() {
   const nearLimit = limit !== null && charCount >= limit * 0.85;
 
   return (
-    <div className="px-6 lg:px-10 py-6 max-w-6xl mx-auto">
+    <div className="px-4 sm:px-6 lg:px-10 py-6 max-w-6xl mx-auto">
       <div className="mb-2">
         <h1 style={{ fontSize: 26, fontWeight: 700, color: "#0E0F10", lineHeight: 1.2, letterSpacing: "-0.3px", margin: 0 }}>
           {greeting}

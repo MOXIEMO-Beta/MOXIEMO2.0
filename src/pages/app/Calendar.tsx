@@ -134,7 +134,7 @@ export default function CalendarPage() {
   }), [strategy, socialPosts, contentItems, emailSends, campaigns, activeCampaigns, activeExecutionItems, socialConnections, subscribers, ideas, loading, refresh, user, brandId, navigate, scheduleAnchor, campaignSeed, openCampaign]);
 
   return (
-    <div className="px-6 lg:px-10 py-8 max-w-7xl mx-auto">
+    <div className="px-4 sm:px-6 lg:px-10 py-8 max-w-7xl mx-auto">
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <h1 style={{ fontSize: 26, fontWeight: 700, color: "#0E0F10", letterSpacing: "-0.3px", marginBottom: 6 }}>

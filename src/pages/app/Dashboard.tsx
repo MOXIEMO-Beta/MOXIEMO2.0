@@ -253,7 +253,7 @@ export default function Dashboard() {
       try {
         const { data, error } = await supabase.functions.invoke("linkedin-page-analytics", {
           method: "POST",
-          body: { days: 30 },
+          body: { days: 30, ...(brandId ? { brand_id: brandId } : {}) },
         });
         if (error) throw error;
         const resp: any = data;
@@ -629,7 +629,7 @@ export default function Dashboard() {
 
   if (loading) {
     return (
-      <div className="w-full px-6 lg:px-10 py-12">
+      <div className="w-full px-4 sm:px-6 lg:px-10 py-12">
         <div className="animate-pulse space-y-6">
           <div className="h-12 w-72 bg-muted rounded-lg" />
           <div className="h-40 bg-muted rounded-2xl" />
@@ -669,7 +669,7 @@ export default function Dashboard() {
   return (
     <>
     <div
-      className="w-full px-6 lg:px-10 pt-6 pb-10 space-y-8 dashboard-skin bg-brand-paper min-h-dvh"
+      className="w-full px-4 sm:px-6 lg:px-10 pt-6 pb-10 space-y-8 dashboard-skin bg-brand-paper min-h-dvh"
     >
       <style>{`
         .dashboard-skin .stat-card { transition: transform 220ms ease, box-shadow 220ms ease; }

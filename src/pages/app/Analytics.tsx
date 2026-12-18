@@ -285,12 +285,13 @@ export default function Analytics() {
     setProfileGoal((profileRes.data as ProfileGoal | null) ?? null);
 
     // Load learning records (what we learned)
-    const { data: learningData } = await supabase
+    const learningQ = supabase
       .from("learning_records")
-      .select("id,read_day,version_a_label,version_b_label,test_variable,summary,evidence_strength,what_changed,created_at")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false })
-      .limit(20);
+      .select("id,read_day,version_a_label,version_b_label,test_variable,summary,evidence_strength,what_changed,created_at");
+    const { data: learningData } = await (brandId
+      ? learningQ.eq("brand_id", brandId)
+      : learningQ.eq("user_id", user.id)
+    ).order("created_at", { ascending: false }).limit(100);
     setLearnings((learningData ?? []) as LearningRecord[]);
   }, [user, brandId]);
 
@@ -344,7 +345,7 @@ export default function Analytics() {
 
   if (loading) {
     return (
-      <div style={{ background: C.paper, minHeight: "100vh", padding: "40px 48px" }}>
+      <div className="px-4 sm:px-6 lg:px-10 py-8" style={{ background: C.paper, minHeight: "100vh" }}>
         <SkeletonCard />
         <SkeletonCard />
         <SkeletonCard />
@@ -393,10 +394,10 @@ export default function Analytics() {
   })();
 
   return (
-    <div style={{ background: C.paper, minHeight: "100vh", padding: "40px 48px" }}>
+    <div className="px-4 sm:px-6 lg:px-10 py-8" style={{ background: C.paper, minHeight: "100vh" }}>
       <div style={{ maxWidth: 900, margin: "0 auto" }}>
         {/* Header */}
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 32 }}>
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-8">
           <div>
             <h1 style={{ ...h1Style, marginBottom: 4 }}>Growth</h1>
             <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, margin: 0 }}>

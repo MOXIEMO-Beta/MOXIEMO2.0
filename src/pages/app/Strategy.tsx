@@ -595,7 +595,7 @@ export default function Strategy() {
 
   if (loading) {
     return (
-      <div style={{ background: C.paper, minHeight: "100vh", padding: "40px 48px" }}>
+      <div className="px-4 sm:px-6 lg:px-10 py-8 max-w-7xl mx-auto" style={{ background: C.paper, minHeight: "100vh" }}>
         <SkeletonCard />
         <SkeletonCard />
         <SkeletonCard />
@@ -665,11 +665,11 @@ export default function Strategy() {
   return (
     <StrategyEditorProvider initial={strategy} userId={user!.id}>
     <RefineProvider apply={handleRefineApply} defaultContext={strategy}>
-      <div style={{ background: C.paper, minHeight: "100vh", padding: "40px 48px" }}>
+      <div className="px-4 sm:px-6 lg:px-10 py-8 max-w-7xl mx-auto" style={{ background: C.paper, minHeight: "100vh" }}>
         {/* Top bar */}
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 32 }}>
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-8">
           <div>
-            <h1 style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 28, fontWeight: 700, color: C.ink, marginBottom: 4 }}>
+            <h1 style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: "clamp(20px,4vw,28px)", fontWeight: 700, color: C.ink, marginBottom: 4 }}>
               Your Marketing Strategy
             </h1>
             {updatedAt && (
@@ -678,7 +678,7 @@ export default function Strategy() {
               </p>
             )}
           </div>
-          <button onClick={handleDownload} disabled={exporting} style={{ ...btnSm, opacity: exporting ? 0.6 : 1 }}>
+          <button onClick={handleDownload} disabled={exporting} style={{ ...btnSm, opacity: exporting ? 0.6 : 1, flexShrink: 0 }}>
             <Download size={13} /> {exporting ? "Exporting…" : "Download PDF"}
           </button>
         </div>
