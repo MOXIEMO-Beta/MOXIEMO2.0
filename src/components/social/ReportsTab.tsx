@@ -298,29 +298,31 @@ export default function ReportsTab({ userId, brandId, onSwitchTab, onRepurposePo
   }, [range]);
 
   const weeklyData = useMemo(() => {
+    // Use local date string (YYYY-MM-DD) so bucket keys match the user's timezone.
+    function localDateKey(d: Date) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
     const buckets = new Map<string, { date: Date; count: number; label: string; tooltipLabel: string }>();
     if (useDaily) {
-      // One bucket per calendar day in range
       const cursor = new Date(range.from); cursor.setHours(0, 0, 0, 0);
       const last = new Date(range.to); last.setHours(23, 59, 59, 999);
       while (cursor <= last) {
-        const key = cursor.toISOString().slice(0, 10);
+        const key = localDateKey(cursor);
         buckets.set(key, { date: new Date(cursor), count: 0, label: fmtShortDate(cursor), tooltipLabel: fmtShortDate(cursor) });
         cursor.setDate(cursor.getDate() + 1);
       }
       for (const p of publishedPosts) {
         if (!p.published_at) continue;
-        const d = new Date(p.published_at);
-        const key = d.toISOString().slice(0, 10);
+        const key = localDateKey(new Date(p.published_at));
         const b = buckets.get(key);
         if (b) b.count += 1;
       }
     } else {
-      // One bucket per week (Monday start)
       let cursor = startOfWeek(range.from);
       const last = startOfWeek(range.to);
       while (cursor <= last) {
-        const key = cursor.toISOString().slice(0, 10);
+        const key = localDateKey(cursor);
         const weekEnd = new Date(cursor); weekEnd.setDate(weekEnd.getDate() + 6);
         buckets.set(key, {
           date: new Date(cursor), count: 0,
@@ -332,7 +334,7 @@ export default function ReportsTab({ userId, brandId, onSwitchTab, onRepurposePo
       for (const p of publishedPosts) {
         if (!p.published_at) continue;
         const w = startOfWeek(new Date(p.published_at));
-        const key = w.toISOString().slice(0, 10);
+        const key = localDateKey(w);
         const b = buckets.get(key);
         if (b) b.count += 1;
       }
