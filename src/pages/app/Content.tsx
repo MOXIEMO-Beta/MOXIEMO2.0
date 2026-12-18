@@ -1848,8 +1848,8 @@ function DraftActions({
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-2.5 py-1.5">
             <Check className="h-3.5 w-3.5" /> Published{item.published_at ? ` · ${new Date(item.published_at).toLocaleDateString()}` : ""}
           </span>
-          <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={onDelete}>
-            <Trash2 className="mr-2 h-3.5 w-3.5" /> Delete
+          <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={onDelete} title="Remove from MOXIEMO only — does not delete from LinkedIn">
+            <Trash2 className="mr-2 h-3.5 w-3.5" /> Remove from here
           </Button>
         </div>
       </div>
