@@ -1,4 +1,4 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { getCorsHeaders } from "../_shared/auth-guard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { deriveFraming } from "../_shared/audit-framing.ts";
 import { sanitizeDashesDeep } from "../_shared/sanitize-dashes.ts";
@@ -11,11 +11,7 @@ function cleanCompetitorDomain(input: string): string {
   return s;
 }
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+// Dynamic CORS allowing app/www/apex buildwithmoxiemo.com origins.
 
 // @ts-ignore - EdgeRuntime is provided by Supabase Edge runtime
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
@@ -281,7 +277,8 @@ async function runGeneration(audit_id: string) {
   }
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
@@ -290,6 +287,42 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: "invalid_audit_id" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    // Authorize: either service_role Bearer key OR authenticated owner of the audit.
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const authHeader = req.headers.get("Authorization") ?? "";
+    const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+    const isServiceRole = token.length > 0 && token.length === serviceKey.length && (() => {
+      const a = new TextEncoder().encode(token);
+      const b = new TextEncoder().encode(serviceKey);
+      let d = 0;
+      for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i];
+      return d === 0;
+    })();
+
+    if (!isServiceRole) {
+      if (!token) {
+        return new Response(JSON.stringify({ error: "unauthorized" }), {
+          status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const { data: u, error: uErr } = await supabase.auth.getUser(token);
+      if (uErr || !u?.user?.id) {
+        return new Response(JSON.stringify({ error: "unauthorized" }), {
+          status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const { data: auditRow } = await supabase
+        .from("audits")
+        .select("user_id")
+        .eq("id", audit_id)
+        .maybeSingle();
+      if (!auditRow || (auditRow.user_id && auditRow.user_id !== u.user.id)) {
+        return new Response(JSON.stringify({ error: "forbidden" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
     }
 
     const task = runGeneration(audit_id);
@@ -301,7 +334,7 @@ serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e: any) {
-    return new Response(JSON.stringify({ error: String(e?.message ?? e) }), {
+    return new Response(JSON.stringify({ error: "generation_start_failed" }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }

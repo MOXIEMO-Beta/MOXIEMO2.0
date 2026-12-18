@@ -1,3 +1,5 @@
+import { requireAuth, unauthorizedResponse } from "../_shared/auth-guard.ts";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
@@ -15,6 +17,8 @@ RULES:
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const authUser = await requireAuth(req);
+  if (!authUser) return unauthorizedResponse();
   try {
     const { section, currentValue, userInput, context } = await req.json();
     const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
@@ -32,6 +36,7 @@ ${JSON.stringify(context || {}, null, 2)}`;
 
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
+      signal: AbortSignal.timeout(25_000),
       headers: {
         "x-api-key": apiKey,
         "anthropic-version": "2023-06-01",

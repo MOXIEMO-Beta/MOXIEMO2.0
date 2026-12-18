@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { isAllowedRedirectUri, verifyOAuthState } from "../_shared/oauth-state.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
@@ -49,20 +50,20 @@ Deno.serve(async (req) => {
       return new Response("Missing code or state", { status: 400, headers: corsHeaders });
     }
 
-    let state: any = {};
-    try { state = JSON.parse(atob(stateRaw)); } catch {
+    const state = await verifyOAuthState(stateRaw);
+    if (!state) {
       if (isPost) return jsonResp(400, { ok: false, error: "invalid_state" });
-      return new Response("Invalid state", { status: 400, headers: corsHeaders });
+      return new Response("Invalid or expired state", { status: 400, headers: corsHeaders });
     }
-    const { platform, user_id: stateUserId, redirect_uri: stateRedirectUri } = state ?? {};
+    const platform = typeof state.platform === "string" ? state.platform : "";
+    const stateUserId = typeof state.user_id === "string" ? state.user_id : "";
+    const stateRedirectUri = typeof state.redirect_uri === "string" ? state.redirect_uri : "";
     if (!platform) {
       if (isPost) return jsonResp(400, { ok: false, error: "invalid_state" });
       return new Response("Invalid state", { status: 400, headers: corsHeaders });
     }
 
-    // Derive the MOXIEMO user from the caller's JWT (never trust the state
-    // param). Fall back to the state's user_id only for the legacy GET-redirect
-    // path where LinkedIn calls the function directly with no auth header.
+    // Require JWT on POST and ensure it matches the HMAC-signed state.user_id.
     const authHeader = req.headers.get("Authorization") ?? "";
     let userId: string | null = null;
     if (authHeader) {
@@ -74,13 +75,23 @@ Deno.serve(async (req) => {
       const { data: userData } = await userClient.auth.getUser();
       userId = userData.user?.id ?? null;
     }
-    if (!userId) userId = stateUserId ?? null;
+    if (isPost) {
+      if (!userId || (stateUserId && userId !== stateUserId)) {
+        return jsonResp(401, { ok: false, error: "unauthorized" });
+      }
+    } else if (!userId) {
+      userId = stateUserId || null;
+    }
     if (!userId) {
       if (isPost) return jsonResp(401, { ok: false, error: "unauthorized" });
       return new Response("Unauthorized", { status: 401, headers: corsHeaders });
     }
 
-    const redirectUri = (stateRedirectUri ?? Deno.env.get("LINKEDIN_REDIRECT_URI") ?? "").trim();
+    const redirectUri = (stateRedirectUri || Deno.env.get("LINKEDIN_REDIRECT_URI") || "").trim();
+    if (!isAllowedRedirectUri(redirectUri)) {
+      if (isPost) return jsonResp(400, { ok: false, error: "invalid_redirect_uri" });
+      return new Response("Invalid redirect URI", { status: 400, headers: corsHeaders });
+    }
 
     // Exchange code for token
     const tokenRes = await fetch("https://www.linkedin.com/oauth/v2/accessToken", {

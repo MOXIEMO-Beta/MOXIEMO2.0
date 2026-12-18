@@ -1,4 +1,3 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { requireAuth, unauthorizedResponse } from "../_shared/auth-guard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { sanitizeDashesDeep } from "../_shared/sanitize-dashes.ts";
@@ -159,7 +158,7 @@ function validateKit(kit: any): string | null {
   return problems.length ? problems.join(", ") : null;
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
 

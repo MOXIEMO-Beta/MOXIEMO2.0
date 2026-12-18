@@ -45,13 +45,32 @@ Deno.serve(async (req) => {
       payload:    event as unknown as Record<string, unknown>,
     }, { count: "exact" });
 
-  if (dedupError?.code === "23505" || count === 0) {
+  if (dedupError?.code === "23505" || (!dedupError && count === 0)) {
     return new Response("ok", { status: 200 });
+  }
+  if (dedupError) {
+    console.error("[stripe-webhook] dedup insert failed:", dedupError.message);
+    return new Response("Temporary dedup error", { status: 500 });
   }
 
   function planFromMetadata(metadata: Stripe.Metadata): string {
     const p = metadata?.plan ?? "";
     return ["clarity", "momentum"].includes(p) ? p : "clarity";
+  }
+
+  function planFromSubscription(sub: Stripe.Subscription): string {
+    const priceId = sub.items?.data?.[0]?.price?.id ?? "";
+    const momentumPrices = [
+      Deno.env.get("STRIPE_PRICE_MOMENTUM"),
+      Deno.env.get("STRIPE_PRICE_MOMENTUM_ANNUAL"),
+    ].filter(Boolean);
+    const clarityPrices = [
+      Deno.env.get("STRIPE_PRICE_CLARITY"),
+      Deno.env.get("STRIPE_PRICE_CLARITY_ANNUAL"),
+    ].filter(Boolean);
+    if (priceId && momentumPrices.includes(priceId)) return "momentum";
+    if (priceId && clarityPrices.includes(priceId)) return "clarity";
+    return planFromMetadata(sub.metadata);
   }
 
   // Syncs billing state to both profiles (legacy) and accounts (source of truth).
@@ -131,7 +150,7 @@ Deno.serve(async (req) => {
       case "customer.subscription.updated": {
         const sub = event.data.object as Stripe.Subscription;
         await syncBilling(sub.customer as string, {
-          plan:                   planFromMetadata(sub.metadata),
+          plan:                   planFromSubscription(sub),
           stripe_subscription_id: sub.id,
           subscription_status:    sub.status,
           current_period_end:     new Date(sub.current_period_end * 1000).toISOString(),

@@ -1,18 +1,15 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { getCorsHeaders } from "../_shared/auth-guard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { normalizeDomain } from "../_shared/audit-scrape.ts";
 import { deriveFraming } from "../_shared/audit-framing.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+// Dynamic CORS allowing app/www/apex buildwithmoxiemo.com origins.
 
 // @ts-ignore - EdgeRuntime is provided by Supabase Edge runtime
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
-serve(async (req) => {
+Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const supabase = createClient(

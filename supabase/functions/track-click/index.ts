@@ -1,14 +1,28 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
-// Public endpoint — no auth required. Increments click count and redirects.
+function safeRedirectUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+// Public endpoint — no auth required. Atomically increments click count and redirects.
 // GET /functions/v1/track-click?s=<slug>
-serve(async (req) => {
+Deno.serve(async (req) => {
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    return new Response("Method not allowed", { status: 405 });
+  }
+
   const url = new URL(req.url);
   const slug = url.searchParams.get("s")?.trim();
 
-  if (!slug) {
-    return new Response("Missing slug", { status: 400 });
+  if (!slug || !/^[A-Za-z0-9_-]{4,32}$/.test(slug)) {
+    return new Response("Invalid slug", { status: 400 });
   }
 
   const supabase = createClient(
@@ -18,7 +32,7 @@ serve(async (req) => {
 
   const { data, error } = await supabase
     .from("tracked_links")
-    .select("destination, clicks")
+    .select("destination")
     .eq("slug", slug)
     .maybeSingle();
 
@@ -26,16 +40,25 @@ serve(async (req) => {
     return new Response("Link not found", { status: 404 });
   }
 
-  // Increment clicks — fire-and-forget, do not block redirect.
-  supabase
-    .from("tracked_links")
-    .update({ clicks: (data.clicks ?? 0) + 1 })
-    .eq("slug", slug)
-    .then(() => null)
-    .catch(() => null);
+  const destination = safeRedirectUrl(data.destination);
+  if (!destination) {
+    return new Response("Invalid destination URL", { status: 400 });
+  }
+
+  // Only count actual GET navigations (skip HEAD link-preview probes).
+  if (req.method === "GET") {
+    try {
+      await supabase.rpc("increment_link_clicks", { p_slug: slug });
+    } catch {
+      // Never block redirect if counter update fails.
+    }
+  }
 
   return new Response(null, {
     status: 302,
-    headers: { Location: data.destination },
+    headers: {
+      Location: destination,
+      "Cache-Control": "no-store",
+    },
   });
 });

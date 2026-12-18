@@ -1,11 +1,7 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { requireAuth, unauthorizedResponse } from "../_shared/auth-guard.ts";
+import { getCorsHeaders, requireAuth, unauthorizedResponse } from "../_shared/auth-guard.ts";
 import { normalizeDomain } from "../_shared/audit-scrape.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+// Dynamic CORS allowing app/www/apex buildwithmoxiemo.com origins.
 
 const BAD_DOMAINS = new Set([
   "facebook.com", "linkedin.com", "twitter.com", "x.com", "instagram.com",
@@ -190,12 +186,11 @@ Return strictly JSON: {"domains": ["a.com", "b.com"]} ranked best first, maximum
   return out;
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
-
-  const authUser = await requireAuth(req);
-  if (!authUser) return unauthorizedResponse();
+    // Public Brand Audit supports anonymous visitors ("No login").
     const body = await req.json();
     const what_you_do: string = body?.what_you_do ?? "";
     const who_you_serve: string = body?.who_you_serve ?? "";

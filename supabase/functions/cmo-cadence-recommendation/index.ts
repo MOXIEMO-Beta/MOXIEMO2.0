@@ -1,8 +1,16 @@
-import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 import { requireAuth, unauthorizedResponse } from "../_shared/auth-guard.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+
+  const authUser = await requireAuth(req);
+  if (!authUser) return unauthorizedResponse(corsHeaders);
+
   try {
     const { campaignGoal = '', campaignTheme = '', userGoal = '' } = await req.json().catch(() => ({}));
     const apiKey = Deno.env.get('ANTHROPIC_API_KEY');

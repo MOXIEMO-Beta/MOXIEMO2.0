@@ -1,4 +1,3 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { requireAuth, unauthorizedResponse } from "../_shared/auth-guard.ts";
 import { notifyAdminCritical } from "../_shared/anthropic-alert.ts";
 
@@ -1011,12 +1010,26 @@ function computeCalibratedScore(report: any): number {
   return Math.min(raw, confCap);
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
 
-  const authUser = await requireAuth(req);
-  if (!authUser) return unauthorizedResponse();
+  // Allow constant-time service_role calls from run-audit-generation OR valid user JWT.
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  const authHeader = req.headers.get("Authorization") ?? "";
+  const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+  const isServiceRole = serviceKey.length > 0 && token.length === serviceKey.length && (() => {
+    const a = new TextEncoder().encode(token);
+    const b = new TextEncoder().encode(serviceKey);
+    let d = 0;
+    for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i];
+    return d === 0;
+  })();
+
+  if (!isServiceRole) {
+    const authUser = await requireAuth(req);
+    if (!authUser) return unauthorizedResponse();
+  }
   try {
     const body = await req.json();
     const payload = body?.payload ?? {};

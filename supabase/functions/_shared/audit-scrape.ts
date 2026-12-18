@@ -3,6 +3,7 @@
 // (deterministic visual facts) without duplicating their behaviors.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { assertSafePublicUrl, safeFetch } from "./safe-url.ts";
 
 const SUBPATHS = [
   "/", "/about", "/about-us", "/services", "/work", "/work-with-me",
@@ -40,7 +41,7 @@ export function toUrl(input: string): string | null {
   let s = (input || "").trim();
   if (!s) return null;
   if (!/^https?:\/\//i.test(s)) s = `https://${s}`;
-  try { return new URL(s).toString(); } catch { return null; }
+  try { return assertSafePublicUrl(s).toString(); } catch { return null; }
 }
 
 export function htmlToText(html: string): string {
@@ -60,11 +61,11 @@ export function htmlToText(html: string): string {
 
 async function fetchHtml(url: string, timeoutMs = 8000): Promise<string> {
   try {
-    const r = await fetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; MoxiemoAudit/1.0)" },
-      redirect: "follow",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const r = await safeFetch(
+      url,
+      { headers: { "User-Agent": "Mozilla/5.0 (compatible; MoxiemoAudit/1.0)" } },
+      { timeoutMs, maxRedirects: 4 },
+    );
     if (!r.ok) return "";
     return await r.text();
   } catch { return ""; }
@@ -421,7 +422,7 @@ export async function deterministicFacts(raw: RawScrape, brandName?: string): Pr
   let sitemap_present = false;
   let sitemap_has_blog = false;
   try {
-    const r = await fetch(`${raw.origin}/sitemap.xml`, { signal: AbortSignal.timeout(4000) });
+    const r = await safeFetch(`${raw.origin}/sitemap.xml`, {}, { timeoutMs: 4000, maxRedirects: 3 });
     sitemap_present = r.ok;
     if (r.ok) {
       const smText = await r.text();

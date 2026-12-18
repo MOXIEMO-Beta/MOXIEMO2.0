@@ -3,6 +3,7 @@
 // / LINKEDIN_PAGES_CLIENT_SECRET and looks up organizations the user
 // administers. Called by LinkedIn directly via GET redirect.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { isAllowedRedirectUri, verifyOAuthState } from "../_shared/oauth-state.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
@@ -73,13 +74,18 @@ Deno.serve(async (req) => {
       return new Response("Missing code or state", { status: 400, headers: corsHeaders });
     }
 
-    const state = JSON.parse(atob(stateRaw));
-    const { user_id: userId, redirect_uri: redirectUri, intent: rawIntent } = state ?? {};
+    const state = await verifyOAuthState(stateRaw);
+    if (!state) {
+      return new Response("Invalid or expired state", { status: 400, headers: corsHeaders });
+    }
+    const userId = typeof state.user_id === "string" ? state.user_id : "";
+    const redirectUri = typeof state.redirect_uri === "string" ? state.redirect_uri : "";
+    const rawIntent = state.intent;
     const intent: "personal" | "company" | "both" =
       rawIntent === "personal" || rawIntent === "company" || rawIntent === "both"
         ? rawIntent
         : "both";
-    if (!userId || !redirectUri) {
+    if (!userId || !redirectUri || !isAllowedRedirectUri(redirectUri)) {
       return new Response("Invalid state", { status: 400, headers: corsHeaders });
     }
 
@@ -103,7 +109,7 @@ Deno.serve(async (req) => {
       }),
     });
     const tokenTxt = await tokenRes.text();
-    console.log("[pages-cb] step1 result:", tokenRes.status, tokenTxt.slice(0, 200));
+    console.log("[pages-cb] step1 status:", tokenRes.status);
     if (!tokenRes.ok) {
       return Response.redirect(appRedirect(`/app/settings?pages_error=token_exchange_failed#integrations-section`), 302);
     }

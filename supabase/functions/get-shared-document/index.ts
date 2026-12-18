@@ -1,13 +1,10 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { getCorsHeaders } from "../_shared/auth-guard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
-};
+// Dynamic CORS allowing app/www/apex buildwithmoxiemo.com origins.
 
-serve(async (req) => {
+Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     let token: string | null = null;
@@ -56,7 +53,12 @@ serve(async (req) => {
     let document: unknown = null;
 
     if (document_type === "strategy") {
-      const r = await admin.from("strategies").select("*").eq("id", source_id).maybeSingle();
+      const r = await admin
+        .from("strategies")
+        .select("id, positioning_statement, ideal_client, pain_point, transformation, methodology, primary_channel, content_pillars, voice_attributes, anti_positioning, enhanced_foundation, strength_score, archetype, business_goal, success_definition, updated_at")
+        .eq("id", source_id)
+        .eq("user_id", user_id)
+        .maybeSingle();
       if (r.error || !r.data) {
         return new Response(JSON.stringify({ error: "document_missing" }), {
           status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -64,7 +66,12 @@ serve(async (req) => {
       }
       document = r.data;
     } else if (document_type === "brand-audit") {
-      const r = await admin.from("audits").select("*").eq("id", source_id).maybeSingle();
+      const r = await admin
+        .from("audits")
+        .select("id, status, brand_audit_score, report, model_type, low_data, stage, posture, created_at")
+        .eq("id", source_id)
+        .eq("user_id", user_id)
+        .maybeSingle();
       if (r.error || !r.data) {
         return new Response(JSON.stringify({ error: "document_missing" }), {
           status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -72,12 +79,16 @@ serve(async (req) => {
       }
       document = r.data;
     } else if (document_type === "brand-kit") {
-      // Kit is derived from the owner's profile + strategy.
+      // Kit is derived from the owner's profile + the specific shared strategy.
       const [profile, strategy] = await Promise.all([
         admin.from("profiles")
           .select("business_name, full_name, website_url, brand_colors, brand_logo_url, brand_fonts")
           .eq("id", user_id).maybeSingle(),
-        admin.from("strategies").select("*").eq("user_id", user_id).maybeSingle(),
+        admin.from("strategies")
+          .select("id, positioning_statement, voice_attributes, brand_voice, content_pillars, anti_positioning, enhanced_foundation, updated_at")
+          .eq("id", source_id)
+          .eq("user_id", user_id)
+          .maybeSingle(),
       ]);
       document = {
         profile: profile.data ?? null,

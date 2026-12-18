@@ -26,7 +26,10 @@ function json(status: number, body: unknown) {
 
 async function verifySignature(req: Request, rawBody: string): Promise<boolean> {
   const secret = Deno.env.get("ZERNIO_WEBHOOK_SECRET");
-  if (!secret) return true; // skip verification when not configured (dev only)
+  if (!secret) {
+    console.error("[zernio-webhook] ZERNIO_WEBHOOK_SECRET not configured — rejecting");
+    return false;
+  }
 
   const sig = req.headers.get("x-zernio-signature") ?? "";
   if (!sig) return false;
@@ -90,7 +93,7 @@ Deno.serve(async (req) => {
     // Find the social_post by zernio_post_id stored in platform_post_ids
     const { data: posts } = await admin
       .from("social_posts")
-      .select("id, platform_post_ids, source_content_item_id")
+      .select("id, user_id, platform_post_ids, source_content_item_id")
       .contains("platform_post_ids", { zernio_post_id: externalPostId });
 
     // Parallelize per-post updates — jsonb merge requires per-row data so we can't
@@ -112,7 +115,8 @@ Deno.serve(async (req) => {
         await admin
           .from("content_items")
           .update({ status: "published", published_at: publishedAt })
-          .eq("id", post.source_content_item_id);
+          .eq("id", post.source_content_item_id)
+          .eq("user_id", post.user_id);
       }
     }));
 

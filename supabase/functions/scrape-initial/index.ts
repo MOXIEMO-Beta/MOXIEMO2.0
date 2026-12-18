@@ -1,10 +1,7 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { getCorsHeaders } from "../_shared/auth-guard.ts";
 import { getOrScrape, normalizeDomain } from "../_shared/audit-scrape.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+// Dynamic CORS allowing app/www/apex buildwithmoxiemo.com origins.
 
 async function quickExtract(text: string): Promise<{ brand_name: string; what_you_do: string; who_you_serve: string }> {
   const empty = { brand_name: "", what_you_do: "", who_you_serve: "" };
@@ -39,7 +36,8 @@ async function quickExtract(text: string): Promise<{ brand_name: string; what_yo
   } catch { return empty; }
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const { url } = await req.json();

@@ -1,9 +1,7 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { getCorsHeaders } from "../_shared/auth-guard.ts";
+import { assertSafePublicUrl, safeFetch } from "../_shared/safe-url.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+// Dynamic CORS allowing app/www/apex buildwithmoxiemo.com origins.
 
 // Basic in-memory rate limit per IP (best-effort, per-instance).
 const HITS = new Map<string, number[]>();
@@ -378,11 +376,11 @@ function extractSiteName(html: string): string {
 
 async function fetchText(url: string, timeoutMs = 8000): Promise<string> {
   try {
-    const res = await fetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; MOXIEMO-BrandKit/1.0)" },
-      signal: AbortSignal.timeout(timeoutMs),
-      redirect: "follow",
-    });
+    const res = await safeFetch(
+      url,
+      { headers: { "User-Agent": "Mozilla/5.0 (compatible; MOXIEMO-BrandKit/1.0)" } },
+      { timeoutMs, maxRedirects: 4 },
+    );
     if (!res.ok) return "";
     return await res.text();
   } catch {
@@ -390,7 +388,8 @@ async function fetchText(url: string, timeoutMs = 8000): Promise<string> {
   }
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
@@ -409,6 +408,14 @@ serve(async (req) => {
     const parsed = normalizeUrl(url || "");
     if (!parsed) {
       return new Response(JSON.stringify({ error: "invalid_url" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    try {
+      assertSafePublicUrl(parsed.toString());
+    } catch {
+      return new Response(JSON.stringify({ error: "blocked_url" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -449,15 +456,13 @@ serve(async (req) => {
     let logoOut: string | null = logoResult.url;
     if (logoResult.url && !logoResult.url.startsWith("data:")) {
       try {
-        const ctrl = new AbortController();
-        const t = setTimeout(() => ctrl.abort(), 8000);
-        const r = await fetch(logoResult.url, { signal: ctrl.signal });
-        clearTimeout(t);
-        if (r.ok) {
+        const r = await safeFetch(logoResult.url, {}, { timeoutMs: 8000, maxRedirects: 4 });
+        const contentType = r.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() || "";
+        // Only base64-encode safe image types (never SVG/HTML/arbitrary internal responses).
+        const allowedImageTypes = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif", "image/x-icon", "image/vnd.microsoft.icon"]);
+        if (r.ok && allowedImageTypes.has(contentType)) {
           const buf = new Uint8Array(await r.arrayBuffer());
           if (buf.byteLength > 0 && buf.byteLength < 5 * 1024 * 1024) {
-            const contentType = r.headers.get("content-type")?.split(";")[0]?.trim() || "image/png";
-            // chunked btoa to avoid call-stack overflow on large buffers
             let bin = "";
             const chunk = 0x8000;
             for (let i = 0; i < buf.length; i += chunk) {

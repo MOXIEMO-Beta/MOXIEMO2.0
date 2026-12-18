@@ -1,15 +1,22 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { getCorsHeaders } from "../_shared/auth-guard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+// Dynamic CORS allowing app/www/apex buildwithmoxiemo.com origins.
 
 const ALLOWED_TYPES = new Set(["strategy", "brand-kit", "brand-audit"]);
+const ALLOWED_ORIGINS = new Set([
+  "https://app.buildwithmoxiemo.com",
+  "https://buildwithmoxiemo.com",
+  "https://www.buildwithmoxiemo.com",
+]);
 
-serve(async (req) => {
+function safeShareOrigin(req: Request): string {
+  const raw = req.headers.get("origin")?.replace(/\/$/, "") ?? "";
+  return ALLOWED_ORIGINS.has(raw) ? raw : "https://buildwithmoxiemo.com";
+}
+
+Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const authHeader = req.headers.get("Authorization");
@@ -48,6 +55,27 @@ serve(async (req) => {
       });
     }
 
+    // Verify the authenticated caller actually owns source_id before minting a share token.
+    const admin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      { auth: { persistSession: false } },
+    );
+    const ownerTable = document_type === "strategy" ? "strategies"
+      : document_type === "brand-audit" ? "audits"
+      : "strategies";
+    const { data: owned } = await admin
+      .from(ownerTable)
+      .select("id")
+      .eq("id", source_id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!owned?.id) {
+      return new Response(JSON.stringify({ error: "forbidden" }), {
+        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     // If a live (non-revoked) share already exists for this doc, reuse unless rotating.
     if (!rotate) {
       const existing = await supabase
@@ -61,7 +89,7 @@ serve(async (req) => {
         .limit(1)
         .maybeSingle();
       if (existing.data?.token) {
-        const origin = req.headers.get("origin") || "https://buildwithmoxiemo.com";
+        const origin = safeShareOrigin(req);
         return new Response(JSON.stringify({
           token: existing.data.token,
           shareUrl: `${origin.replace(/\/$/, "")}/shared/${existing.data.token}`,
@@ -93,7 +121,7 @@ serve(async (req) => {
       });
     }
 
-    const origin = req.headers.get("origin") || "https://buildwithmoxiemo.com";
+    const origin = safeShareOrigin(req);
     const shareUrl = `${origin.replace(/\/$/, "")}/shared/${token}`;
     return new Response(JSON.stringify({ token, shareUrl, reused: false }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

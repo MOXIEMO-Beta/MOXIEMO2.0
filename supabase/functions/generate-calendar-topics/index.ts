@@ -1,3 +1,5 @@
+import { requireAuth, unauthorizedResponse } from "../_shared/auth-guard.ts";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
   "Access-Control-Allow-Headers":

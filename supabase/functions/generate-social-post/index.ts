@@ -18,12 +18,10 @@ This founder sells their expertise — they may be a coach, consultant, fraction
 - Drive genuine engagement through specificity and questions`;
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const authUser = await requireAuth(req);
   if (!authUser) return unauthorizedResponse();
-  }
 
   try {
     const apiKey = Deno.env.get("ANTHROPIC_API_KEY");

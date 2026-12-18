@@ -339,12 +339,20 @@ Deno.serve(async (req) => {
               if (!effectiveLane && (session?.lane === "lane1" || session?.lane === "lane2")) {
                 effectiveLane = session.lane;
               }
-              // Security: reject if the session belongs to a different user.
+              // Security: reject if the session belongs to a different user unless caller is admin.
               if (session?.user_id && session.user_id !== userId) {
-                return new Response(JSON.stringify({ error: "Forbidden" }), {
-                  status: 403,
-                  headers: { ...corsHeaders, "Content-Type": "application/json" },
-                });
+                const profRes = await fetch(
+                  `${supabaseUrl}/rest/v1/profiles?id=eq.${userId}&select=is_admin`,
+                  { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } },
+                );
+                const profRows = profRes.ok ? await profRes.json() : [];
+                const callerIsAdmin = Array.isArray(profRows) && profRows[0]?.is_admin === true;
+                if (!callerIsAdmin) {
+                  return new Response(JSON.stringify({ error: "Forbidden" }), {
+                    status: 403,
+                    headers: { ...corsHeaders, "Content-Type": "application/json" },
+                  });
+                }
               }
               if (session?.user_id) resolvedUserId = session.user_id;
               if (session?.brand_id) resolvedBrandId = session.brand_id;

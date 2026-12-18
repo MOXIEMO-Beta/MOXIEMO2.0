@@ -1,5 +1,8 @@
 // Starts the LinkedIn Pages/Community Management OAuth flow.
-// Uses LINKEDIN_PAGES_CLIENT_ID (86swh4fzu3j3vo) — separate from the personal app.
+// Uses LINKEDIN_PAGES_CLIENT_ID — separate from the personal app.
+import { requireAuth, unauthorizedResponse } from "../_shared/auth-guard.ts";
+import { isAllowedRedirectUri, signOAuthState } from "../_shared/oauth-state.ts";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -8,16 +11,13 @@ const corsHeaders = {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  const authUser = await requireAuth(req);
+  if (!authUser) return unauthorizedResponse(corsHeaders);
+
   try {
     const body = await req.json().catch(() => ({}));
-    const { user_id, redirect_uri, intent = "both" } = body;
-
-    if (!user_id) {
-      return new Response(JSON.stringify({ error: "user_id is required" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    const { redirect_uri, intent = "both" } = body;
+    const user_id = authUser.id;
 
     const clientId = Deno.env.get("LINKEDIN_PAGES_CLIENT_ID");
     const redirectUri = (redirect_uri ?? Deno.env.get("LINKEDIN_PAGES_REDIRECT_URI") ?? "").trim();
@@ -28,10 +28,15 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+    if (!isAllowedRedirectUri(redirectUri)) {
+      return new Response(JSON.stringify({ error: "invalid_redirect_uri" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
-    const state = btoa(JSON.stringify({ user_id, redirect_uri: redirectUri, intent }));
+    const state = await signOAuthState({ user_id, redirect_uri: redirectUri, intent });
 
-    // Community Management scopes: member posting + page admin
     const scope = [
       "openid",
       "profile",
@@ -55,7 +60,7 @@ Deno.serve(async (req) => {
     });
   } catch (err) {
     console.error("social-oauth-pages-start error", err);
-    return new Response(JSON.stringify({ error: (err as Error).message }), {
+    return new Response(JSON.stringify({ error: "oauth_start_failed" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

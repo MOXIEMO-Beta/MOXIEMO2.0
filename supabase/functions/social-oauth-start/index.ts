@@ -1,4 +1,7 @@
 // Starts an OAuth flow for a social platform and redirects to the provider.
+import { requireAuth, unauthorizedResponse } from "../_shared/auth-guard.ts";
+import { isAllowedRedirectUri, signOAuthState } from "../_shared/oauth-state.ts";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
   "Access-Control-Allow-Headers":
@@ -12,24 +15,25 @@ Deno.serve(async (req) => {
 
   try {
     let platform: string | undefined;
-    let user_id: string | undefined;
     let redirect_uri_in: string | undefined;
 
     if (req.method === "GET") {
       const u = new URL(req.url);
       platform = u.searchParams.get("platform") ?? undefined;
-      user_id = u.searchParams.get("user_id") ?? undefined;
       redirect_uri_in = u.searchParams.get("redirect_uri") ?? undefined;
     } else {
       const body = await req.json().catch(() => ({}));
       platform = body.platform;
-      user_id = body.user_id;
       redirect_uri_in = body.redirect_uri;
     }
 
-    if (!platform || !user_id) {
+    const authUser = await requireAuth(req);
+    if (!authUser) return unauthorizedResponse(corsHeaders);
+    const user_id = authUser.id;
+
+    if (!platform) {
       return new Response(
-        JSON.stringify({ error: "platform and user_id are required" }),
+        JSON.stringify({ error: "platform is required" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
@@ -50,8 +54,14 @@ Deno.serve(async (req) => {
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
+    if (!isAllowedRedirectUri(redirectUri)) {
+      return new Response(
+        JSON.stringify({ error: "invalid_redirect_uri" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
 
-    const state = btoa(JSON.stringify({ platform, user_id, redirect_uri: redirectUri }));
+    const state = await signOAuthState({ platform, user_id, redirect_uri: redirectUri });
     const scope = [
       "openid",
       "profile",
@@ -66,12 +76,10 @@ Deno.serve(async (req) => {
       `&state=${encodeURIComponent(state)}` +
       `&scope=${encodeURIComponent(scope)}`;
 
-    // For GET requests, do a real browser redirect.
     if (req.method === "GET") {
       return Response.redirect(url, 302);
     }
 
-    // For POST requests (from the app), return the URL so the client can navigate.
     return new Response(JSON.stringify({ url }), {
       status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -79,7 +87,7 @@ Deno.serve(async (req) => {
   } catch (err) {
     console.error("social-oauth-start error", err);
     return new Response(
-      JSON.stringify({ error: (err as Error).message }),
+      JSON.stringify({ error: "oauth_start_failed" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   }

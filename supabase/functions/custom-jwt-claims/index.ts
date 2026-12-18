@@ -1,19 +1,26 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { timingSafeEqualStr } from "../_shared/auth-guard.ts";
 
 const VALID_PLANS = ["clarity", "momentum"];
 
 Deno.serve(async (req) => {
   try {
     const hookSecret = Deno.env.get("HOOK_JWT_CLAIMS_SECRET") ?? "";
-    if (hookSecret) {
-      const authHeader = req.headers.get("authorization") ?? "";
-      // Supabase sends the full secret as Bearer token
-      if (authHeader !== `Bearer ${hookSecret}`) {
-        return new Response(JSON.stringify({ error: "Unauthorized" }), {
-          status: 401,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
+    if (!hookSecret) {
+      return new Response(JSON.stringify({ error: "Hook not configured" }), {
+        status: 500,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    const authHeader = req.headers.get("authorization") ?? "";
+    const provided = authHeader.toLowerCase().startsWith("bearer ")
+      ? authHeader.slice(7).trim()
+      : "";
+    if (!provided || !timingSafeEqualStr(provided, hookSecret)) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      });
     }
 
     const payload = await req.json();

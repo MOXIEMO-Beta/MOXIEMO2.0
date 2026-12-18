@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { rewriteTrackedLinks } from "../_shared/track-links.ts";
+import { isServiceRoleRequest } from "../_shared/auth-guard.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
@@ -37,18 +38,21 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    // Resolve user via JWT if user_id wasn't sent (preferred path).
-    if (!user_id) {
-      const authHeader = req.headers.get("Authorization") ?? "";
-      const jwt = authHeader.replace(/^Bearer\s+/i, "");
-      if (jwt) {
-        const { data: u } = await supabase.auth.getUser(jwt);
-        user_id = u?.user?.id;
+    // Strict caller authentication:
+    // - service_role callers may specify body.user_id.
+    // - All other callers MUST present a valid user JWT; body.user_id is ignored.
+    const isServiceRole = isServiceRoleRequest(req);
+    if (isServiceRole) {
+      if (!user_id) {
+        return json({ error: "user_id required for service role call" }, 400);
       }
-    }
-
-    if (!user_id) {
-      return json({ error: "authenticated user required" }, 400);
+    } else {
+      const authHeader = req.headers.get("Authorization") ?? "";
+      const jwt = authHeader.replace(/^Bearer\s+/i, "").trim();
+      if (!jwt) return json({ error: "unauthorized" }, 401);
+      const { data: u, error: uErr } = await supabase.auth.getUser(jwt);
+      if (uErr || !u?.user?.id) return json({ error: "unauthorized" }, 401);
+      user_id = u.user.id;
     }
     // post_id is optional when content + platform are provided inline (Campaign Calendar path)
     if (!post_id && !content) {
@@ -61,7 +65,7 @@ Deno.serve(async (req) => {
     if (post_id) {
       const { data: ci } = await supabase
         .from("content_items")
-        .select("id, user_id, platform, body, image_url")
+        .select("id, user_id, brand_id, platform, body, image_url")
         .eq("id", post_id)
         .eq("user_id", user_id)
         .maybeSingle();
@@ -69,6 +73,7 @@ Deno.serve(async (req) => {
         post = {
           id: ci.id,
           user_id: ci.user_id,
+          brand_id: ci.brand_id ?? null,
           platforms: [ci.platform ?? "linkedin"],
           content_by_platform: { [ci.platform ?? "linkedin"]: ci.body ?? "" },
           media_urls: ci.image_url ? [ci.image_url] : [],
@@ -76,7 +81,7 @@ Deno.serve(async (req) => {
       } else {
         const { data: sp } = await supabase
           .from("social_posts")
-          .select("id, user_id, platforms, content_by_platform, media_urls")
+          .select("id, user_id, brand_id, platforms, content_by_platform, media_urls")
           .eq("id", post_id)
           .eq("user_id", user_id)
           .maybeSingle();
@@ -88,6 +93,7 @@ Deno.serve(async (req) => {
       post = {
         id: null,
         user_id,
+        brand_id: body?.brand_id ?? null,
         platforms: [platform ?? "linkedin"],
         content_by_platform: { [platform ?? "linkedin"]: content },
         media_urls: [],
@@ -113,6 +119,7 @@ Deno.serve(async (req) => {
         post_id,
         Deno.env.get("SUPABASE_URL")!,
         Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+        post.brand_id ?? null,
       );
     } catch (linkErr) {
       console.warn("[publish-social-post] link rewrite skipped:", linkErr);

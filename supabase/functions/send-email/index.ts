@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { sendResendEmail } from "../_shared/resend.ts";
 import { rewriteTrackedLinks } from "../_shared/track-links.ts";
+import { escapeHtml } from "../_shared/auth-guard.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
@@ -12,6 +13,10 @@ function json(status: number, body: unknown) {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
+}
+
+function isLikelyHtml(s: string): boolean {
+  return /<\s*(p|div|br|a|h[1-6]|ul|ol|li|strong|em|span|table)\b/i.test(s);
 }
 
 Deno.serve(async (req) => {
@@ -37,6 +42,17 @@ Deno.serve(async (req) => {
     const { subject, body, segment, subscriber_ids, brand_id } = await req.json();
     if (!subject || !body) return json(400, { error: "subject and body are required" });
 
+    // Verify caller owns brand_id before accessing its subscribers.
+    if (brand_id) {
+      const { data: brandRow } = await admin
+        .from("brands")
+        .select("id")
+        .eq("id", brand_id)
+        .eq("owner_id", userId)
+        .maybeSingle();
+      if (!brandRow?.id) return json(403, { error: "forbidden" });
+    }
+
     const { data: profile } = await admin
       .from("profiles")
       .select("email_settings, full_name")
@@ -46,8 +62,11 @@ Deno.serve(async (req) => {
     const settings = (profile?.email_settings as Record<string, string> | null) ?? {};
     const from_name = settings.from_name || profile?.full_name || "MOXIEMO";
     const reply_to = settings.reply_to || settings.from_email || null;
+    const baseFrom = Deno.env.get("RESEND_FROM") ?? "";
+    const emailMatch = baseFrom.match(/<([^>]+)>/);
+    const fromAddr = emailMatch ? `${from_name} <${emailMatch[1]}>` : baseFrom;
 
-    // Fetch subscribers scoped by brand or user
+    // Fetch subscribers scoped strictly by verified brand or user.
     let subsQuery = admin
       .from("subscribers")
       .select("id, email")
@@ -66,52 +85,86 @@ Deno.serve(async (req) => {
     }
 
     const { data: subscribers, error: subsErr } = await subsQuery;
-    if (subsErr) return json(500, { error: subsErr.message });
+    if (subsErr) return json(500, { error: "subscriber_lookup_failed" });
     if (!subscribers || subscribers.length === 0) {
       return json(400, { error: "No subscribers to send to" });
     }
 
-    // Rewrite tracked links in the email body — never block send on failure
-    let trackedBody = body;
+    // Rewrite tracked links in the email body — never block send on failure.
+    let trackedBody = String(body);
     try {
-      trackedBody = await rewriteTrackedLinks(body, userId, null, supabaseUrl, serviceKey);
+      trackedBody = await rewriteTrackedLinks(
+        trackedBody,
+        userId,
+        null,
+        supabaseUrl,
+        serviceKey,
+        brand_id ?? null,
+      );
     } catch (e) {
       console.warn("[send-email] link rewrite skipped:", e);
     }
 
-    const htmlBody = trackedBody.replace(/\n/g, "<br>");
+    const unsubFooter = `<hr style="border:none;border-top:1px solid #eee;margin:24px 0;"><p style="font-size:12px;color:#888;">Don't want these emails? Reply with "unsubscribe" or email ${escapeHtml(reply_to || "hello@buildwithmoxiemo.com")}.</p>`;
+    const htmlBody = (isLikelyHtml(trackedBody)
+      ? trackedBody
+      : escapeHtml(trackedBody).replace(/\n/g, "<br>")) + unsubFooter;
 
-    // Resend limits: max 50 recipients per API call. Batch accordingly.
+    // Send individually via Resend batch API so recipients NEVER see each other's email.
+    const resendApiKey = Deno.env.get("RESEND_API_KEY");
+    if (!resendApiKey || !fromAddr) return json(500, { error: "email_not_configured" });
+
     const BATCH_SIZE = 50;
     const emails = subscribers.map((s: { email: string }) => s.email);
-    const batches: string[][] = [];
-    for (let i = 0; i < emails.length; i += BATCH_SIZE) {
-      batches.push(emails.slice(i, i + BATCH_SIZE));
-    }
-
     const resendIds: string[] = [];
-    for (const batch of batches) {
-      const payload: Record<string, unknown> = {
-        to: batch,
-        subject,
-        html: htmlBody,
-        ...(reply_to ? { reply_to } : {}),
-      };
-      const { response: res, body: result } = await sendResendEmail("send-email", payload);
-      if (!res.ok) {
-        return json(400, {
-          error: (result as any)?.message ?? (result as any)?.name ?? "Resend API error",
-          details: result,
+
+    for (let i = 0; i < emails.length; i += BATCH_SIZE) {
+      const chunk = emails.slice(i, i + BATCH_SIZE);
+      if (chunk.length === 1) {
+        const { response: res, body: result } = await sendResendEmail("send-email", {
+          from: fromAddr,
+          to: [chunk[0]],
+          subject: String(subject),
+          html: htmlBody,
+          ...(reply_to ? { reply_to } : {}),
+          headers: { "List-Unsubscribe": `<mailto:${reply_to || "hello@buildwithmoxiemo.com"}?subject=unsubscribe>` },
         });
+        if (!res.ok) return json(502, { error: "email_delivery_failed" });
+        if ((result as any)?.id) resendIds.push((result as any).id);
+      } else {
+        const batchPayload = chunk.map((recipient) => ({
+          from: fromAddr,
+          to: [recipient],
+          subject: String(subject),
+          html: htmlBody,
+          ...(reply_to ? { reply_to } : {}),
+          headers: { "List-Unsubscribe": `<mailto:${reply_to || "hello@buildwithmoxiemo.com"}?subject=unsubscribe>` },
+        }));
+        const res = await fetch("https://api.resend.com/emails/batch", {
+          method: "POST",
+          signal: AbortSignal.timeout(20_000),
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(batchPayload),
+        });
+        const result = await res.json().catch(() => ({}));
+        if (!res.ok) return json(502, { error: "email_delivery_failed" });
+        if (Array.isArray(result?.data)) {
+          for (const item of result.data) {
+            if (item?.id) resendIds.push(item.id);
+          }
+        }
       }
-      if ((result as any)?.id) resendIds.push((result as any).id);
     }
 
     await admin.from("email_sends").insert({
       user_id: userId,
       ...(brand_id ? { brand_id } : {}),
-      subject,
-      body,
+      subject: String(subject),
+      body: String(body),
+      status: "sent",
       sent_at: new Date().toISOString(),
       recipient_count: subscribers.length,
       resend_email_id: resendIds[0] ?? null,

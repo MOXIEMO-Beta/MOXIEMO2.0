@@ -2,6 +2,8 @@
 // Supabase Auth calls this hook with a JWT-signed payload for every auth email event.
 // Docs: https://supabase.com/docs/guides/auth/auth-hooks#send-email-hook
 
+import { escapeHtml, timingSafeEqualStr } from "../_shared/auth-guard.ts";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
   "Access-Control-Allow-Headers":
@@ -10,8 +12,71 @@ const corsHeaders = {
 
 const SITE_NAME = "MOXIEMO";
 const APP_URL = "https://app.buildwithmoxiemo.com";
-// Use Resend shared domain until custom domain is verified on Resend account
-const FROM_ADDRESS = `MOXIEMO <onboarding@resend.dev>`;
+const ALLOWED_REDIRECT_HOSTS = new Set([
+  "app.buildwithmoxiemo.com",
+  "buildwithmoxiemo.com",
+  "www.buildwithmoxiemo.com",
+]);
+
+function safeRedirectUrl(raw: string | undefined): string {
+  if (!raw) return `${APP_URL}/auth`;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === "https:" && ALLOWED_REDIRECT_HOSTS.has(parsed.hostname)) {
+      return parsed.toString();
+    }
+  } catch { /* fallback below */ }
+  return `${APP_URL}/auth`;
+}
+
+async function verifyHookSignature(req: Request, rawBody: string): Promise<boolean> {
+  const rawSecret = Deno.env.get("SEND_EMAIL_HOOK_SECRET") ?? "";
+  if (!rawSecret) {
+    console.error("[auth-email-hook] SEND_EMAIL_HOOK_SECRET is not configured");
+    return false;
+  }
+
+  // Option 1: Bearer token match (simple hook secret config)
+  const authHeader = req.headers.get("authorization") ?? "";
+  if (authHeader.toLowerCase().startsWith("bearer ")) {
+    const token = authHeader.slice(7).trim();
+    if (timingSafeEqualStr(token, rawSecret)) return true;
+  }
+
+  // Option 2: Supabase / Standard Webhooks HMAC-SHA256 (whsec_...)
+  const msgId = req.headers.get("webhook-id") ?? "";
+  const msgTimestamp = req.headers.get("webhook-timestamp") ?? "";
+  const msgSig = req.headers.get("webhook-signature") ?? "";
+  if (!msgId || !msgTimestamp || !msgSig) return false;
+
+  const tsNum = Number(msgTimestamp);
+  if (!Number.isFinite(tsNum) || Math.abs(Date.now() / 1000 - tsNum) > 300) {
+    return false;
+  }
+
+  const secretBytes = rawSecret.startsWith("v1,whsec_")
+    ? Uint8Array.from(atob(rawSecret.slice(9)), (c) => c.charCodeAt(0))
+    : rawSecret.startsWith("whsec_")
+    ? Uint8Array.from(atob(rawSecret.slice(6)), (c) => c.charCodeAt(0))
+    : new TextEncoder().encode(rawSecret);
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    secretBytes,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signedPayload = `${msgId}.${msgTimestamp}.${rawBody}`;
+  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(signedPayload));
+  const expectedB64 = btoa(String.fromCharCode(...new Uint8Array(mac)));
+
+  const candidates = msgSig.split(" ").map((s) => s.trim()).filter(Boolean);
+  return candidates.some((c) => {
+    const sigVal = c.startsWith("v1,") ? c.slice(3) : c;
+    return timingSafeEqualStr(sigVal, expectedB64);
+  });
+}
 
 const SUBJECTS: Record<string, string> = {
   signup: "Confirm your MOXIEMO account",
@@ -23,7 +88,8 @@ const SUBJECTS: Record<string, string> = {
 };
 
 function buildHtmlEmail(type: string, props: Record<string, string>): string {
-  const { confirmationUrl = "#", token = "", email = "" } = props;
+  const confirmationUrl = escapeHtml(props.confirmationUrl || "#");
+  const token = escapeHtml(props.token || "");
 
   const bodyMap: Record<string, { heading: string; body: string; cta: string }> = {
     signup: {
@@ -105,10 +171,24 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
+  if (req.method !== "POST") {
+    return new Response(JSON.stringify({ error: "Method not allowed" }), {
+      status: 405,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  const rawBody = await req.text();
+  if (!(await verifyHookSignature(req, rawBody))) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
 
   let body: Record<string, unknown>;
   try {
-    body = await req.json();
+    body = JSON.parse(rawBody);
   } catch {
     return new Response(JSON.stringify({ error: "Invalid JSON" }), {
       status: 400,
@@ -116,8 +196,6 @@ Deno.serve(async (req) => {
     });
   }
 
-  // Supabase send_email hook payload: { type, event: { user, email_data: { token, token_hash, redirect_to, email_action_type, ... } } }
-  // Also handles legacy format: { user, email_data: { ... } }
   const event = (body.event as Record<string, unknown>) || body;
   const emailData = (event.email_data as Record<string, string>) || {};
   const user = (event.user as Record<string, string>) || {};
@@ -126,27 +204,24 @@ Deno.serve(async (req) => {
   const emailType = emailData.email_action_type || (body.type as string) || "signup";
   const tokenHash = emailData.token_hash || "";
 
-  // Recovery emails go to the dedicated reset-password page, not the shared callback.
-  // All other types go through /auth/callback which handles invite, signup, oauth.
   const callbackPath = emailType === "recovery" ? "/auth/reset-password" : "/auth/callback";
   const confirmationUrl = tokenHash
-    ? `${APP_URL}${callbackPath}?token_hash=${tokenHash}&type=${emailType}`
-    : (emailData.redirect_to as string) || `${APP_URL}/auth`;
+    ? `${APP_URL}${callbackPath}?token_hash=${encodeURIComponent(tokenHash)}&type=${encodeURIComponent(emailType)}`
+    : safeRedirectUrl(emailData.redirect_to);
   const token = emailData.token || emailData.otp || "";
 
-  if (!toEmail) {
-    console.error("No recipient email in hook payload", { body });
-    return new Response(JSON.stringify({ error: "No recipient email" }), {
+  if (!toEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(toEmail)) {
+    return new Response(JSON.stringify({ error: "Invalid recipient email" }), {
       status: 400,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 
   const resendApiKey = Deno.env.get("RESEND_API_KEY");
-  const resendFrom = Deno.env.get("RESEND_FROM") || FROM_ADDRESS;
+  const resendFrom = Deno.env.get("RESEND_FROM");
 
-  if (!resendApiKey) {
-    console.error("RESEND_API_KEY not set");
+  if (!resendApiKey || !resendFrom) {
+    console.error("[auth-email-hook] RESEND_API_KEY or RESEND_FROM not set");
     return new Response(JSON.stringify({ error: "Email service not configured" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -166,10 +241,9 @@ Deno.serve(async (req) => {
     html,
   };
 
-  console.log("Sending auth email", { type: emailType, to: toEmail });
-
   const resendResponse = await fetch("https://api.resend.com/emails", {
     method: "POST",
+    signal: AbortSignal.timeout(15_000),
     headers: {
       Authorization: `Bearer ${resendApiKey}`,
       "Content-Type": "application/json",
@@ -180,14 +254,14 @@ Deno.serve(async (req) => {
   const resendBody = await resendResponse.json().catch(() => ({}));
 
   if (!resendResponse.ok) {
-    // Log the error but return 200 so Supabase Auth still creates the account.
-    // Email failure must not block signup.
-    console.error("Resend error (non-blocking)", { status: resendResponse.status, body: resendBody });
+    console.error("[auth-email-hook] Resend error", { status: resendResponse.status });
+    return new Response(JSON.stringify({ error: "email_delivery_failed" }), {
+      status: 502,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   }
 
-  console.log("Auth email sent", { type: emailType, to: toEmail, resendId: resendBody.id });
-
-  return new Response(JSON.stringify({ success: true }), {
+  return new Response(JSON.stringify({ success: true, id: resendBody.id ?? null }), {
     status: 200,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });

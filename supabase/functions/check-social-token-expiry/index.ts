@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { sendResendEmail } from "../_shared/resend.ts";
+import { escapeHtml, isServiceRoleRequest } from "../_shared/auth-guard.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
@@ -27,6 +28,13 @@ function labelFor(row: {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  if (!isServiceRoleRequest(req)) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
   try {
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -36,8 +44,6 @@ Deno.serve(async (req) => {
     const now = Date.now();
     const windowEnd = new Date(now + 7 * 24 * 60 * 60 * 1000).toISOString();
 
-    // Rows expiring within the next 7 days that we haven't reminded on yet
-    // (or whose reminder was cleared by a successful reconnect).
     const { data: rows, error } = await supabase
       .from("social_connections")
       .select("id, user_id, platform, connection_type, organization_name, profile_name, expires_at, reminder_sent_at")
@@ -47,23 +53,30 @@ Deno.serve(async (req) => {
     if (error) throw error;
 
     const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
-    const results: Array<Record<string, unknown>> = [];
+    let sentCount = 0;
+    let failedCount = 0;
 
-    // Batch-fetch all user emails in one query instead of one getUserById per row.
-    const uniqueUserIds = [...new Set((rows ?? []).map((r) => r.user_id as string))];
-    const { data: authUsers } = await supabase.auth.admin.listUsers({ perPage: 1000 });
-    const emailByUserId = new Map<string, string>(
-      (authUsers?.users ?? [])
-        .filter((u) => uniqueUserIds.includes(u.id))
-        .map((u) => [u.id, u.email ?? ""] as [string, string])
-    );
+    // Paginate auth.admin.listUsers so we never miss users beyond 1,000.
+    const neededUserIds = new Set((rows ?? []).map((r) => r.user_id as string));
+    const emailByUserId = new Map<string, string>();
+    if (neededUserIds.size > 0) {
+      let page = 1;
+      const perPage = 1000;
+      while (emailByUserId.size < neededUserIds.size) {
+        const { data: authUsers, error: listErr } = await supabase.auth.admin.listUsers({ page, perPage });
+        if (listErr) break;
+        const users = authUsers?.users ?? [];
+        for (const u of users) {
+          if (neededUserIds.has(u.id) && u.email) emailByUserId.set(u.id, u.email);
+        }
+        if (users.length < perPage) break;
+        page++;
+      }
+    }
 
     for (const row of rows ?? []) {
       const email = emailByUserId.get(row.user_id as string) || "";
-      if (!email) {
-        results.push({ id: row.id, skipped: "no_email" });
-        continue;
-      }
+      if (!email) continue;
 
       const label = labelFor(row as any);
       const expiresMs = new Date(row.expires_at as string).getTime();
@@ -78,12 +91,12 @@ Deno.serve(async (req) => {
 
       const html = `
         <div style="font-family:Arial,sans-serif;color:#0E0F10;max-width:520px;margin:0 auto;padding:24px">
-          <h2 style="margin:0 0 12px;font-size:20px">${expiredCopy}</h2>
+          <h2 style="margin:0 0 12px;font-size:20px">${escapeHtml(expiredCopy)}</h2>
           <p style="margin:0 0 16px;color:#4B4A46;line-height:1.5">
             To keep publishing without interruption, reconnect this account in MOXIEMO settings.
           </p>
           <p style="margin:0 0 24px">
-            <a href="https://buildwithmoxiemo.com/app/settings#integrations-section"
+            <a href="https://app.buildwithmoxiemo.com/app/settings#integrations-section"
                style="display:inline-block;background:#E85A46;color:#fff;text-decoration:none;
                       padding:10px 18px;border-radius:6px;font-weight:600">
               Reconnect now
@@ -99,7 +112,7 @@ Deno.serve(async (req) => {
           html,
         });
         if (!res.ok) {
-          results.push({ id: row.id, error: "resend_failed" });
+          failedCount++;
           continue;
         }
       } else {
@@ -111,15 +124,15 @@ Deno.serve(async (req) => {
         .update({ reminder_sent_at: new Date().toISOString() })
         .eq("id", row.id);
 
-      results.push({ id: row.id, sent: true, label, daysLeft });
+      sentCount++;
     }
 
-    return new Response(JSON.stringify({ ok: true, processed: results.length, results }), {
+    return new Response(JSON.stringify({ ok: true, sent: sentCount, failed: failedCount }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {
     console.error("check-social-token-expiry error", err);
-    return new Response(JSON.stringify({ ok: false, error: String(err) }), {
+    return new Response(JSON.stringify({ ok: false, error: "internal_error" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

@@ -1,4 +1,4 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { getCorsHeaders } from "../_shared/auth-guard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { sendResendEmail } from "../_shared/resend.ts";
 import { validBrandCount, validPlanInterest } from "./brand-count.ts";
@@ -6,17 +6,15 @@ import { validCtaVariant } from "./cta-variant.ts";
 import { normalizeSource } from "./source.ts";
 import { normalizeCampaign } from "./campaign.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+// Dynamic CORS allowing app/www/apex buildwithmoxiemo.com origins.
 
 function splitName(full: string): { first: string; last: string } {
   const parts = (full || "").trim().split(/\s+/);
   return { first: parts[0] || "", last: parts.slice(1).join(" ") || "" };
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {

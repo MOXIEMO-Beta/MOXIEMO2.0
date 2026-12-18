@@ -1,13 +1,9 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { requireAuth, unauthorizedResponse } from "../_shared/auth-guard.ts";
+import { getCorsHeaders, requireAuth, unauthorizedResponse } from "../_shared/auth-guard.ts";
 import {
   getOrScrape, deterministicFacts, lightScrape, normalizeDomain,
 } from "../_shared/audit-scrape.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+// Dynamic CORS allowing app/www/apex buildwithmoxiemo.com origins.
 
 const SIGNAL_SYSTEM = `You read raw data scraped from a brand's website and output a structured set of signals
 that describe what is on the site. You describe, you do not evaluate. Do not score, rank,
@@ -110,12 +106,11 @@ async function findabilityProbe(brandName: string, primaryDomain: string): Promi
   }
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
-
-  const authUser = await requireAuth(req);
-  if (!authUser) return unauthorizedResponse();
+    // Public Brand Audit supports anonymous visitors ("No login") with SSRF guard in audit-scrape.ts.
     const body = await req.json();
     const url: string = body?.url ?? "";
     const inputs: any = body?.inputs ?? {};

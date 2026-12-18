@@ -1,13 +1,10 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { getCorsHeaders } from "../_shared/auth-guard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+// Dynamic CORS allowing app/www/apex buildwithmoxiemo.com origins.
 
-serve(async (req) => {
+Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const supabase = createClient(
@@ -24,12 +21,12 @@ serve(async (req) => {
     }
     const { data, error } = await supabase
       .from("audits")
-      .select("status, brand_audit_score, report, review_reason, generation_started_at, raw_report, validation, signals, inputs, model_type, low_data, stage, posture")
+      .select("user_id, status, brand_audit_score, report, review_reason, generation_started_at, raw_report, validation, signals, inputs, model_type, low_data, stage, posture")
       .eq("id", id)
       .maybeSingle();
 
     if (error) {
-      return new Response(JSON.stringify({ error: error.message }), {
+      return new Response(JSON.stringify({ error: "failed_to_load_report" }), {
         status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -38,21 +35,41 @@ serve(async (req) => {
         status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    return new Response(JSON.stringify({
+
+    // Check whether caller owns this audit; public visitors only get safe report fields.
+    let isOwner = false;
+    const authHeader = req.headers.get("Authorization") ?? "";
+    const jwt = authHeader.replace(/^Bearer\s+/i, "").trim();
+    if (jwt && data.user_id) {
+      const { data: u } = await supabase.auth.getUser(jwt);
+      isOwner = !!u?.user?.id && u.user.id === data.user_id;
+    }
+
+    const basePayload = {
       status: data.status,
       brand_audit_score: data.brand_audit_score,
       report: data.report,
-      review_reason: data.review_reason,
       generation_started_at: data.generation_started_at,
-      raw_report: data.raw_report,
-      validation: data.validation,
-      signals: data.signals,
-      inputs: data.inputs,
       model_type: data.model_type,
       low_data: data.low_data,
       stage: data.stage,
       posture: data.posture,
-    }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    };
+
+    const payload = isOwner
+      ? {
+          ...basePayload,
+          review_reason: data.review_reason,
+          raw_report: data.raw_report,
+          validation: data.validation,
+          signals: data.signals,
+          inputs: data.inputs,
+        }
+      : basePayload;
+
+    return new Response(JSON.stringify(payload), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   } catch (e: any) {
     return new Response(JSON.stringify({ error: String(e?.message ?? e) }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },

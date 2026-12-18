@@ -1,13 +1,14 @@
 // run-test-read
-// Called by the UI or a cron job. For each published post that is 7 or 14 days old,
-// reads its latest analytics from social_analytics, writes a test_reads row,
-// and if two posts can be paired, synthesises a learning_record via the AI.
+// Called by the UI or the daily pg_cron job. For each published post that is
+// 7 or 14 days old, reads its latest analytics from social_analytics, writes a
+// test_reads row, and synthesises a learning_record via the AI.
 //
-// Body: { user_id?: string, force?: boolean }
-// When called from the UI the user_id is resolved from the JWT.
-// When called from a cron job pass user_id explicitly with the service role.
+// Auth:
+//   - User JWT: operates strictly on the caller's own account + verified brand_id.
+//   - Service role key: may pass { user_id, brand_id? } OR { scheduled: true } to
+//     process every (user_id, brand_id) with due day-7 / day-14 reads.
 //
-// Returns: { processed: number, records: LearningRecord[] }
+// Returns: { ok: true, processed: number, records: LearningRecord[] }
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
@@ -23,8 +24,19 @@ function json(status: number, body: unknown) {
   });
 }
 
+function timingSafeEqualStr(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  if (ab.length !== bb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < ab.length; i++) diff |= ab[i] ^ bb[i];
+  return diff === 0;
+}
+
 const EVIDENCE_THRESHOLD_STRONG = 5;
 const EVIDENCE_THRESHOLD_MODERATE = 3;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function evidenceStrength(postCount: number): "early" | "moderate" | "strong" {
   if (postCount >= EVIDENCE_THRESHOLD_STRONG) return "strong";
@@ -75,6 +87,7 @@ Write TWO things in JSON only. No preamble, no markdown.
 
   const resp = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
+    signal: AbortSignal.timeout(25_000),
     headers: {
       "x-api-key": apiKey,
       "anthropic-version": "2023-06-01",
@@ -92,7 +105,10 @@ Write TWO things in JSON only. No preamble, no markdown.
     throw new Error(`AI error ${resp.status}: ${t.slice(0, 200)}`);
   }
   const data = await resp.json();
-  const raw = (data.content?.[0]?.text ?? "{}").trim();
+  const raw = (data.content?.[0]?.text ?? "{}")
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "");
   try {
     const parsed = JSON.parse(raw);
     return {
@@ -104,122 +120,120 @@ Write TWO things in JSON only. No preamble, no markdown.
   }
 }
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
-
-  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
-
-  // Resolve caller — JWT path (UI) or service-role body (cron)
-  let userId: string | null = null;
-  const authHeader = req.headers.get("Authorization") ?? "";
-  const jwt = authHeader.replace(/^Bearer\s+/i, "");
-
-  const admin = createClient(supabaseUrl, serviceKey);
-  let body: any = {};
-  try { body = await req.json(); } catch { /* empty body ok */ }
-
-  if (jwt) {
-    const { data: u } = await admin.auth.getUser(jwt);
-    userId = u?.user?.id ?? null;
+async function processUserBrandReads(
+  admin: ReturnType<typeof createClient>,
+  apiKey: string | undefined,
+  userId: string,
+  requestedBrandId: string | null,
+  force: boolean,
+): Promise<{ processed: number; records: Record<string, unknown>[] }> {
+  // Resolve & verify brand ownership.
+  let brandId: string | null = null;
+  if (requestedBrandId) {
+    const { data: verifiedBrand } = await admin
+      .from("brands")
+      .select("id")
+      .eq("id", requestedBrandId)
+      .eq("owner_id", userId)
+      .maybeSingle();
+    if (!verifiedBrand?.id) {
+      throw new Error("forbidden_brand");
+    }
+    brandId = verifiedBrand.id;
+  } else {
+    const { data: brandRow } = await admin
+      .from("brands")
+      .select("id")
+      .eq("owner_id", userId)
+      .order("is_primary", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    brandId = brandRow?.id ?? null;
   }
-  if (!userId && body?.user_id) userId = body.user_id;
-  if (!userId) return json(401, { error: "unauthorized" });
 
-  const force: boolean = body?.force === true;
-
-  // Resolve brand — all queries use brand_id when present, user_id otherwise
-  const { data: brandRow } = await admin
-    .from("brands")
-    .select("id")
-    .eq("owner_id", userId)
-    .limit(1)
-    .maybeSingle();
-  const brandId: string | null = brandRow?.id ?? null;
-
-  function scopeQ(q: any) {
-    return brandId ? q.eq("brand_id", brandId) : q.eq("user_id", userId);
+  function scopeQ<T>(q: T): T {
+    return (brandId ? (q as any).eq("brand_id", brandId) : (q as any).eq("user_id", userId)) as T;
   }
   const brandScope = brandId ? { brand_id: brandId } : {};
 
-  // Load the user's strategy for context (strategy is always user-scoped)
-  const { data: strategyData } = await admin
+  // Load strategy scoped by brand_id when present, fallback user_id.
+  const stratQ = admin
     .from("strategies")
-    .select("positioning_statement, brand_voice")
-    .eq("user_id", userId)
-    .maybeSingle();
+    .select("positioning_statement, brand_voice");
+  const { data: strategyData } = await (brandId
+    ? stratQ.eq("brand_id", brandId)
+    : stratQ.eq("user_id", userId)
+  ).maybeSingle();
 
   const now = Date.now();
-  const DAY_MS = 24 * 60 * 60 * 1000;
 
-  // Batch-fetch all published posts + their analytics in 2 queries (no N+1)
+  // Batch-fetch published posts, analytics, and existing reads (no N+1).
   const [postsRes, analyticsRes, existingReadsRes] = await Promise.all([
     scopeQ(
       admin
         .from("social_posts")
         .select("id, platforms, content_by_platform, topic, published_at, pillar")
         .eq("status", "published")
-        .not("published_at", "is", null)
+        .not("published_at", "is", null),
     ),
     scopeQ(
       admin
         .from("social_analytics")
         .select("post_id, platform, impressions, engagement_rate, likes, comments, shares, fetched_at")
-        .order("fetched_at", { ascending: false })
+        .order("fetched_at", { ascending: false }),
     ),
-    admin
-      .from("test_reads")
-      .select("post_id, read_day")
-      .eq("user_id", userId),
+    scopeQ(
+      admin
+        .from("test_reads")
+        .select("post_id, read_day"),
+    ),
   ]);
 
-  const posts = postsRes.data ?? [];
-  const allAnalytics = analyticsRes.data ?? [];
-  const existingReads = existingReadsRes.data ?? [];
+  const posts = (postsRes as any).data ?? [];
+  const allAnalytics = (analyticsRes as any).data ?? [];
+  const existingReads = (existingReadsRes as any).data ?? [];
 
-  // Build in-memory maps for O(1) lookup
-  const latestAnalyticsByPost = new Map<string, typeof allAnalytics[number]>();
+  const latestAnalyticsByPost = new Map<string, any>();
   for (const a of allAnalytics) {
     if (!a.post_id) continue;
     if (!latestAnalyticsByPost.has(a.post_id)) latestAnalyticsByPost.set(a.post_id, a);
   }
-  const alreadyRead = new Set(existingReads.map((r) => `${r.post_id}:${r.read_day}`));
+  const alreadyRead = new Set(existingReads.map((r: any) => `${r.post_id}:${r.read_day}`));
 
-  // Determine which posts are due for a read
-  type DueRead = { post: typeof posts[number]; readDay: 7 | 14 };
+  type DueRead = { post: any; readDay: 7 | 14 };
   const dueReads: DueRead[] = [];
 
   for (const post of posts) {
     if (!post.published_at) continue;
-    const ageMs = now - new Date(post.published_at).getTime();
-    const ageDays = ageMs / DAY_MS;
+    const ageDays = (now - new Date(post.published_at).getTime()) / DAY_MS;
 
-    // Day-7 read: post is 7–20 days old
     if (ageDays >= 7 && ageDays < 20 && !alreadyRead.has(`${post.id}:7`)) {
       dueReads.push({ post, readDay: 7 });
     }
-    // Day-14 read: post is 14+ days old
     if (ageDays >= 14 && !alreadyRead.has(`${post.id}:14`)) {
       dueReads.push({ post, readDay: 14 });
     }
-    // force=true re-runs all reads for the user (admin/debug use)
-    if (force) {
+    if (force && ageDays >= 7) {
       if (!dueReads.find((d) => d.post.id === post.id && d.readDay === 7)) {
         dueReads.push({ post, readDay: 7 });
       }
-      if (!dueReads.find((d) => d.post.id === post.id && d.readDay === 14)) {
+      if (ageDays >= 14 && !dueReads.find((d) => d.post.id === post.id && d.readDay === 14)) {
         dueReads.push({ post, readDay: 14 });
       }
     }
   }
 
   if (dueReads.length === 0) {
-    return json(200, { ok: true, processed: 0, records: [] });
+    const { data: allRecords } = await scopeQ(
+      admin
+        .from("learning_records")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(50),
+    );
+    return { processed: 0, records: allRecords ?? [] };
   }
 
-  // Batch-write test_reads rows (upsert to handle force=true)
   const testReadRows = dueReads.map(({ post, readDay }) => {
     const a = latestAnalyticsByPost.get(post.id);
     const platform = ((post.platforms ?? [])[0] ?? "linkedin") as string;
@@ -238,12 +252,14 @@ Deno.serve(async (req) => {
     };
   });
 
-  await admin
+  const { error: upsertReadsErr } = await admin
     .from("test_reads")
     .upsert(testReadRows, { onConflict: "post_id,read_day", ignoreDuplicates: false });
+  if (upsertReadsErr) {
+    console.error("[run-test-read] test_reads upsert failed:", upsertReadsErr.message);
+    throw new Error(`test_reads_upsert_failed: ${upsertReadsErr.message}`);
+  }
 
-  // Synthesise learning_records — pair posts by pillar where possible,
-  // otherwise write a single-post record. Group by readDay.
   const recordsByReadDay = new Map<number, DueRead[]>();
   for (const dr of dueReads) {
     if (!recordsByReadDay.has(dr.readDay)) recordsByReadDay.set(dr.readDay, []);
@@ -253,11 +269,9 @@ Deno.serve(async (req) => {
   const newLearnings: Array<Record<string, unknown>> = [];
 
   for (const [readDay, reads] of recordsByReadDay) {
-    // Pair up posts: take first 2, rest go solo
     const pairs: DueRead[][] = [];
     const copy = [...reads];
     while (copy.length >= 2) pairs.push([copy.shift()!, copy.shift()!]);
-    // Any leftover gets its own record
     for (const r of copy) pairs.push([r]);
 
     for (const pair of pairs) {
@@ -292,8 +306,9 @@ Deno.serve(async (req) => {
         }
       }
 
-      const totalPosts = pair.length;
-      const strength = evidenceStrength(totalPosts);
+      // Evidence strength reflects total measured published posts in this brand/read window
+      // (not just pair.length, which is always 1 or 2).
+      const strength = evidenceStrength(posts.length);
       const metricsSnapshot = pair.reduce<Record<string, unknown>>((acc, dr) => {
         const a = latestAnalyticsByPost.get(dr.post.id);
         acc[dr.post.id] = {
@@ -305,7 +320,7 @@ Deno.serve(async (req) => {
         return acc;
       }, {});
 
-      const record: Record<string, unknown> = {
+      newLearnings.push({
         user_id: userId,
         read_day: readDay,
         post_id_a: pair[0]?.post.id ?? null,
@@ -318,28 +333,103 @@ Deno.serve(async (req) => {
         what_changed: whatChanged,
         metrics_snapshot: metricsSnapshot,
         ...brandScope,
-      };
-
-      newLearnings.push(record);
+      });
     }
   }
 
   if (newLearnings.length > 0) {
-    await admin.from("learning_records").insert(newLearnings);
+    const { error: insertLearnErr } = await admin.from("learning_records").insert(newLearnings);
+    if (insertLearnErr) {
+      console.error("[run-test-read] learning_records insert failed:", insertLearnErr.message);
+      throw new Error(`learning_records_insert_failed: ${insertLearnErr.message}`);
+    }
   }
 
-  // Return all learning_records for this user/brand so the UI can render them
   const { data: allRecords } = await scopeQ(
     admin
       .from("learning_records")
       .select("*")
       .order("created_at", { ascending: false })
-      .limit(50)
+      .limit(50),
   );
 
-  return json(200, {
-    ok: true,
-    processed: dueReads.length,
-    records: allRecords ?? [],
-  });
+  return { processed: dueReads.length, records: allRecords ?? [] };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+
+  const authHeader = req.headers.get("Authorization") ?? "";
+  const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+  if (!token) return json(401, { error: "unauthorized" });
+
+  const admin = createClient(supabaseUrl, serviceKey);
+  let body: any = {};
+  try { body = await req.json(); } catch { /* empty body ok */ }
+
+  const isServiceRole = timingSafeEqualStr(token, serviceKey);
+  let userId: string | null = null;
+
+  if (isServiceRole) {
+    // Scheduled batch mode for daily pg_cron trigger.
+    if (body?.scheduled === true && !body?.user_id) {
+      const cutoff = new Date(Date.now() - 7 * DAY_MS).toISOString();
+      const { data: candidates } = await admin
+        .from("social_posts")
+        .select("user_id, brand_id")
+        .eq("status", "published")
+        .not("published_at", "is", null)
+        .lte("published_at", cutoff)
+        .limit(1000);
+
+      const targets = new Map<string, { userId: string; brandId: string | null }>();
+      for (const row of candidates ?? []) {
+        if (!row.user_id) continue;
+        const key = `${row.user_id}:${row.brand_id ?? ""}`;
+        if (!targets.has(key)) {
+          targets.set(key, { userId: row.user_id, brandId: row.brand_id ?? null });
+        }
+      }
+
+      let totalProcessed = 0;
+      let accountsProcessed = 0;
+      for (const t of targets.values()) {
+        try {
+          const res = await processUserBrandReads(admin, apiKey, t.userId, t.brandId, false);
+          totalProcessed += res.processed;
+          if (res.processed > 0) accountsProcessed++;
+        } catch (err) {
+          console.error("[run-test-read] scheduled target failed:", t.userId, err);
+        }
+      }
+      return json(200, { ok: true, scheduled: true, accountsProcessed, processed: totalProcessed });
+    }
+    userId = typeof body?.user_id === "string" ? body.user_id : null;
+  } else {
+    // Strict JWT verification — never trust body.user_id from non-service callers.
+    const { data: u, error: authErr } = await admin.auth.getUser(token);
+    if (authErr || !u?.user?.id) return json(401, { error: "unauthorized" });
+    userId = u.user.id;
+  }
+
+  if (!userId) return json(401, { error: "unauthorized" });
+
+  const requestedBrandId = typeof body?.brand_id === "string" && body.brand_id ? body.brand_id : null;
+  const force: boolean = body?.force === true;
+
+  try {
+    const result = await processUserBrandReads(admin, apiKey, userId, requestedBrandId, force);
+    return json(200, { ok: true, ...result });
+  } catch (err) {
+    if (err instanceof Error && err.message === "forbidden_brand") {
+      return json(403, { error: "forbidden" });
+    }
+    console.error("[run-test-read] failed:", err);
+    return json(500, { error: "failed_to_run_reads" });
+  }
 });

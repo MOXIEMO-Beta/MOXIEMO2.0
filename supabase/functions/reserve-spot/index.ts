@@ -1,16 +1,7 @@
+import { escapeHtml, getCorsHeaders } from "../_shared/auth-guard.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}
+// Dynamic CORS allowing app/www/apex buildwithmoxiemo.com origins.
 
 const BUSINESS_TYPES = [
   "Service business",
@@ -23,7 +14,7 @@ const BUSINESS_TYPES = [
 // Stripped-down email template — inline styles only, single column, 600px max.
 function confirmationHtml(sessionPicked: string | null): string {
   const sessionLine = sessionPicked
-    ? `<p style="margin:0 0 16px">Your session: <strong>${sessionPicked}</strong></p>`
+    ? `<p style="margin:0 0 16px">Your session: <strong>${escapeHtml(sessionPicked)}</strong></p>`
     : "";
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -38,8 +29,8 @@ function confirmationHtml(sessionPicked: string | null): string {
         <h1 style="margin:0 0 20px;font-size:26px;font-weight:700;color:#13130f;line-height:1.2">Your spot is reserved.</h1>
         ${sessionLine}
         <p style="margin:0 0 16px;font-size:15px;line-height:1.65;color:#3a3a30">
-          You are not charged — this is a reservation only. Founding member seats open
-          <strong>December 15, 2026</strong>. When your session is confirmed you will get
+          You are not charged — this is a reservation only. Founding member seats are open
+          now on a rolling basis. When your session is confirmed you will get
           a calendar invite with the Zoom link.
         </p>
         <p style="margin:0 0 32px;font-size:15px;line-height:1.65;color:#3a3a30">
@@ -60,6 +51,12 @@ function confirmationHtml(sessionPicked: string | null): string {
 }
 
 Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {

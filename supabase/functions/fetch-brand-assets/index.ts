@@ -7,7 +7,6 @@
 // Returns: { siteName, logo, logoSignedUrl, storagePath, colors, favicon }
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://app.buildwithmoxiemo.com",
@@ -137,22 +136,22 @@ function ctToExt(ct: string): string | null {
   return null;
 }
 
-// Allowed MIME types that the brand-kit bucket accepts.
-// ICO is NOT in the allowed list, so we skip ICO-only results.
-const ALLOWED_CT = new Set(["image/svg+xml", "image/png", "image/webp", "image/jpeg", "image/gif"]);
+import { assertSafePublicUrl, safeFetch } from "../_shared/safe-url.ts";
+
+// Allowed raster MIME types (SVG excluded to eliminate stored-XSS risk).
+const ALLOWED_CT = new Set(["image/png", "image/webp", "image/jpeg", "image/gif"]);
+const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 function normaliseContentType(ct: string): string | null {
-  if (ct.includes("svg")) return "image/svg+xml";
   if (ct.includes("png")) return "image/png";
   if (ct.includes("webp")) return "image/webp";
   if (ct.includes("jpeg") || ct.includes("jpg")) return "image/jpeg";
   if (ct.includes("gif")) return "image/gif";
-  // ICO/x-icon: upload as PNG (bucket accepts PNG, browsers display ICO bytes fine)
   if (ct.includes("icon") || ct.includes("x-icon") || ct.includes("vnd.microsoft")) return "image/png";
   return null;
 }
 
 // ─── main ─────────────────────────────────────────────────────────────────────
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const respond = (body: unknown, status = 200) =>
@@ -167,8 +166,8 @@ serve(async (req) => {
     if (!rawUrl) return respond({ error: "url required" }, 400);
 
     let parsed: URL;
-    try { parsed = new URL(rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`); }
-    catch { return respond({ error: "invalid url" }, 400); }
+    try { parsed = assertSafePublicUrl(rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`); }
+    catch { return respond({ error: "invalid_or_blocked_url" }, 400); }
 
     const origin = parsed.origin;
 
@@ -176,22 +175,22 @@ serve(async (req) => {
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const admin = createClient(supabaseUrl, serviceKey);
 
-    let userId: string | null = null;
     const authHeader = req.headers.get("Authorization") ?? "";
-    const jwt = authHeader.replace(/^Bearer\s+/i, "");
-    if (jwt) {
-      const { data: u } = await admin.auth.getUser(jwt);
-      userId = u?.user?.id ?? null;
-    }
+    const jwt = authHeader.replace(/^Bearer\s+/i, "").trim();
+    if (!jwt) return respond({ error: "unauthorized" }, 401);
+    const { data: u, error: uErr } = await admin.auth.getUser(jwt);
+    const userId: string | null = !uErr ? (u?.user?.id ?? null) : null;
+    if (!userId) return respond({ error: "unauthorized" }, 401);
 
     // ── 1. Fetch page HTML ──────────────────────────────────────────────────
     let html = "";
     let htmlFetchOk = false;
     try {
-      const res = await fetch(parsed.href, {
-        headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" },
-        signal: AbortSignal.timeout(12_000),
-      });
+      const res = await safeFetch(
+        parsed.href,
+        { headers: { "User-Agent": "Mozilla/5.0 (compatible; MOXIEMO/1.0)" } },
+        { timeoutMs: 12_000, maxRedirects: 4 },
+      );
       html = await res.text();
       htmlFetchOk = res.ok;
     } catch (e) {
@@ -226,10 +225,9 @@ serve(async (req) => {
       const sheets = await Promise.all(
         allCssHrefs.map((href) => {
           const full = href.startsWith("http") ? href : `${origin}${href.startsWith("/") ? "" : "/"}${href}`;
-          return fetch(full, {
-            headers: { "User-Agent": "Mozilla/5.0" },
-            signal: AbortSignal.timeout(8_000),
-          }).then((r) => r.ok ? r.text() : "").catch(() => "");
+          return safeFetch(full, { headers: { "User-Agent": "Mozilla/5.0" } }, { timeoutMs: 8_000, maxRedirects: 3 })
+            .then((r) => r.ok ? r.text() : "")
+            .catch(() => "");
         })
       );
       cssText = html + "\n" + sheets.join("\n");
@@ -256,23 +254,23 @@ serve(async (req) => {
     if (userId) {
       for (const candidateUrl of logoCandidates) {
         try {
-          const imgRes = await fetch(candidateUrl, {
-            headers: { "User-Agent": "Mozilla/5.0 (compatible; MOXIEMO/1.0)" },
-            signal: AbortSignal.timeout(8_000),
-          });
+          const imgRes = await safeFetch(
+            candidateUrl,
+            { headers: { "User-Agent": "Mozilla/5.0 (compatible; MOXIEMO/1.0)" } },
+            { timeoutMs: 8_000, maxRedirects: 4 },
+          );
           if (!imgRes.ok) continue;
 
-          const rawCt = (imgRes.headers.get("content-type") ?? "image/png").split(";")[0].trim().toLowerCase();
+          const contentLen = Number(imgRes.headers.get("content-length") ?? "0");
+          if (contentLen > MAX_LOGO_BYTES) continue;
+
+          const rawCt = (imgRes.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
           const normCt = normaliseContentType(rawCt);
-          if (!normCt) {
-            // ICO or unknown — skip to next candidate
-            console.log("[fetch-brand-assets] skipping unsupported mime:", rawCt, candidateUrl);
-            continue;
-          }
+          if (!normCt || !ALLOWED_CT.has(normCt)) continue;
 
           const ext = ctToExt(normCt) ?? "png";
           const blob = await imgRes.arrayBuffer();
-          if (blob.byteLength < 100) continue; // skip empty/tiny files
+          if (blob.byteLength < 100 || blob.byteLength > MAX_LOGO_BYTES) continue;
 
           const path = `${userId}/logo.${ext}`;
           const { error: upErr } = await admin.storage
