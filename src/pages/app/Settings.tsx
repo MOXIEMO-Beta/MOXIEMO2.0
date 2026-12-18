@@ -500,15 +500,7 @@ export default function Settings() {
             onDisconnect={() => disconnectViaZernio("facebook")}
             connecting={connecting === "facebook" || disconnecting === "facebook"}
           />
-          <ChannelRow
-            emoji="𝕏"
-            name="X (Twitter)"
-            connected={!!xConn}
-            profileName={xConn?.profile_name}
-            onConnect={() => connectViaZernio("x")}
-            onDisconnect={() => disconnectViaZernio("x")}
-            connecting={connecting === "x" || disconnecting === "x"}
-          />
+          {/* X (Twitter) — coming soon */}
         </div>
 
         {/* MOXIE texts */}

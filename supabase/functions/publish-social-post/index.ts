@@ -118,8 +118,8 @@ Deno.serve(async (req) => {
       console.warn("[publish-social-post] link rewrite skipped:", linkErr);
     }
 
-    // Instagram, Facebook, X → Zernio. LinkedIn → direct OAuth path below.
-    const ZERNIO_SUPPORTED = new Set(["instagram", "facebook", "x", "twitter"]);
+    // Instagram, Facebook → Zernio. LinkedIn → direct OAuth path below. X → coming soon.
+    const ZERNIO_SUPPORTED = new Set(["instagram", "facebook"]);
 
     if (ZERNIO_SUPPORTED.has(platform)) {
       // Resolve the connection to get the Zernio account ID.

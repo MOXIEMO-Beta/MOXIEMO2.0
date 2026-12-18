@@ -593,10 +593,10 @@ export default function Content() {
         const targetPlatform = rawPlatform.includes("linkedin") ? "linkedin"
           : rawPlatform.includes("instagram") ? "instagram"
           : rawPlatform.includes("facebook") ? "facebook"
-          : rawPlatform.includes("twitter") || rawPlatform.includes("x /") ? "twitter"
+          : rawPlatform.includes("twitter") || rawPlatform === "x" ? "twitter"
           : null;
         if (targetPlatform) {
-          await supabase.from("social_posts").insert({
+          await supabase.from("social_posts").upsert({
             user_id: user.id,
             ...(brandId ? { brand_id: brandId } : {}),
             platforms: [targetPlatform],
@@ -605,7 +605,7 @@ export default function Content() {
             topic: topic || null,
             source: "content",
             source_content_item_id: (data as ContentItem).id,
-          });
+          }, { onConflict: "source_content_item_id" });
         }
       }
 
@@ -654,7 +654,7 @@ export default function Content() {
         const targetPlatform = rawPlatform.includes("linkedin") ? "linkedin"
           : rawPlatform.includes("instagram") ? "instagram"
           : rawPlatform.includes("facebook") ? "facebook"
-          : rawPlatform.includes("twitter") || rawPlatform.includes("x /") ? "twitter"
+          : rawPlatform.includes("twitter") || rawPlatform === "x" ? "twitter"
           : null;
         if (targetPlatform) {
           await supabase.from("social_posts").upsert(
@@ -702,7 +702,7 @@ export default function Content() {
       ? "facebook"
       : rawPlatform.includes("instagram")
       ? "instagram"
-      : rawPlatform.includes("twitter") || rawPlatform.includes("x /")
+      : rawPlatform.includes("twitter") || rawPlatform === "x"
       ? "twitter"
       : rawPlatform;
 

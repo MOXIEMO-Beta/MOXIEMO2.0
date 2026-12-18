@@ -29,8 +29,7 @@ const ZERNIO_BASE = "https://zernio.com/api/v1";
 const PLATFORM_MAP: Record<string, string> = {
   instagram: "instagram",
   facebook: "facebook",
-  x: "twitter",
-  twitter: "twitter",
+  // x: "twitter", — coming soon
   sms: "sms",
 };
 

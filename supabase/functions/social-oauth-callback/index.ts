@@ -49,7 +49,11 @@ Deno.serve(async (req) => {
       return new Response("Missing code or state", { status: 400, headers: corsHeaders });
     }
 
-    const state = JSON.parse(atob(stateRaw));
+    let state: any = {};
+    try { state = JSON.parse(atob(stateRaw)); } catch {
+      if (isPost) return jsonResp(400, { ok: false, error: "invalid_state" });
+      return new Response("Invalid state", { status: 400, headers: corsHeaders });
+    }
     const { platform, user_id: stateUserId, redirect_uri: stateRedirectUri } = state ?? {};
     if (!platform) {
       if (isPost) return jsonResp(400, { ok: false, error: "invalid_state" });
