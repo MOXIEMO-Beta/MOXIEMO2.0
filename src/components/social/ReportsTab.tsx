@@ -290,30 +290,60 @@ export default function ReportsTab({ userId, brandId, onSwitchTab, onRepurposePo
     return best;
   }, [publishedPosts, analyticsByPost]);
 
-  // Publishing consistency by week
+  // Publishing consistency — daily buckets for ≤30d, weekly for longer ranges.
+  // Always label bars with the actual date(s) posts were published.
+  const useDaily = useMemo(() => {
+    const days = (range.to.getTime() - range.from.getTime()) / (24 * 60 * 60 * 1000);
+    return days <= 31;
+  }, [range]);
+
   const weeklyData = useMemo(() => {
-    const buckets = new Map<string, { date: Date; count: number }>();
-    let cursor = startOfWeek(range.from);
-    const last = startOfWeek(range.to);
-    while (cursor <= last) {
-      const key = cursor.toISOString().slice(0, 10);
-      buckets.set(key, { date: new Date(cursor), count: 0 });
-      cursor = new Date(cursor);
-      cursor.setDate(cursor.getDate() + 7);
-    }
-    for (const p of publishedPosts) {
-      if (!p.published_at) continue;
-      const w = startOfWeek(new Date(p.published_at));
-      const key = w.toISOString().slice(0, 10);
-      const b = buckets.get(key);
-      if (b) b.count += 1;
+    const buckets = new Map<string, { date: Date; count: number; label: string; tooltipLabel: string }>();
+    if (useDaily) {
+      // One bucket per calendar day in range
+      const cursor = new Date(range.from); cursor.setHours(0, 0, 0, 0);
+      const last = new Date(range.to); last.setHours(23, 59, 59, 999);
+      while (cursor <= last) {
+        const key = cursor.toISOString().slice(0, 10);
+        buckets.set(key, { date: new Date(cursor), count: 0, label: fmtShortDate(cursor), tooltipLabel: fmtShortDate(cursor) });
+        cursor.setDate(cursor.getDate() + 1);
+      }
+      for (const p of publishedPosts) {
+        if (!p.published_at) continue;
+        const d = new Date(p.published_at);
+        const key = d.toISOString().slice(0, 10);
+        const b = buckets.get(key);
+        if (b) b.count += 1;
+      }
+    } else {
+      // One bucket per week (Monday start)
+      let cursor = startOfWeek(range.from);
+      const last = startOfWeek(range.to);
+      while (cursor <= last) {
+        const key = cursor.toISOString().slice(0, 10);
+        const weekEnd = new Date(cursor); weekEnd.setDate(weekEnd.getDate() + 6);
+        buckets.set(key, {
+          date: new Date(cursor), count: 0,
+          label: fmtShortDate(cursor),
+          tooltipLabel: `${fmtShortDate(cursor)} – ${fmtShortDate(weekEnd)}`,
+        });
+        cursor = new Date(cursor); cursor.setDate(cursor.getDate() + 7);
+      }
+      for (const p of publishedPosts) {
+        if (!p.published_at) continue;
+        const w = startOfWeek(new Date(p.published_at));
+        const key = w.toISOString().slice(0, 10);
+        const b = buckets.get(key);
+        if (b) b.count += 1;
+      }
     }
     return Array.from(buckets.values()).map((b) => ({
-      week: fmtShortDate(b.date),
+      week: b.label,
+      weekLabel: b.tooltipLabel,
       weekDate: b.date,
       posts: b.count,
     }));
-  }, [publishedPosts, range]);
+  }, [publishedPosts, range, useDaily]);
 
   const targetFreq = useMemo(() => {
     const raw = strategy?.posting_frequency || "";
@@ -742,7 +772,7 @@ export default function ReportsTab({ userId, brandId, onSwitchTab, onRepurposePo
       <section className="space-y-3">
         <div>
           <h3 className="text-sm font-semibold text-foreground">Publishing consistency</h3>
-          <p className="text-xs text-muted-foreground">Posts published per week</p>
+          <p className="text-xs text-muted-foreground">Posts published {useDaily ? "per day" : "per week"}</p>
         </div>
         <Card className="p-4">
           {publishedPosts.length === 0 ? (
@@ -800,8 +830,11 @@ export default function ReportsTab({ userId, brandId, onSwitchTab, onRepurposePo
                   <YAxis allowDecimals={false} stroke="hsl(var(--muted-foreground))" fontSize={12} />
                   <RTooltip
                     contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))", fontSize: 12 }}
-                    formatter={(v: any) => [`${v} posts published`, ""]}
-                    labelFormatter={(l) => `Week of ${l}`}
+                    formatter={(v: any) => [`${v} post${v === 1 ? "" : "s"} published`, ""]}
+                    labelFormatter={(_l, payload) => {
+                      const item = payload?.[0]?.payload;
+                      return item?.weekLabel ? `Week: ${item.weekLabel}` : `Week of ${_l}`;
+                    }}
                   />
                   <ReferenceLine
                     y={targetFreq}
