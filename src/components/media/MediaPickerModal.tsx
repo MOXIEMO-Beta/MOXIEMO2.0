@@ -5,10 +5,11 @@ type Props = {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   userId: string | null;
+  brandId?: string | null;
   onSelect: (asset: MediaAsset) => void;
 };
 
-export default function MediaPickerModal({ open, onOpenChange, userId, onSelect }: Props) {
+export default function MediaPickerModal({ open, onOpenChange, userId, brandId, onSelect }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -24,6 +25,7 @@ export default function MediaPickerModal({ open, onOpenChange, userId, onSelect 
         <div style={{ overflowY: "auto", flex: 1 }}>
           <MediaLibrary
             userId={userId}
+            brandId={brandId}
             mode="picker"
             onSelect={(a) => {
               onSelect(a);

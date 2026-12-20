@@ -209,10 +209,10 @@ export default function Discovery() {
   const lastSynthHistoryRef = useRef<Msg[] | null>(null);
   const [cooldown, setCooldown] = useState(false);
   const autoRetryRef = useRef<number | null>(null);
-  const autoRetryCountRef = useRef<number>(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
   const lastStandardQuestionRef = useRef<string>("");
+  const synthCancelledRef = useRef(false);
 
   // One-question-per-screen UI state
   const [exampleText, setExampleText] = useState<string | null>(null);
@@ -415,7 +415,10 @@ export default function Discovery() {
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    return () => { streamAbortRef.current?.abort(); };
+    return () => {
+      streamAbortRef.current?.abort();
+      synthCancelledRef.current = true;
+    };
   }, [userId, brandId]);
 
   // Prefill the input with the extracted answer only on STANDARD (new question) turns.
@@ -525,15 +528,16 @@ export default function Discovery() {
     }
   }
 
-  function switchOffer() {
+  async function switchOffer() {
     setOfferGate({ can_deliver: null, has_demand: null, is_priced: null });
     setOfferIntake(emptyIntake);
     offerIntakeRef.current = emptyIntake;
     if (sessionId) {
-      supabase
+      const { error } = await supabase
         .from("discovery_sessions")
         .update({ answers: {} as any })
         .eq("id", sessionId);
+      if (error) console.error("switchOffer update failed:", error.message);
     }
   }
 
@@ -662,6 +666,7 @@ export default function Discovery() {
         if (streamError) throw new Error(streamError);
       }
 
+      const rawCompleteQMatch = Q_TAG_RE.exec(assistantText);
       const isComplete = assistantText.includes("<STRATEGY_COMPLETE>") || assistantText.includes("<DISCOVERY_COMPLETE>");
       // When complete: keep only the text before the token — the AI sometimes dumps
       // strategy content after it. Strip all tokens and trailing internal metadata.
@@ -690,15 +695,14 @@ export default function Discovery() {
       await persist(newHistory, sid, isComplete);
       if (isComplete) {
         // Hard gate: MOXIEMO must not trigger synthesis before minimum questions answered.
-        // Lane 2 uses latestAssistantQ (Q-tag in assistant messages) as the authoritative
-        // question counter — same logic as the progress bar. Lane 1 uses user message count.
-        // Lane 3 (offer_gtm) uses user message count.
         const currentLane = laneRef.current;
-        let latestQ = 0;
-        for (let i = newHistory.length - 1; i >= 0; i--) {
-          if (newHistory[i].role !== "assistant") continue;
-          const qm = Q_TAG_RE.exec(newHistory[i].content);
-          if (qm) { latestQ = parseInt(qm[1], 10) || 0; break; }
+        let latestQ = rawCompleteQMatch ? parseInt(rawCompleteQMatch[1], 10) || 0 : 0;
+        if (!latestQ) {
+          for (let i = newHistory.length - 1; i >= 0; i--) {
+            if (newHistory[i].role !== "assistant") continue;
+            const qm = Q_TAG_RE.exec(newHistory[i].content);
+            if (qm) { latestQ = parseInt(qm[1], 10) || 0; break; }
+          }
         }
         const userAnswerCount = newHistory.filter((m) => m.role === "user").length;
         const answeredCount = currentLane === "lane2" ? latestQ : userAnswerCount;
@@ -721,7 +725,6 @@ export default function Discovery() {
         setShowBuildReview(true);
       }
       lastHistoryRef.current = null;
-      autoRetryCountRef.current = 0; // reset on success
     } catch (e: any) {
       // Silently ignore aborted fetches — user navigated away or sent a new message
       if (e?.name === "AbortError") return;
@@ -734,38 +737,44 @@ export default function Discovery() {
           return prev;
         });
       }
-      const raw = typeof e?.message === "string" ? e.message : "";
-      const message = raw.includes("MOXIEMO")
-        ? raw
-        : "MOXIEMO is thinking, just a moment...";
-      setInlineError(message);
-      // Auto-retry with 15s delay, max 2 attempts — then ask user to tap Send.
-      if (message.includes("thinking") && lastHistoryRef.current && sid && autoRetryCountRef.current < 2) {
-        autoRetryCountRef.current += 1;
-        if (autoRetryRef.current) window.clearTimeout(autoRetryRef.current);
-        autoRetryRef.current = window.setTimeout(() => {
+      // Silent auto-retry once on transient error — keep loading spinner visible.
+      // Only show an error after the retry also fails.
+      if (lastHistoryRef.current && sid && !autoRetryRef.current) {
+        const retryHistory = lastHistoryRef.current;
+        autoRetryRef.current = window.setTimeout(async () => {
           autoRetryRef.current = null;
-          if (lastHistoryRef.current) {
-            setInlineError(null);
-            streamReply(lastHistoryRef.current, sid);
+          try {
+            await streamReply(retryHistory, sid);
+          } catch {
+            setInlineError("MOXIEMO is thinking, just a moment...");
+            setLoading(false);
+            setCooldown(true);
+            window.setTimeout(() => setCooldown(false), 800);
           }
-        }, 15000);
-      } else if (autoRetryCountRef.current >= 2) {
-        // Reset counter and show a persistent message asking user to retry manually.
-        autoRetryCountRef.current = 0;
-        setInlineError("MOXIEMO is taking longer than usual. Tap Send to try again.");
+        }, 3000);
+        // Keep loading=true so spinner stays visible during the 3s wait
+        return;
       }
+      setInlineError("MOXIEMO is thinking, just a moment...");
     } finally {
-      setLoading(false);
-      // 800ms cooldown so users can't fire the next question before the previous call clears.
-      setCooldown(true);
-      window.setTimeout(() => setCooldown(false), 800);
+      if (!autoRetryRef.current) {
+        setLoading(false);
+        // 800ms cooldown so users can't fire the next question before the previous call clears.
+        setCooldown(true);
+        window.setTimeout(() => setCooldown(false), 800);
+      }
     }
   }
 
   async function send() {
     if (loading || cooldown || !sessionId) return;
     const text = input.trim();
+
+    // Cancel any pending auto-retry before processing new input.
+    if (autoRetryRef.current) {
+      window.clearTimeout(autoRetryRef.current);
+      autoRetryRef.current = null;
+    }
 
     // Retry path: previous attempt failed and the user message is already in history.
     if (!text && lastHistoryRef.current) {
@@ -799,13 +808,15 @@ export default function Discovery() {
     setExampleText(text);
   }
 
-  async function synthesize(history: Msg[]) {
+  async function synthesize(history: Msg[], hasRetried = false) {
+    synthCancelledRef.current = false;
     setSynthesizing(true);
     setSynthFailed(false);
     lastSynthHistoryRef.current = history;
 
+    // Save latest transcript WITHOUT locking status='completed' before synthesis succeeds.
     try {
-      await persist(history, sessionId!, true);
+      await persist(history, sessionId!, false);
     } catch (saveErr) {
       console.error("pre-synth persist failed:", saveErr);
     }
@@ -850,6 +861,7 @@ export default function Discovery() {
           // 409 duplicate in-flight — poll DB until it completes
           for (let i = 0; i < 48; i++) {
             await new Promise((r) => setTimeout(r, 10_000));
+            if (synthCancelledRef.current) return;
             const { data: poll } = await supabase
               .from("discovery_sessions")
               .select("synthesis_status")
@@ -915,15 +927,14 @@ export default function Discovery() {
       }
 
       refreshProgress();
+      await persist(history, sessionId!, true).catch(() => null);
       setStrategyReady(true);
     } catch (e: any) {
       console.error("synthesize error:", e);
-      // Don't show a failure screen — stay on the interstitial and poll DB.
-      // Synthesis may have succeeded in the background even if the SSE connection dropped.
-      // Poll every 10s for up to 10 minutes; auto-retry once if still failed.
-      let retried = false;
+      // Poll DB for background completion; auto-retry AT MOST ONCE via hasRetried parameter.
       for (let i = 0; i < 60; i++) {
         await new Promise((r) => setTimeout(r, 10_000));
+        if (synthCancelledRef.current) return;
         const { data: poll } = await supabase
           .from("discovery_sessions")
           .select("synthesis_status")
@@ -932,17 +943,18 @@ export default function Discovery() {
         const st = (poll as any)?.synthesis_status;
         if (st === "completed") {
           refreshProgress();
+          await persist(history, sessionId!, true).catch(() => null);
           setStrategyReady(true);
           return;
         }
-        if ((st === "failed" || st === null || st === undefined) && !retried) {
-          retried = true;
-          // Auto-retry once silently — edge function will be in a new 5-min idempotency window
-          synthesize(lastSynthHistoryRef.current ?? messages);
+        if ((st === "failed" || st === null || st === undefined) && !hasRetried) {
+          await synthesize(lastSynthHistoryRef.current ?? messages, true);
           return;
         }
+        if (st === "failed" && hasRetried) {
+          break;
+        }
       }
-      // 10 minutes passed with no result — only now show something went wrong
       setSynthFailed(true);
       setSynthesizing(false);
     }
@@ -956,8 +968,16 @@ export default function Discovery() {
 
   async function restart() {
     if (!user || !sessionId) return;
+    // Cancel any in-flight stream and pending retries before wiping state.
+    if (streamAbortRef.current) { streamAbortRef.current.abort(); streamAbortRef.current = null; }
+    if (autoRetryRef.current) { window.clearTimeout(autoRetryRef.current); autoRetryRef.current = null; }
+    pendingSynthHistoryRef.current = null;
+    lastSynthHistoryRef.current = null;
+    lastHistoryRef.current = null;
     setCompleted(false);
     setShowBuildReview(false);
+    setSynthFailed(false);
+    setInlineError(null);
     setMessages([]);
     await supabase
       .from("discovery_sessions")

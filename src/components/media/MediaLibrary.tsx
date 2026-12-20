@@ -58,6 +58,7 @@ type SortKey = "newest" | "oldest" | "name";
 
 type Props = {
   userId: string | null;
+  brandId?: string | null;
   mode?: "page" | "picker";
   onSelect?: (asset: MediaAsset) => void;
   headerless?: boolean;
@@ -193,7 +194,7 @@ function classifyType(fileType: string | null | undefined, assetType?: string | 
 /*  Main component                                                     */
 /* ------------------------------------------------------------------ */
 
-export default function MediaLibrary({ userId, mode = "page", onSelect, headerless }: Props) {
+export default function MediaLibrary({ userId, brandId, mode = "page", onSelect, headerless }: Props) {
   const [assets, setAssets] = useState<MediaAsset[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<FilterTab>("all");
@@ -313,6 +314,7 @@ export default function MediaLibrary({ userId, mode = "page", onSelect, headerle
           .from("assets")
           .insert({
             user_id: userId,
+            ...(brandId ? { brand_id: brandId } : {}),
             url: pub.publicUrl,
             filename: file.name,
             display_name: file.name.replace(/\.[^.]+$/, ""),
@@ -1032,6 +1034,7 @@ function StockTab({
         .from("assets")
         .insert({
           user_id: userId,
+          ...(brandId ? { brand_id: brandId } : {}),
           url: photo.fullUrl,
           filename: `pexels-${photo.id}.jpg`,
           display_name: `Stock photo by ${photo.photographer}`,

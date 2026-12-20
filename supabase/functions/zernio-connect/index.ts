@@ -151,11 +151,12 @@ Deno.serve(async (req) => {
       const zernioPlatform = PLATFORM_MAP[platform];
       const redirectUri = `${appUrl}/app/settings?connected=${platform}`;
 
-      const connectUrl = new URL(`${ZERNIO_BASE}/connect/${zernioPlatform}`);
-      connectUrl.searchParams.set("profileId", profileId);
-      connectUrl.searchParams.set("redirect_url", redirectUri);
-
-      const r = await fetch(connectUrl.toString(), { headers: zh(apiKey) });
+      // POST with JSON body — Zernio connect endpoint requires POST, not GET
+      const r = await fetch(`${ZERNIO_BASE}/connect/${zernioPlatform}`, {
+        method: "POST",
+        headers: zh(apiKey),
+        body: JSON.stringify({ profileId, redirect_url: redirectUri }),
+      });
       const text = await r.text();
       console.log("[zernio-connect] auth_url", platform, r.status, text.slice(0, 300));
 
@@ -169,8 +170,13 @@ Deno.serve(async (req) => {
 
       const url =
         parsed?.url ?? parsed?.auth_url ?? parsed?.authorization_url ??
-        parsed?.connectUrl ?? parsed?.oauthUrl ?? parsed?.authUrl;
-      if (!url) return json(500, { error: "Could not start the connection. Please try again." });
+        parsed?.connectUrl ?? parsed?.oauthUrl ?? parsed?.authUrl ??
+        parsed?.redirect_url ?? parsed?.redirectUrl ?? parsed?.oauth_url ??
+        parsed?.link ?? parsed?.connect_url;
+      if (!url) {
+        console.error("[zernio-connect] no url in response", text.slice(0, 300));
+        return json(500, { error: "Could not start the connection. Please try again." });
+      }
 
       return json(200, { url });
     }
@@ -245,9 +251,18 @@ Deno.serve(async (req) => {
       }
 
       if (rowsToUpsert.length > 0) {
-        await admin
-          .from("social_connections")
-          .upsert(rowsToUpsert, { onConflict: "user_id,platform,connection_type", ignoreDuplicates: false });
+        // The unique index includes COALESCE(organization_id,'') which Supabase upsert
+        // cannot target directly. Use delete-then-insert per row to stay idempotent.
+        for (const row of rowsToUpsert) {
+          await admin
+            .from("social_connections")
+            .delete()
+            .eq("user_id", row.user_id as string)
+            .eq("platform", row.platform as string)
+            .eq("connection_type", row.connection_type as string)
+            .eq("organization_id", row.organization_id ?? "");
+          await admin.from("social_connections").insert(row);
+        }
       }
 
       return json(200, { count: upserted.length, accounts: upserted });
@@ -308,7 +323,14 @@ Deno.serve(async (req) => {
 
       const phoneNumber = parsed?.phone_number ?? parsed?.number;
       if (phoneNumber) {
-        await admin.from("social_connections").upsert({
+        // Delete existing SMS row for this user then re-insert (expression unique index
+        // on organization_id prevents standard upsert from working reliably)
+        await admin.from("social_connections")
+          .delete()
+          .eq("user_id", userId)
+          .eq("platform", "sms")
+          .eq("connection_type", "personal");
+        await admin.from("social_connections").insert({
           user_id: userId,
           platform: "sms",
           connection_type: "personal",
@@ -317,7 +339,7 @@ Deno.serve(async (req) => {
           profile_name: phoneNumber,
           access_token: null,
           refresh_token: null,
-        }, { onConflict: "user_id,platform,connection_type" });
+        });
       }
 
       return json(200, { ok: true, phone_number: phoneNumber, number_id: parsed.id });

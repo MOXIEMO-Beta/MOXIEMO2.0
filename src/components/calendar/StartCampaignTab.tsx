@@ -11,12 +11,12 @@ const SUBTLE = "#F0EFEC";
 
 type Template = { label: string; prompt: string };
 const TEMPLATES: Template[] = [
-  { label: "Lead Generation", prompt: "I want to run a lead generation campaign targeting founder-led B2B businesses, focused on driving qualified waitlist sign-ups." },
-  { label: "Product Launch", prompt: "I'm launching Beta 2.0 and need a campaign to announce it, drive sign-ups, and build momentum with my founding cohort." },
-  { label: "Visibility Push", prompt: "I want to increase my visibility on LinkedIn and build authority as the go-to platform for strategy-first founders." },
-  { label: "Quarterly Theme", prompt: "I want to plan my Q3 content campaign around the Strategy-First Revolution theme from my strategy." },
-  { label: "Re-engagement", prompt: "I want to re-engage my email list with a campaign that reintroduces MOXIEMO Beta 2.0 and drives them back to action." },
-  { label: "Beta/Waitlist Push", prompt: "I want to grow my Beta 2.0 waitlist with a 30-day campaign across LinkedIn and email." },
+  { label: "Lead Generation", prompt: "I want to run a lead generation campaign targeting founder-led B2B businesses, focused on driving qualified leads and demo calls." },
+  { label: "Product Launch", prompt: "I'm launching a new offer and need a 30-day campaign to announce it, build momentum, and drive early conversions." },
+  { label: "Visibility Push", prompt: "I want to increase my visibility on LinkedIn and build authority as a trusted voice in my category." },
+  { label: "Quarterly Theme", prompt: "I want to plan my next quarterly content campaign around the core themes in my strategy." },
+  { label: "Re-engagement", prompt: "I want to re-engage my email list with a focused campaign that brings warm subscribers back into action." },
+  { label: "Waitlist Push", prompt: "I want to grow my waitlist with a 30-day campaign across LinkedIn and email." },
 ];
 
 type Recommendation = {
@@ -105,11 +105,12 @@ export default function StartCampaignTab({ ctx }: { ctx: any }) {
       setRecsMessage("Sign in to see recommendations.");
       return;
     }
-    const { data: existing } = await supabase
+    let recsQ = supabase
       .from("campaign_recommendations")
       .select("recommendations")
-      .eq("user_id", session.user.id)
-      .maybeSingle();
+      .eq("user_id", session.user.id);
+    if (brandId) recsQ = recsQ.eq("brand_id", brandId);
+    const { data: existing } = await recsQ.maybeSingle();
     if (existing?.recommendations && Array.isArray(existing.recommendations)) {
       setAllRecs(existing.recommendations as unknown as Recommendation[]);
       return;
@@ -139,7 +140,7 @@ export default function StartCampaignTab({ ctx }: { ctx: any }) {
 
   const onChip = (t: Template) => {
     setPrompt(t.prompt);
-    openModal();
+    openModal(t.prompt);
   };
 
   return (
@@ -186,7 +187,7 @@ export default function StartCampaignTab({ ctx }: { ctx: any }) {
         />
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 14 }}>
           <button
-            onClick={() => openModal()}
+            onClick={() => openModal(prompt.trim() || undefined)}
             style={{
               background: CORAL,
               color: "#fff",

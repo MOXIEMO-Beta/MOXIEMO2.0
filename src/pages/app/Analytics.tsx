@@ -173,8 +173,9 @@ function WhatWeLearned({
 
   return (
     <div style={card}>
-      <div style={{ marginBottom: 20 }}>
-        <div style={sectionLabel}>What we learned</div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 20 }}>
+        <div style={{ ...sectionLabel, marginBottom: 0 }}>What we learned</div>
+        <RunReadsBtn variant="header" />
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -309,7 +310,7 @@ export default function Analytics() {
     setRunningReads(true);
     try {
       const { data, error } = await supabase.functions.invoke("run-test-read", {
-        body: { force: false },
+        body: { force: false, ...(brandId ? { brand_id: brandId } : {}) },
       });
       if (error) throw error;
       const records = (data?.records ?? []) as LearningRecord[];
@@ -324,7 +325,7 @@ export default function Analytics() {
     } finally {
       setRunningReads(false);
     }
-  }, [user, runningReads]);
+  }, [user, brandId, runningReads]);
 
   // Fetch fresh analytics from all connected platforms (Zernio + LinkedIn direct),
   // then reload DB rows so the UI reflects real numbers.
@@ -368,18 +369,16 @@ export default function Analytics() {
   const engValues = analytics.map((a) => a.engagement_rate).filter((v): v is number => v != null);
   const avgEngagement = engValues.length ? engValues.reduce((a, b) => a + b, 0) / engValues.length : 0;
 
-  // Goal metric: show published post count toward the timeframe goal
-  // first_100 → target 100 customers; use post count as a proxy toward 100
-  // launch_offer → no fixed count; show posts published
-  const goalTarget = profileGoal?.onboarding_goal === "first_100" ? 100 : null;
-  const goalValue = goalTarget != null
-    ? `${publishedPosts.length} of ${goalTarget}`
-    : publishedPosts.length > 0
+  // Goal metric: report real published post count (never conflate posts with customers).
+  const goalValue = publishedPosts.length > 0
     ? `${publishedPosts.length} published`
     : "—";
 
+  // analytics is ordered fetched_at DESC — keep the FIRST (newest) row per post_id.
   const analyticsMap = new Map<string, Analytic>();
-  for (const a of analytics) { if (a.post_id) analyticsMap.set(a.post_id, a); }
+  for (const a of analytics) {
+    if (a.post_id && !analyticsMap.has(a.post_id)) analyticsMap.set(a.post_id, a);
+  }
 
   const abPosts = publishedPosts.slice(0, 2);
 
@@ -413,21 +412,34 @@ export default function Analytics() {
               Results from your content. I read the data so you do not have to.
             </p>
           </div>
-          <button
-            onClick={() => syncAnalytics(true)}
-            disabled={syncing}
-            style={{
-              display: "flex", alignItems: "center", gap: 6,
-              background: C.white, border: `1.5px solid ${C.border}`,
-              borderRadius: 8, padding: "8px 14px", cursor: syncing ? "default" : "pointer",
-              fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, fontWeight: 600,
-              color: syncing ? C.muted : C.ink, opacity: syncing ? 0.7 : 1,
-              flexShrink: 0, marginTop: 4,
-            }}
-          >
-            <span style={{ display: "inline-block", animation: syncing ? "spin 1s linear infinite" : "none", fontSize: 14 }}>↻</span>
-            {syncing ? "Syncing…" : "Refresh"}
-          </button>
+          <div className="flex items-center gap-2 flex-shrink-0 mt-1">
+            <button
+              onClick={() => navigate("/app/retro")}
+              style={{
+                display: "flex", alignItems: "center", gap: 6,
+                background: C.navy, border: "none",
+                borderRadius: 8, padding: "8px 14px", cursor: "pointer",
+                fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, fontWeight: 600,
+                color: "#fff",
+              }}
+            >
+              Monthly Retro
+            </button>
+            <button
+              onClick={() => syncAnalytics(true)}
+              disabled={syncing}
+              style={{
+                display: "flex", alignItems: "center", gap: 6,
+                background: C.white, border: `1.5px solid ${C.border}`,
+                borderRadius: 8, padding: "8px 14px", cursor: syncing ? "default" : "pointer",
+                fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, fontWeight: 600,
+                color: syncing ? C.muted : C.ink, opacity: syncing ? 0.7 : 1,
+              }}
+            >
+              <span style={{ display: "inline-block", animation: syncing ? "spin 1s linear infinite" : "none", fontSize: 14 }}>↻</span>
+              {syncing ? "Syncing…" : "Refresh"}
+            </button>
+          </div>
         </div>
         <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
 

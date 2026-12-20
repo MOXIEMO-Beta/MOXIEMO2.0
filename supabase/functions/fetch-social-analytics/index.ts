@@ -213,27 +213,6 @@ Deno.serve(async (req) => {
           }
         }
 
-        // Also fetch account-level insights per platform for overview stats
-        for (const conn of zernioConnections) {
-          const platform = String(conn.platform ?? "").toLowerCase();
-          const accountId = conn.external_account_id;
-
-          let insightUrl: string | null = null;
-          if (platform === "instagram") {
-            insightUrl = `${ZERNIO_BASE}/analytics/instagram/account-insights?accountId=${accountId}&fromDate=${fromDate}&toDate=${toDate}`;
-          } else if (platform === "facebook") {
-            insightUrl = `${ZERNIO_BASE}/analytics/facebook/page-insights?accountId=${accountId}&fromDate=${fromDate}&toDate=${toDate}`;
-          } else if (platform === "linkedin" && conn.connection_type === "company") {
-            insightUrl = `${ZERNIO_BASE}/analytics/linkedin/org-aggregate-analytics?accountId=${accountId}&fromDate=${fromDate}&toDate=${toDate}`;
-          }
-
-          if (insightUrl) {
-            const ir = await fetch(insightUrl, {
-              headers: { Authorization: `Bearer ${zernioKey}` },
-            }).catch(() => null);
-            // Account insights are supplementary — ignore failures
-          }
-        }
       }
     }
 

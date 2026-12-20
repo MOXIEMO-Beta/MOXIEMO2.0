@@ -59,7 +59,9 @@ function useSeatCount() {
   const [taken, setTaken] = useState<number | null>(null);
   useEffect(() => {
     import("@/integrations/supabase/client").then(({ supabase }) => {
-      supabase.from("reservations").select("id", { count: "exact", head: true }).then(({ count }) => setTaken(count ?? 0));
+      (supabase as any)
+        .rpc("get_reservations_count")
+        .then(({ data }: { data: number | null }) => setTaken(typeof data === "number" ? data : 0));
     });
   }, []);
   return taken;
@@ -122,7 +124,7 @@ export default function Pricing() {
         <div style={{ display: "inline-flex", whiteSpace: "nowrap", animation: "mo-scroll 32s linear infinite", ...mono, fontSize: 12.5, letterSpacing: "0.18em", textTransform: "uppercase", color: CREAM }}>
           {[0, 1].map((k) => (
             <span key={k} style={{ display: "inline-flex", alignItems: "center" }}>
-              {["MOXIEMO 2.0 BETA", "50% OFF FOR LIFE", "MONTHLY OR ANNUAL", "SAVE 17% ANNUALLY", "STRATEGY ON EVERY PLAN", "MOXIE INCLUDED"].map((s, i) => (
+              {["MOXIEMO 2.0 BETA", "50% OFF FOR LIFE", "TWO SIMPLE PLANS", "STRATEGY ON EVERY PLAN", "MOXIE INCLUDED"].map((s, i) => (
                 <span key={i} style={{ display: "inline-flex", alignItems: "center" }}>
                   <span style={{ padding: "0 28px" }}>{s}</span>
                   <span style={{ width: 6, height: 6, background: CORAL, display: "inline-block", flex: "none" }} />

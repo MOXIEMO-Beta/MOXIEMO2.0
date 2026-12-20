@@ -3,12 +3,14 @@ import { useNavigate } from "react-router-dom";
 import { X, Send, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useBrand } from "@/hooks/useBrand";
 import moxieIcon from "@/assets/moxie/moxie-icon.svg";
 
 type Msg = { role: "user" | "assistant"; content: string };
 
 export function MoxieFloatButton() {
   const { user } = useAuth();
+  const { brandId } = useBrand();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   // The first message is a frontend-only greeting — not sent to the API.
@@ -37,14 +39,18 @@ export function MoxieFloatButton() {
       const session = await supabase.auth.getSession();
       const token = session.data.session?.access_token;
       const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
-      const res = await fetch(`${supabaseUrl}/functions/v1/discovery-chat`, {
+      const supabaseKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY) as string;
+      const res = await fetch(`${supabaseUrl}/functions/v1/ask-moxie`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...(supabaseKey ? { apikey: supabaseKey } : {}),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        // Skip the frontend-only greeting (index 0) — only send real conversation turns.
-        body: JSON.stringify({ messages: updatedMsgs.slice(1) }),
+        body: JSON.stringify({
+          messages: updatedMsgs.slice(1),
+          ...(brandId ? { brand_id: brandId } : {}),
+        }),
       });
 
       if (!res.ok || !res.body) throw new Error("No response body");
@@ -62,7 +68,20 @@ export function MoxieFloatButton() {
           const payload = line.slice(6);
           if (payload === "[DONE]") break;
           try {
-            const parsed = JSON.parse(payload) as { choices?: Array<{ delta?: { content?: string } }> };
+            const parsed = JSON.parse(payload) as {
+              type?: string;
+              message?: string;
+              choices?: Array<{ delta?: { content?: string } }>;
+            };
+            if (parsed.type === "error") {
+              assembled = parsed.message || "Something went wrong — please try again.";
+              setMessages((prev) => {
+                const copy = [...prev];
+                copy[replyIdx] = { role: "assistant", content: assembled };
+                return copy;
+              });
+              break;
+            }
             const delta = parsed.choices?.[0]?.delta?.content;
             if (delta) {
               assembled += delta;

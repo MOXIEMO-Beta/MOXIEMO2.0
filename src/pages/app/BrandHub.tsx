@@ -89,8 +89,16 @@ function EditableBlock({
 
   const save = async () => {
     setSaving(true);
+    const patch: Record<string, unknown> = { [fieldName]: draft };
+    // Keep brand_voice and voice_attributes in sync so every AI generator reads edits.
+    if (fieldName === "brand_voice") {
+      patch.voice_attributes = draft
+        .split(/[,\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
     const { error } = await supabase
-      .from("strategies").update({ [fieldName]: draft } as any).eq("id", strategyId);
+      .from("strategies").update(patch as any).eq("id", strategyId);
     setSaving(false);
     if (error) { toast.error("Save failed"); return; }
     onSaved(fieldName, draft);

@@ -116,9 +116,11 @@ const PLAN_LABELS: Record<string, { label: string; color: string }> = {
 
 const SUB_LABELS: Record<string, { label: string; color: string }> = {
   active:    { label: "Active",    color: C.green },
+  trialing:  { label: "Trialing",  color: C.amber },
   inactive:  { label: "Inactive",  color: C.muted },
-  cancelled: { label: "Cancelled", color: C.red   },
-  past_due:  { label: "Past due",  color: C.amber  },
+  canceled:  { label: "Canceled",  color: C.red   },
+  cancelled: { label: "Canceled",  color: C.red   },
+  past_due:  { label: "Past due",  color: C.amber },
 };
 
 const GOAL_LABELS: Record<string, string> = {
@@ -296,11 +298,45 @@ export default function Admin() {
       }
       const msgs = Array.isArray(session.messages) ? session.messages : [];
       const transcript = msgs.map((m: any) => `${m.role}: ${m.content}`).join("\n");
-      const { data, error } = await supabase.functions.invoke("synthesize-strategy", {
-        body: { sessionId: session.id, transcript },
+      const { data: sd } = await supabase.auth.getSession();
+      const token = sd?.session?.access_token;
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
+      const supabaseKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY) as string;
+      const resp = await fetch(`${supabaseUrl}/functions/v1/synthesize-strategy`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "text/event-stream",
+          ...(supabaseKey ? { apikey: supabaseKey } : {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ sessionId: session.id, transcript }),
       });
-      if (error || (data as any)?.error) {
-        toast.error("Re-synthesize failed: " + ((data as any)?.error ?? error?.message));
+      if (!resp.ok || !resp.body) {
+        toast.error(`Re-synthesize failed (${resp.status}).`);
+        return;
+      }
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      let errMsg: string | null = null;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        for (const line of buf.split("\n")) {
+          if (!line.startsWith("data: ")) continue;
+          const raw = line.slice(6).trim();
+          if (!raw || raw === "[DONE]") continue;
+          try {
+            const evt = JSON.parse(raw);
+            if (evt.type === "error") errMsg = evt.message || "synthesis error";
+          } catch { /* ignore partial */ }
+        }
+        buf = buf.split("\n").pop() ?? "";
+      }
+      if (errMsg) {
+        toast.error("Re-synthesize failed: " + errMsg);
         return;
       }
       toast.success("Strategy re-synthesized.");
@@ -369,9 +405,16 @@ export default function Admin() {
 
   const changePlan = async (memberId: string, newPlan: string) => {
     setChangingPlan(memberId);
-    const { error } = await supabase.from("profiles").update({ plan: newPlan } as never).eq("id", memberId);
-    if (error) { toast.error("Failed to change plan."); }
-    else {
+    // accounts.plan is the source of truth (usePlan reads accounts); mirror to profiles.
+    const [acctRes, profRes] = await Promise.all([
+      (supabase as any).from("accounts").update({ plan: newPlan }).eq("owner_id", memberId),
+      supabase.from("profiles").update({ plan: newPlan } as never).eq("id", memberId),
+    ]);
+    if (acctRes.error || profRes.error) {
+      toast.error("Failed to change plan.", {
+        description: acctRes.error?.message ?? profRes.error?.message,
+      });
+    } else {
       setMembers((prev) => prev.map((m) => m.id === memberId ? { ...m, plan: newPlan } : m));
       toast.success("Plan updated.");
     }
@@ -635,24 +678,30 @@ export default function Admin() {
     if (!exampleEditState) return;
     setSavingExample(q.id);
     try {
-      await Promise.all((["E", "G", "R"] as const).map(async (biz) => {
+      const results = await Promise.all((["E", "G", "R"] as const).map(async (biz) => {
         const text = exampleEditState[biz].trim();
         const existing = questionExamples.find((e) => e.question_id === q.id && e.business_type === biz);
         if (existing) {
           if (text) {
-            await (supabase.from("question_examples") as ReturnType<typeof supabase.from>)
+            return await (supabase.from("question_examples") as ReturnType<typeof supabase.from>)
               .update({ example_text: text } as never)
               .eq("id", existing.id);
           } else {
-            await (supabase.from("question_examples") as ReturnType<typeof supabase.from>)
+            return await (supabase.from("question_examples") as ReturnType<typeof supabase.from>)
               .delete()
               .eq("id", existing.id);
           }
         } else if (text) {
-          await (supabase.from("question_examples") as ReturnType<typeof supabase.from>)
+          return await (supabase.from("question_examples") as ReturnType<typeof supabase.from>)
             .insert({ question_id: q.id, business_type: biz, example_text: text } as never);
         }
+        return { error: null };
       }));
+      const firstErr = results.find((r) => r?.error)?.error;
+      if (firstErr) {
+        toast.error("Failed to save examples.", { description: firstErr.message });
+        return;
+      }
       await loadQuestions();
       setEditingQuestionId(null);
       setExampleEditState(null);

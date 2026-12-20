@@ -97,7 +97,7 @@ export default function CalendarPage() {
     seedRanRef.current = true;
     let cancelled = false;
     (async () => {
-      const res = await seedLaunchCampaign(strategy, user.id);
+      const res = await seedLaunchCampaign(strategy, user.id, brandId);
       if (!cancelled && res.seeded) {
         void refresh();
       } else if (!res.seeded && res.reason && res.reason !== "already_seeded" && res.reason !== "already_seeded_fresh" && res.reason !== "in_flight" && res.reason !== "wrong_lane" && res.reason !== "missing_inputs") {

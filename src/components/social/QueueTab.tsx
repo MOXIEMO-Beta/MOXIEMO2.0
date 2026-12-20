@@ -9,6 +9,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useFileDrop } from "@/hooks/useFileDrop";
 import MediaPickerModal from "@/components/media/MediaPickerModal";
+import { ExecutionBrief } from "@/components/content/ExecutionBrief";
 import { useBrand } from "@/hooks/useBrand";
 
 function DropUploadLabel({ onFile, accept, disabled, className, style, children }: {
@@ -147,7 +148,22 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
   const navigate = useNavigate();
   const location = useLocation();
   const [posts, setPosts] = useState<SocialPost[]>([]);
+  const [strategyCtx, setStrategyCtx] = useState<any>(null);
   const [filter, setFilter] = useState<"all" | Platform>("all");
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    const stratQ = supabase
+      .from("strategies")
+      .select("positioning_statement, business_goal, success_definition, content_pillars, enhanced_foundation");
+    (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", userId))
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled) setStrategyCtx(data ?? null);
+      });
+    return () => { cancelled = true; };
+  }, [userId, brandId]);
   const [loading, setLoading] = useState(true);
   const [connections, setConnections] = useState<Set<string>>(new Set());
   const [platformConnections, setPlatformConnections] = useState<Record<string, LinkedInConnection[]>>({});
@@ -822,12 +838,15 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
                       {previewText(post) || <span style={{ color: "#9A9896" }}>(empty)</span>}
                     </div>
                     {post.pillar && <div className="text-[11px]" style={{ color: "#9A9896" }}>{post.pillar}</div>}
-                    {post.moxie_note && post.moxie_note.trim() && (
-                      <div className="flex items-baseline gap-1 mt-1">
-                        <span className="text-[10px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap" style={{ color: "#E85A46" }}>Why this post</span>
-                        <span className="text-[11px]" style={{ color: "#6B6860", lineHeight: 1.4 }}>{post.moxie_note}</span>
-                      </div>
-                    )}
+                    <ExecutionBrief
+                      className="mt-1.5"
+                      input={{
+                        pillar: post.pillar,
+                        platform: primaryPlatform(post),
+                        note: post.moxie_note,
+                        strategy: strategyCtx,
+                      }}
+                    />
                   </div>
                   {!hasMedia && (
                     <button
@@ -950,6 +969,7 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
         open={!!libraryPickerFor}
         onOpenChange={(o) => !o && setLibraryPickerFor(null)}
         userId={userId}
+        brandId={brandId}
         onSelect={async (asset) => {
           const postId = libraryPickerFor;
           if (!postId) return;
@@ -1074,6 +1094,7 @@ function PhotoCard({
 function MediaPanel({ userId, postId, onClose, onAttached }: {
   userId: string; postId: string; onClose: () => void; onAttached: (url: string) => void;
 }) {
+  const { brandId } = useBrand();
   const [assets, setAssets] = useState<Asset[]>([]);
   const [tab, setTab] = useState<"all" | "images" | "videos" | "stock">("all");
   const [selected, setSelected] = useState<string | null>(null);
@@ -1637,7 +1658,7 @@ function ComposeBlock({
     try {
       const { data, error } = await supabase.from("social_posts").insert({
         user_id: userId,
-        brand_id: brandId,
+        brand_id: composeBrandId,
         platforms: [platform],
         content_by_platform: { [platform]: text.trim() } as any,
         status: "draft",
@@ -1860,13 +1881,13 @@ function ComposeBlock({
         <div style={{ flex: 1, height: 0.5, background: "#ECEAE5" }} />
       </div>
       <div className="flex flex-wrap gap-2">
-        <button onClick={() => onChangeTab?.("pillar")}
+        <button onClick={() => navigate("/app/content")}
           className="flex items-center gap-1.5"
           style={{ background: "#fff", border: "0.5px solid #ECEAE5", borderRadius: 8,
             padding: "8px 12px", fontSize: 12, color: "#6B6860", cursor: "pointer" }}>
-          <Lightbulb size={13} /> Browse Pillar Feed for angles
+          <Lightbulb size={13} /> Generate from strategy
         </button>
-        <button onClick={() => onChangeTab?.("calendar")}
+        <button onClick={() => navigate("/app/calendar")}
           className="flex items-center gap-1.5"
           style={{ background: "#fff", border: "0.5px solid #ECEAE5", borderRadius: 8,
             padding: "8px 12px", fontSize: 12, color: "#6B6860", cursor: "pointer" }}>
@@ -1884,6 +1905,7 @@ function ComposeBlock({
 }
 
 function SimpleMediaUploader({ userId, onClose }: { userId: string; onClose: () => void }) {
+  const { brandId } = useBrand();
   const [uploading, setUploading] = useState(false);
   async function handleUpload(file: File) {
     setUploading(true);
@@ -1892,9 +1914,14 @@ function SimpleMediaUploader({ userId, onClose }: { userId: string; onClose: () 
       const { error: upErr } = await supabase.storage.from("social-assets").upload(path, file);
       if (upErr) throw upErr;
       const { data: { publicUrl } } = supabase.storage.from("social-assets").getPublicUrl(path);
-      const mediaType = file.type.startsWith("video") ? "video" : "image";
-      const { error } = await supabase.from("social_media_assets").insert({
-        user_id: userId, url: publicUrl, filename: path, media_type: mediaType, size_bytes: file.size,
+      const { error } = await (supabase as any).from("assets").insert({
+        user_id: userId,
+        ...(brandId ? { brand_id: brandId } : {}),
+        url: publicUrl,
+        filename: file.name,
+        file_type: file.type,
+        file_size_kb: Math.max(1, Math.round(file.size / 1024)),
+        uploaded_at: new Date().toISOString(),
       });
       if (error) throw error;
       toast.success("Uploaded to media library");

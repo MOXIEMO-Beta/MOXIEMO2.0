@@ -28,6 +28,16 @@ export default defineConfig(({ mode }) => ({
       treeshake: {
         moduleSideEffects: "no-external",
       },
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/@supabase")) return "supabase";
+          if (id.includes("node_modules/@react-pdf") || id.includes("node_modules/pdfjs-dist")) return "pdf";
+          if (id.includes("node_modules/recharts")) return "charts";
+          if (id.includes("node_modules/@tiptap") || id.includes("node_modules/prosemirror")) return "editor";
+          if (id.includes("node_modules/@radix-ui")) return "radix";
+          if (id.includes("node_modules/lucide-react")) return "icons";
+        },
+      },
     },
   },
 }));

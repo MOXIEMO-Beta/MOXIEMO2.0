@@ -122,14 +122,14 @@ const problems = [
   },
   {
     "t": "The more-brands problem",
-    "p": "Each brand needs its own voice and goals. On Multiply, every brand gets its own strategy and workspace under one account."
+    "p": "Each brand needs its own voice and goals. On Momentum, every brand gets its own strategy and workspace under one account."
   }
 ];
 
 const personas = [
 { chip: "SOLO OWNERS", img: expertiseImg.url, h: "SOLO OWNERS", p: "You are the strategist, the writer and the one who hits publish. You need to know what matters most and get it done without a team.", bullets: ["A clear plan for one brand", "Drafts in your voice, ready to approve", "MOXIE nudges so things do not slip"], link: "See the Clarity plan" },
 { chip: "GROWING OPERATORS", img: serviceImg.url, h: "GROWING OPERATORS", p: "Your direction is set and the business is growing. Marketing needs to show up every week, across more than one brand or offer.", bullets: ["An expanded action plan", "More content and publishing", "Reporting that shows what moved"], link: "See the Momentum plan" },
-{ chip: "PORTFOLIO OPERATORS", img: growingImg.url, h: "PORTFOLIO OPERATORS", p: "You run several brands, each with its own customers and voice. You need one place to run them without mixing them up.", bullets: ["A separate strategy and workspace for each brand", "Cross-brand planning and reporting", "MOXIE messages that name the brand and the action"], link: "See the Multiply plan" }
+{ chip: "MULTI-BRAND FOUNDERS", img: growingImg.url, h: "MULTI-BRAND FOUNDERS", p: "You run two brands, each with its own customers and voice. You need one place to run them without mixing them up.", bullets: ["A separate strategy and workspace for each brand", "Cross-brand planning and reporting", "MOXIE messages that name the brand and the action"], link: "See the Momentum plan" }
 ];
 
 const faqGroups: { label: string; items: { q: string; a: ReactNode; withMoxie?: boolean }[] }[] = [
@@ -198,7 +198,7 @@ const faqGroups: { label: string; items: { q: string; a: ReactNode; withMoxie?: 
     "items": [
       {
         "q": "How much does it cost?",
-        "a": "Plans are $99, $149 and $249 a month, or save 17% when you pay annually. Founding members get 50% off any plan, monthly or annual, for life, as long as they keep their founding membership. Limited to 100 founding seats."
+        "a": "Plans are $99 (Clarity) and $149 (Momentum) a month. Founding members get 50% off either plan, for life, as long as they keep their founding membership. Limited to 100 founding seats."
       },
       {
         "q": "Can I cancel anytime?",

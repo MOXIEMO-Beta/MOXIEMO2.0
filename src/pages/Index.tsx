@@ -533,7 +533,7 @@ function BuiltForYou() {
   const personas = [
     ["SOLO OWNER", "One brand and a lot of hats. Know where you stand and where to go.", "Clarity plan"],
     ["GROWING OPERATOR", "Your direction is clear. Now it needs to show up every week.", "Momentum plan"],
-    ["PORTFOLIO OPERATOR", "Several brands, each with its own voice and goals, run from one account.", "Multiply plan"],
+    ["MULTI-BRAND FOUNDER", "Two brands, each with its own voice and goals, run from one account.", "Momentum plan"],
   ];
   return (
     <section style={{ background: CREAM }}>
@@ -703,7 +703,7 @@ function FoundingSection() {
   }
 
   const bullets = [
-    "50% off Clarity, Momentum or Multiply, for life",
+    "50% off Clarity or Momentum, for life",
     "Discovery and brand diagnosis on every plan",
     "MOXIE, your growth companion, with texting when it opens",
     "First access to new features as they ship",

@@ -48,7 +48,7 @@ export default function IdeasTab({ ctx }: { ctx: any }) {
       const newIdeas = (data as any)?.ideas ?? [];
       // Persist
       if (newIdeas.length > 0) {
-        await supabase.from("calendar_ideas").insert(newIdeas.map((it: any) => ({
+        const { error: insErr } = await supabase.from("calendar_ideas").insert(newIdeas.map((it: any) => ({
           user_id: user.id,
           ...(brandId ? { brand_id: brandId } : {}),
           idea_text: it.title,
@@ -56,6 +56,7 @@ export default function IdeasTab({ ctx }: { ctx: any }) {
           channel: it.channel ?? null,
           metadata: { insight: it.insight, action: it.action },
         })));
+        if (insErr) throw insErr;
       }
       void refresh();
       toast.success("Fresh ideas generated");
@@ -67,7 +68,9 @@ export default function IdeasTab({ ctx }: { ctx: any }) {
   }
 
   async function dismiss(id: string) {
-    await supabase.from("calendar_ideas").update({ dismissed: true }).eq("id", id);
+    if (!user) return;
+    const { error } = await supabase.from("calendar_ideas").update({ dismissed: true }).eq("id", id).eq("user_id", user.id);
+    if (error) { toast.error("Could not dismiss — try again."); return; }
     void refresh();
   }
 

@@ -257,13 +257,7 @@ export default function Email() {
     [],
   );
 
-  // Suggested CTA label from strategy
-  const suggestedCtaLabel = useMemo(() => {
-    const channel = strategy?.primary_channel || "";
-    const success = strategy?.success_definition || "";
-    void channel; void success;
-    return "Book a discovery call";
-  }, [strategy]);
+  const suggestedCtaLabel = "Book a discovery call";
 
   function buildCtaHtml(): string {
     if (!ctaEnabled || !ctaLabel.trim() || !ctaUrl.trim()) return "";
@@ -515,7 +509,28 @@ export default function Email() {
       toast.error("Pick a date and time");
       return;
     }
-    const dt = new Date(`${scheduleDate}T${scheduleTime}:00`);
+    // Parse the date/time in the user's selected timezone by formatting a UTC reference
+    // through the target tz and comparing offsets.
+    let dt: Date;
+    try {
+      // Build a Date using the naive local string, then correct for tz offset difference.
+      const naive = new Date(`${scheduleDate}T${scheduleTime}:00`);
+      const tzOffsetMs = (() => {
+        const ref = new Date(naive.getTime());
+        const parts = new Intl.DateTimeFormat("en-CA", {
+          timeZone: scheduleTz,
+          year: "numeric", month: "2-digit", day: "2-digit",
+          hour: "2-digit", minute: "2-digit", second: "2-digit",
+          hour12: false,
+        }).formatToParts(ref);
+        const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? "0");
+        const tzLocal = new Date(get("year"), get("month") - 1, get("day"), get("hour") === 24 ? 0 : get("hour"), get("minute"), get("second"));
+        return ref.getTime() - tzLocal.getTime();
+      })();
+      dt = new Date(naive.getTime() + tzOffsetMs);
+    } catch {
+      dt = new Date(`${scheduleDate}T${scheduleTime}:00`);
+    }
     if (isNaN(dt.getTime()) || dt.getTime() <= Date.now()) {
       toast.error("Schedule time must be in the future");
       return;
@@ -587,6 +602,7 @@ export default function Email() {
         : "all";
     const { error } = await supabase.from("email_sends").insert({
       user_id: user.id,
+      ...(brandId ? { brand_id: brandId } : {}),
       subject: subject || "(untitled draft)",
       body: bodyWithCta(),
       status: "draft",
@@ -669,6 +685,7 @@ export default function Email() {
     if (!user || !newSub.email.trim()) return;
     const { error } = await supabase.from("subscribers").insert({
       user_id: user.id,
+      ...(brandId ? { brand_id: brandId } : {}),
       email: newSub.email.trim(),
       name: newSub.name.trim() || null,
       status: "active",
@@ -690,6 +707,7 @@ export default function Email() {
       .from("subscriber_segments")
       .insert({
         user_id: user.id,
+        ...(brandId ? { brand_id: brandId } : {}),
         name: inlineListName.trim(),
         color: inlineListColor,
       })
@@ -848,8 +866,13 @@ export default function Email() {
   }
 
   async function confirmCsvImport() {
-    if (!csvPending) return;
-    const rows = csvPending.rows.map((r) => ({ ...r, tags: csvPending.selectedTags }));
+    if (!csvPending || !user) return;
+    const rows = csvPending.rows.map((r) => ({
+      ...r,
+      tags: csvPending.selectedTags,
+      user_id: user.id,
+      ...(brandId ? { brand_id: brandId } : {}),
+    }));
     const { error } = await supabase.from("subscribers").insert(rows);
     if (error) {
       toast.error(error.message);
@@ -1902,6 +1925,9 @@ export default function Email() {
                         )}
                         {status === "queued" && (
                           <Badge variant="secondary">Queued</Badge>
+                        )}
+                        {status === "draft" && (
+                          <Badge className="bg-yellow-100 text-yellow-800 hover:bg-yellow-100 border-yellow-200">Draft</Badge>
                         )}
                       </TableCell>
                       <TableCell>

@@ -22,7 +22,7 @@ interface SitemapEntry {
 }
 
 const entries: SitemapEntry[] = [
-  { path: "/", changefreq: "weekly", priority: "1.0" },
+  { path: "/home", changefreq: "weekly", priority: "1.0" },
   { path: "/platform", changefreq: "monthly", priority: "0.8" },
   { path: "/solutions", changefreq: "monthly", priority: "0.7" },
   { path: "/why-moxiemo", changefreq: "monthly", priority: "0.7" },
@@ -44,7 +44,7 @@ const entries: SitemapEntry[] = [
   { path: "/blog/ai-everywhere-how-you-stand-out", changefreq: "monthly", priority: "0.6" },
   { path: "/resources", changefreq: "monthly", priority: "0.6" },
   { path: "/changelog", changefreq: "weekly", priority: "0.5" },
-  { path: "/founding", changefreq: "weekly", priority: "0.9" },
+  { path: "/start", changefreq: "weekly", priority: "0.9" },
   { path: "/brand-kit", changefreq: "monthly", priority: "0.5" },
   { path: "/brand-architecture-method", changefreq: "monthly", priority: "0.7" },
   { path: "/brand-audit", changefreq: "monthly", priority: "0.7" },

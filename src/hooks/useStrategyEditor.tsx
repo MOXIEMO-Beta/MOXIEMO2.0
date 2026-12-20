@@ -68,8 +68,9 @@ export function StrategyEditorProvider({
   const dirtyRef = useRef<Record<string, any>>({});
   const timerRef = useRef<number | null>(null);
 
-  // Reset state when a new initial loads
+  const strategyIdRef = useRef<string | null>(initial?.id ?? null);
   useEffect(() => {
+    strategyIdRef.current = initial?.id ?? null;
     setStrategy(initial);
     setLastSavedAt(initial?.updated_at ? new Date(initial.updated_at) : null);
   }, [initial?.id]);
@@ -80,7 +81,9 @@ export function StrategyEditorProvider({
     if (keys.length === 0) return;
     dirtyRef.current = {};
     setStatus("saving");
-    const { error } = await supabase.from("strategies").update(patch as never).eq("user_id", userId);
+    const targetId = strategyIdRef.current;
+    const q = supabase.from("strategies").update(patch as never);
+    const { error } = await (targetId ? q.eq("id", targetId) : q.eq("user_id", userId));
     if (error) {
       // Re-merge so we retry next save
       dirtyRef.current = { ...patch, ...dirtyRef.current };
@@ -91,6 +94,17 @@ export function StrategyEditorProvider({
     setStatus(Object.keys(dirtyRef.current).length > 0 ? "dirty" : "saved");
     setLastSavedAt(new Date());
   }, [userId]);
+
+  // Flush pending edits on unmount so in-app navigation never drops changes.
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+        void flush();
+      }
+    };
+  }, [flush]);
 
   const scheduleSave = useCallback(() => {
     if (timerRef.current) window.clearTimeout(timerRef.current);
@@ -124,12 +138,11 @@ export function StrategyEditorProvider({
   const setEnhanced = useCallback((path: (string | number)[], value: any) => {
     setStrategy((prev: any) => {
       const nextEf = setIn(prev?.enhanced_foundation || {}, path, value);
-      const next = { ...prev, enhanced_foundation: nextEf };
       dirtyRef.current["enhanced_foundation"] = nextEf;
-      setStatus("dirty");
-      scheduleSave();
-      return next;
+      return { ...prev, enhanced_foundation: nextEf };
     });
+    setStatus("dirty");
+    scheduleSave();
   }, [scheduleSave]);
 
   // Warn before unload if unsaved

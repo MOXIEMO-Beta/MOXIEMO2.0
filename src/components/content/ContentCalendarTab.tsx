@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useBrand } from "@/hooks/useBrand";
 import { usePlan } from "@/hooks/usePlan";
 import { aiErrorMessage } from "@/lib/aiErrors";
+import { ExecutionBrief } from "@/components/content/ExecutionBrief";
 import { toast } from "sonner";
 import {
   DndContext,
@@ -245,7 +246,7 @@ export default function ContentCalendarTab({ strategy, loading: strategyLoading,
   const [openPost, setOpenPost] = useState<CalItem | null>(null);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [flashIds, setFlashIds] = useState<Set<string>>(new Set());
-  const [calView, setCalView] = useState<"week" | "month">("week");
+  const [calView, setCalView] = useState<"week" | "month">("month");
 
   // Month view: derive the month anchor from the first dated post.
   const firstDate = useMemo(() => {
@@ -980,6 +981,19 @@ function GenerateModal({
           >
             <X size={18} />
           </button>
+        </div>
+
+        <div style={{ padding: "10px 20px 0" }}>
+          <ExecutionBrief
+            defaultOpen
+            input={{
+              topic: title,
+              pillar,
+              platform: platformLabel,
+              note: (item as any).brief ?? (item as any).note ?? (item as any).why ?? null,
+              strategy,
+            }}
+          />
         </div>
 
         {loading ? (

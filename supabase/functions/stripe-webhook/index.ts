@@ -104,7 +104,10 @@ Deno.serve(async (req) => {
         .update(patch as Record<string, unknown>)
         .eq("stripe_customer_id", customerId),
       profile?.id
-        ? supabase.from("accounts").update(accountPatch).eq("owner_id", profile.id)
+        ? supabase.from("accounts").upsert(
+            { ...accountPatch, owner_id: profile.id } as Record<string, unknown>,
+            { onConflict: "owner_id" },
+          )
         : supabase.from("accounts").update(accountPatch).eq("stripe_customer_id", customerId),
     ]);
   }
@@ -129,6 +132,17 @@ Deno.serve(async (req) => {
           break;
         }
 
+        // Fetch the full subscription to get current_period_end for usage reset
+        let periodEnd: string | null = null;
+        if (subId) {
+          try {
+            const sub = await stripe.subscriptions.retrieve(subId);
+            periodEnd = new Date(sub.current_period_end * 1000).toISOString();
+          } catch (e) {
+            console.warn("checkout.session.completed: could not retrieve subscription", e);
+          }
+        }
+
         await Promise.all([
           supabase.from("profiles").update({
             plan,
@@ -136,12 +150,23 @@ Deno.serve(async (req) => {
             ...(subId && { stripe_subscription_id: subId }),
             subscription_status: "active",
           } as Record<string, unknown>).eq("id", userId),
-          supabase.from("accounts").update({
+          // upsert so a missing accounts row doesn't silently swallow the plan update
+          supabase.from("accounts").upsert({
+            owner_id: userId,
             plan,
-            ...(customerId && { stripe_customer_id: customerId }),
-            ...(subId && { stripe_subscription_id: subId }),
+            ...(customerId ? { stripe_customer_id: customerId } : {}),
+            ...(subId ? { stripe_subscription_id: subId } : {}),
             subscription_status: "active",
-          } as Record<string, unknown>).eq("owner_id", userId),
+            ...(periodEnd ? { current_period_end: periodEnd } : {}),
+          } as Record<string, unknown>, { onConflict: "owner_id" }),
+          // Sync reset_date on the user's most-recent usage row so "Resets X" matches billing
+          periodEnd
+            ? supabase.from("usage_tracking")
+                .update({ reset_date: periodEnd })
+                .eq("user_id", userId)
+                .order("last_reset", { ascending: false })
+                .limit(1)
+            : Promise.resolve(),
         ]);
         break;
       }
@@ -149,12 +174,26 @@ Deno.serve(async (req) => {
       // ── Subscription upgraded / downgraded / renewed ─────────────────────
       case "customer.subscription.updated": {
         const sub = event.data.object as Stripe.Subscription;
+        const newPeriodEnd = new Date(sub.current_period_end * 1000).toISOString();
         await syncBilling(sub.customer as string, {
           plan:                   planFromSubscription(sub),
           stripe_subscription_id: sub.id,
           subscription_status:    sub.status,
-          current_period_end:     new Date(sub.current_period_end * 1000).toISOString(),
+          current_period_end:     newPeriodEnd,
         });
+        // Sync reset_date in usage_tracking so the sidebar shows the correct renewal date
+        const { data: prof } = await supabase
+          .from("profiles")
+          .select("id")
+          .eq("stripe_customer_id", sub.customer as string)
+          .maybeSingle();
+        if (prof?.id) {
+          await supabase.from("usage_tracking")
+            .update({ reset_date: newPeriodEnd })
+            .eq("user_id", prof.id)
+            .order("last_reset", { ascending: false })
+            .limit(1);
+        }
         break;
       }
 

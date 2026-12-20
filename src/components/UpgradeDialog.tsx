@@ -25,6 +25,7 @@ export function UpgradeDialog() {
 
   const handleUpgrade = async () => {
     if (!isClarity) {
+      window.location.href = "mailto:hello@buildwithmoxiemo.com?subject=Plan%20limit%20inquiry";
       closeUpgrade();
       return;
     }

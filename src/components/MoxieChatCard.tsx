@@ -16,12 +16,12 @@ const BUSINESS_TYPES = [
   "Creator / personal brand",
 ];
 
-// Pre-launch: show upcoming live sessions
+// Pre-launch: upcoming live onboarding sessions (relative to current month)
 const SESSIONS = [
-  { label: "December 2, 2026 — 11:00 AM CT",  value: "2026-12-02 11:00 CT" },
-  { label: "December 4, 2026 — 2:00 PM CT",   value: "2026-12-04 14:00 CT" },
-  { label: "December 9, 2026 — 10:00 AM CT",  value: "2026-12-09 10:00 CT" },
-  { label: "December 11, 2026 — 1:00 PM CT",  value: "2026-12-11 13:00 CT" },
+  { label: "Next Tuesday — 11:00 AM CT",   value: "next-tuesday-1100-ct" },
+  { label: "Next Thursday — 2:00 PM CT",   value: "next-thursday-1400-ct" },
+  { label: "Following Tuesday — 10:00 AM CT", value: "following-tuesday-1000-ct" },
+  { label: "Following Thursday — 1:00 PM CT", value: "following-thursday-1300-ct" },
 ];
 
 type Bubble = {
@@ -98,7 +98,7 @@ function HoldSpotCard({ onClose }: { onClose: () => void }) {
           Spot reserved.
         </p>
         <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.muted, marginBottom: 16, lineHeight: 1.5 }}>
-          Check your inbox for a confirmation email. No card needed — this is a session reservation only. Founding seats open December 15.
+          Check your inbox for a confirmation email. No card needed — this is a session reservation only. We'll follow up with your confirmed session link.
         </p>
         <button onClick={onClose} style={{ background: "transparent", border: "none", color: C.coral, fontFamily: "'DM Sans Variable',sans-serif", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
           Back

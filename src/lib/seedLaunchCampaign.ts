@@ -60,7 +60,7 @@ function deriveOfferName(ef: any, strategy: any): string {
   return "Offer";
 }
 
-export async function seedLaunchCampaign(strategy: any, userId: string): Promise<{ seeded: boolean; reason?: string; campaignId?: string }> {
+export async function seedLaunchCampaign(strategy: any, userId: string, brandId?: string | null): Promise<{ seeded: boolean; reason?: string; campaignId?: string }> {
   if (!strategy || !userId) return { seeded: false, reason: "missing_inputs" };
   if (strategy.strategy_lane !== "offer_gtm") return { seeded: false, reason: "wrong_lane" };
   const ef = (strategy.enhanced_foundation ?? {}) as any;
@@ -73,11 +73,12 @@ export async function seedLaunchCampaign(strategy: any, userId: string): Promise
 
   // DB-level guard: re-read the strategy under the lock. If another tab or an
   // earlier invocation already seeded, bail before inserting.
-  const { data: fresh } = await supabase
+  let stratQ = supabase
     .from("strategies")
     .select("id, enhanced_foundation")
-    .eq("user_id", userId)
-    .maybeSingle();
+    .eq("user_id", userId);
+  if (brandId) stratQ = stratQ.eq("brand_id", brandId);
+  const { data: fresh } = await stratQ.maybeSingle();
   const freshEf = ((fresh?.enhanced_foundation as any) ?? {}) as any;
   if (freshEf.launchCampaignSeeded === true) return { seeded: false, reason: "already_seeded_fresh" };
   const strategyRowId = fresh?.id;
@@ -104,6 +105,7 @@ export async function seedLaunchCampaign(strategy: any, userId: string): Promise
     .from("campaigns")
     .insert({
       user_id: userId,
+      ...(brandId ? { brand_id: brandId } : {}),
       name: `${offerName} launch`,
       theme: "Launch",
       campaign_type: "launch",
@@ -140,6 +142,7 @@ export async function seedLaunchCampaign(strategy: any, userId: string): Promise
     : `Kick off ${offerName}`;
   items.push({
     user_id: userId,
+    ...(brandId ? { brand_id: brandId } : {}),
     campaign_id: campaign.id,
     date: toISODate(day1),
     channel: fmCh,
@@ -161,6 +164,7 @@ export async function seedLaunchCampaign(strategy: any, userId: string): Promise
     rr++;
     items.push({
       user_id: userId,
+      ...(brandId ? { brand_id: brandId } : {}),
       campaign_id: campaign.id,
       date: toISODate(d),
       channel: ch,
@@ -186,7 +190,12 @@ export async function seedLaunchCampaign(strategy: any, userId: string): Promise
     ? supabase.from("strategies").update({ enhanced_foundation: nextEf }).eq("id", strategyRowId)
     : supabase.from("strategies").update({ enhanced_foundation: nextEf }).eq("user_id", userId);
   const { error: efErr } = await guardUpdate;
-  if (efErr) console.error("[seedLaunchCampaign] guard update failed", efErr);
+  if (efErr) {
+    console.error("[seedLaunchCampaign] guard update failed — rolling back", efErr);
+    await supabase.from("campaign_execution_items").delete().eq("campaign_id", campaign.id);
+    await supabase.from("campaigns").delete().eq("id", campaign.id);
+    return { seeded: false, reason: "guard_update_failed" };
+  }
 
   return { seeded: true, campaignId: campaign.id };
   } finally {

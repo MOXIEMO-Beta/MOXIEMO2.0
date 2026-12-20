@@ -474,10 +474,12 @@ export default function BrandKit() {
       (async () => {
         try {
           const base64 = await blobToBase64(blob);
-          const { error } = await supabase.functions.invoke("send-brand-kit-email", {
+          const { error } = await supabase.functions.invoke("send-brand-kit", {
             body: {
               email: email.trim(),
-              firstName: firstName.trim(),
+              first_name: firstName.trim(),
+              last_name: lastName.trim() || "—",
+              website_url: url.trim(),
               pdfBase64: base64,
             },
           });

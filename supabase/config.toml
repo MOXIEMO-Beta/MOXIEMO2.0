@@ -43,3 +43,19 @@ project_id = "gnvehgdbgcsozaawzgtc"
     verify_jwt = false
   [functions.generate-first-move]
     verify_jwt = true
+  [functions.track-click]
+    verify_jwt = false
+  [functions.run-test-read]
+    verify_jwt = false
+  [functions.get-shared-document]
+    verify_jwt = false
+  [functions.zernio-webhook]
+    verify_jwt = false
+  [functions.social-oauth-pages-start]
+    verify_jwt = false
+  [functions.custom-jwt-claims]
+    verify_jwt = false
+  [functions.ask-moxie]
+    verify_jwt = true
+  [functions.check-social-token-expiry]
+    verify_jwt = false

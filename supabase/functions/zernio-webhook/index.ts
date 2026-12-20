@@ -172,11 +172,16 @@ Deno.serve(async (req) => {
       organization_name: account.metadata?.organization_name ?? null,
     };
 
-    // Upsert instead of SELECT-then-INSERT/UPDATE — single round trip.
-    await admin.from("social_connections").upsert(row, {
-      onConflict: "user_id,platform,connection_type",
-      ignoreDuplicates: false,
-    });
+    // Delete-then-insert: unique index is an expression index on
+    // (user_id, platform, connection_type, COALESCE(organization_id,''))
+    // which Supabase upsert cannot target directly.
+    await admin.from("social_connections")
+      .delete()
+      .eq("user_id", userId)
+      .eq("platform", moxiePlatform)
+      .eq("connection_type", row.connection_type)
+      .eq("organization_id", row.organization_id ?? "");
+    await admin.from("social_connections").insert(row);
 
     return json(200, { ok: true });
   }

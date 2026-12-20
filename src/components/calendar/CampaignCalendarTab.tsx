@@ -149,37 +149,62 @@ export default function CampaignCalendarTab({ ctx }: { ctx: any }) {
   const allTasks = useMemo<TaskItem[]>(() => {
     const out: TaskItem[] = [];
     for (const c of campaigns) {
-      if (!c.start_date || !c.plan) continue;
       const weeks = Array.isArray(c.plan?.weeks) ? c.plan.weeks : [];
-      const startDate = new Date(c.start_date + "T00:00:00");
-      weeks.forEach((wk: any, wIdx: number) => {
-        const weekBase = addDays(startDate, wIdx * 7);
-        const baseDow = weekBase.getDay(); // 0=Sun..6=Sat
-        const tasks = Array.isArray(wk?.tasks) ? wk.tasks : [];
-        tasks.forEach((t: any) => {
-          const taskDow = TASK_DAY_DOW[(t?.day || "").toLowerCase()] ?? baseDow;
-          let off = taskDow - baseDow;
-          if (off < 0) off += 7;
-          const d = addDays(weekBase, off);
+      if (c.start_date && weeks.length > 0) {
+        const startDate = new Date(c.start_date + "T00:00:00");
+        weeks.forEach((wk: any, wIdx: number) => {
+          const weekBase = addDays(startDate, wIdx * 7);
+          const baseDow = weekBase.getDay(); // 0=Sun..6=Sat
+          const tasks = Array.isArray(wk?.tasks) ? wk.tasks : [];
+          tasks.forEach((t: any) => {
+            const taskDow = TASK_DAY_DOW[(t?.day || "").toLowerCase()] ?? baseDow;
+            let off = taskDow - baseDow;
+            if (off < 0) off += 7;
+            const d = addDays(weekBase, off);
+            out.push({
+              date: ymd(d),
+              day: t?.day ?? "",
+              action: t?.action ?? "",
+              platform: t?.platform ?? "",
+              contentNote: t?.contentNote ?? "",
+              weekNumber: wk?.weekNumber ?? wIdx + 1,
+              campaignId: c.id,
+              campaignName: c.name,
+              campaignColor: c.color || "#E85A46",
+              campaignGoal: c.goals ?? "",
+              campaignPillars: Array.isArray(c.pillars) ? c.pillars : [],
+              savedContent: t?.savedContent ?? null,
+              savedAt: t?.savedAt ?? null,
+              scheduledAt: t?.scheduledAt ?? null,
+              status: t?.status ?? null,
+            });
+          });
+        });
+      } else if (Array.isArray(c.content_plan?.slots) && c.content_plan.slots.length > 0) {
+        // Fallback adapter so legacy content_plan campaigns appear on Campaign Calendar too.
+        for (const s of c.content_plan.slots) {
+          if (!s?.date) continue;
+          const d = new Date(String(s.date).slice(0, 10) + "T00:00:00");
+          const dayName = d.toLocaleDateString("en-US", { weekday: "long" });
           out.push({
             date: ymd(d),
-            day: t?.day ?? "",
-            action: t?.action ?? "",
-            platform: t?.platform ?? "",
-            contentNote: t?.contentNote ?? "",
-            weekNumber: wk?.weekNumber ?? wIdx + 1,
+            day: dayName,
+            action: s.contentType ?? s.platform ?? "Campaign post",
+            platform: s.platform ?? "",
+            contentNote: s.note ?? "",
+            weekNumber: 1,
             campaignId: c.id,
             campaignName: c.name,
             campaignColor: c.color || "#E85A46",
             campaignGoal: c.goals ?? "",
             campaignPillars: Array.isArray(c.pillars) ? c.pillars : [],
-            savedContent: t?.savedContent ?? null,
-            savedAt: t?.savedAt ?? null,
-            scheduledAt: t?.scheduledAt ?? null,
-            status: t?.status ?? null,
+            savedContent: s.savedContent ?? null,
+            savedAt: s.savedAt ?? null,
+            scheduledAt: s.scheduledAt ?? null,
+            status: s.status ?? null,
           });
-        });
-      });
+        }
+      }
     }
     return out;
   }, [campaigns]);
@@ -696,44 +721,51 @@ function TaskGenerationModal({
       return;
     }
     const now = new Date().toISOString();
+    setPublishNote(null);
+    setPublishLabel("Publishing…");
     try {
-      await persistPlan({ savedContent: content, savedAt: now, status: "published" });
-
+      let platformPostId: string | null = null;
       if (category === "social" && pKey !== "default") {
-        // Actually publish via edge function and track in social_posts
+        // Publish FIRST — only mark published if the social publish actually succeeds.
         const { data, error } = await supabase.functions.invoke("publish-social-post", {
           body: {
-            user_id: user?.id,
             platform: pKey,
             content: content.trim(),
+            ...(brandId ? { brand_id: brandId } : {}),
           },
         });
-        const platformPostId = !error && data && !data.error
-          ? (data.platform_post_id ?? data.id ?? null)
-          : null;
+        if (error || !data || data.error) {
+          const msg = data?.error || error?.message || "Publish failed. Please check your connection in Settings.";
+          setPublishLabel("Publish now");
+          setPublishNote(String(msg));
+          return;
+        }
+        platformPostId = data.platform_post_id ?? data.id ?? null;
+
         const brief = [task.action, task.contentNote].filter(Boolean).join(" — ") || null;
-        await supabase.from("social_posts").upsert(
-          {
-            user_id: user?.id,
-            ...(brandId ? { brand_id: brandId } : {}),
-            platforms: [pKey],
-            content_by_platform: { [pKey]: content.trim() },
-            status: platformPostId ? "published" : "pending_approval",
-            published_at: platformPostId ? now : null,
-            topic: task.action ?? null,
-            moxie_note: brief,
-            source: "campaign",
-            source_campaign_id: task.campaignId,
-            ...(platformPostId ? { platform_post_ids: { [pKey]: platformPostId } } : {}),
-          },
-          { onConflict: "source_campaign_id,scheduled_at" }
-        );
+        await supabase.from("social_posts").insert({
+          user_id: user?.id,
+          ...(brandId ? { brand_id: brandId } : {}),
+          platforms: [pKey],
+          content_by_platform: { [pKey]: content.trim() },
+          status: "published",
+          published_at: now,
+          topic: task.action ?? null,
+          moxie_note: brief,
+          source: "campaign",
+          source_campaign_id: task.campaignId,
+          ...(platformPostId ? { platform_post_ids: { [pKey]: platformPostId } } : {}),
+        });
       }
 
+      await persistPlan({ savedContent: content, savedAt: now, status: "published" });
       onUpdate({ ...task, savedContent: content, savedAt: now, status: "published" });
-    } catch { /* persist errors are non-fatal for UX */ }
-    setPublishLabel("Published!");
-    setTimeout(() => { setPublishLabel("Publish now"); onClose(); }, 2000);
+      setPublishLabel("Published!");
+      setTimeout(() => { setPublishLabel("Publish now"); onClose(); }, 2000);
+    } catch (e: any) {
+      setPublishLabel("Publish now");
+      setPublishNote(e?.message ?? "Publish failed — try again.");
+    }
   }
 
   async function handleRegenerate() {

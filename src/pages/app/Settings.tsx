@@ -97,10 +97,9 @@ function ChannelRow({
 
 export default function Settings() {
   const { user } = useAuth();
-  const { plan } = usePlan();
+  const { plan, subscriptionStatus } = usePlan();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [, setProfile] = useState<Profile | null>(null);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [name, setName] = useState("");
   const [businessName, setBusinessName] = useState("");
@@ -120,12 +119,13 @@ export default function Settings() {
       supabase.from("sms_consent").select("id,phone,consented").eq("user_id", user.id).maybeSingle(),
     ]).then(([profileRes, connRes, smsRes]) => {
       if (profileRes.data) {
-        setProfile(profileRes.data as Profile);
         setName(profileRes.data.full_name ?? "");
         setBusinessName(profileRes.data.business_name ?? "");
       }
       setConnections((connRes.data ?? []) as Connection[]);
       if ((smsRes.data as { consented?: boolean } | null)?.consented) setSmsEnrolled(true);
+    }).catch((err) => {
+      console.error("Settings load failed:", err);
     });
   }, [user]);
 
@@ -231,7 +231,7 @@ export default function Settings() {
   const connectLinkedIn = async () => {
     if (!user) return;
     const limit = PLAN_SOCIAL_ACCOUNTS[plan];
-    const alreadyConnected = connections.filter((c) => c.platform !== "linkedin").length;
+    const alreadyConnected = connections.length;
     if (alreadyConnected >= limit) {
       toast.error(`${PLAN_LABEL[plan]} allows up to ${limit} social account${limit === 1 ? "" : "s"}. Upgrade to Momentum to connect more.`);
       return;
@@ -281,7 +281,7 @@ export default function Settings() {
   const connectViaZernio = async (platform: ZernioPlatform) => {
     if (!user) return;
     const limit = PLAN_SOCIAL_ACCOUNTS[plan];
-    const alreadyConnected = connections.filter((c) => c.platform !== platform).length;
+    const alreadyConnected = connections.length;
     if (alreadyConnected >= limit) {
       toast.error(`${PLAN_LABEL[plan]} allows up to ${limit} social account${limit === 1 ? "" : "s"}. Upgrade to Momentum to connect more.`);
       return;
@@ -419,7 +419,23 @@ export default function Settings() {
             <div className="mt-2 p-4 rounded-xl border border-border bg-muted/40">
               <div className="flex items-center justify-between mb-1">
                 <span className="text-sm font-bold text-foreground">{PLAN_LABEL[plan]}</span>
-                <span className="text-xs font-semibold text-brand-sage bg-brand-sage/10 px-2.5 py-0.5 rounded-full">Active</span>
+                {(() => {
+                  const statusMap: Record<string, { label: string; cls: string }> = {
+                    active:   { label: "Active",   cls: "text-brand-sage bg-brand-sage/10" },
+                    trialing: { label: "Trialing", cls: "text-blue-700 bg-blue-500/10" },
+                    past_due: { label: "Past due", cls: "text-amber-700 bg-amber-500/10" },
+                    canceled: { label: "Canceled", cls: "text-red-700 bg-red-500/10" },
+                    cancelled:{ label: "Canceled", cls: "text-red-700 bg-red-500/10" },
+                    inactive: { label: "Inactive", cls: "text-muted-foreground bg-muted" },
+                  };
+                  const key = String(subscriptionStatus ?? "inactive").toLowerCase();
+                  const badge = statusMap[key] ?? { label: key.replace(/_/g, " "), cls: "text-muted-foreground bg-muted" };
+                  return (
+                    <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full capitalize ${badge.cls}`}>
+                      {badge.label}
+                    </span>
+                  );
+                })()}
               </div>
               <div>
                 <p className="text-xs text-muted-foreground mb-3">Upgrade, manage payment, or cancel anytime.</p>

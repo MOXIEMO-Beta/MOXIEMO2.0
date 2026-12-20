@@ -6,6 +6,7 @@ import { usePlan } from "@/hooks/usePlan";
 import { aiErrorMessage } from "@/lib/aiErrors";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
+import { ExecutionBrief } from "@/components/content/ExecutionBrief";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1206,6 +1207,14 @@ export default function Content() {
                     <div className="text-sm text-foreground line-clamp-2 mb-3">
                       {htmlToPlain(it.body ?? "").slice(0, 80)}{(htmlToPlain(it.body ?? "")).length > 80 ? "…" : ""}
                     </div>
+                    <ExecutionBrief
+                      className="mb-3"
+                      input={{
+                        topic: it.topic,
+                        platform: it.platform,
+                        strategy,
+                      }}
+                    />
                     <DraftEditor item={it} onPatch={patchItem} />
                     <DraftActions
                       item={it}
@@ -1662,6 +1671,7 @@ function EditPanel({
   onCancel: () => void;
 }) {
   const { user } = useAuth();
+  const { brandId } = useBrand();
   const [body, setBody] = useState(item.body ?? "");
   const [imageUrl, setImageUrl] = useState<string | null>(item.image_url ?? null);
   const [linkUrl, setLinkUrl] = useState<string>(item.link_url ?? "");

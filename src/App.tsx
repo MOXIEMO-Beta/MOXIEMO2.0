@@ -88,6 +88,7 @@ const Strategy        = lazy(() => import("./pages/app/Strategy.tsx"));
 const Content         = lazy(() => import("./pages/app/Content.tsx"));
 const CalendarPage    = lazy(() => import("./pages/app/Calendar.tsx"));
 const Analytics       = lazy(() => import("./pages/app/Analytics.tsx"));
+const MonthlyRetro    = lazy(() => import("./pages/app/MonthlyRetro.tsx"));
 const Settings        = lazy(() => import("./pages/app/Settings.tsx"));
 const Upgrade         = lazy(() => import("./pages/app/Upgrade.tsx"));
 const Goals           = lazy(() => import("./pages/app/Goals.tsx"));
@@ -96,7 +97,6 @@ const Media           = lazy(() => import("./pages/app/Media.tsx"));
 const Email           = lazy(() => import("./pages/app/Email.tsx"));
 const BrandHub        = lazy(() => import("./pages/app/BrandHub.tsx"));
 const WaitlistAdmin   = lazy(() => import("./pages/app/WaitlistAdmin.tsx"));
-const PostForMeProbe  = lazy(() => import("./pages/app/PostForMeProbe.tsx"));
 const Admin           = lazy(() => import("./pages/app/Admin.tsx"));
 
 const queryClient = new QueryClient();
@@ -197,6 +197,7 @@ const App = () => (
                   <Route path="content" element={<ErrorBoundary><Content /></ErrorBoundary>} />
                   <Route path="calendar" element={<ErrorBoundary><CalendarPage /></ErrorBoundary>} />
                   <Route path="analytics" element={<ErrorBoundary><Analytics /></ErrorBoundary>} />
+                  <Route path="retro" element={<ErrorBoundary><MonthlyRetro /></ErrorBoundary>} />
                   <Route path="settings" element={<ErrorBoundary><Settings /></ErrorBoundary>} />
                   <Route path="upgrade" element={<ErrorBoundary><Upgrade /></ErrorBoundary>} />
                   <Route path="goals" element={<ErrorBoundary><Goals /></ErrorBoundary>} />
@@ -205,7 +206,6 @@ const App = () => (
                   <Route path="media" element={<ErrorBoundary><Media /></ErrorBoundary>} />
                   <Route path="brand-hub" element={<ErrorBoundary><BrandHub /></ErrorBoundary>} />
                   <Route path="admin/waitlist" element={<ErrorBoundary><WaitlistAdmin /></ErrorBoundary>} />
-                  <Route path="admin/postforme-probe" element={<ErrorBoundary><PostForMeProbe /></ErrorBoundary>} />
                   <Route path="admin" element={<ErrorBoundary><Admin /></ErrorBoundary>} />
                 </Route>
                 <Route path="*" element={<NotFound />} />

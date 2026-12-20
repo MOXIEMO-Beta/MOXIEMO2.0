@@ -4,6 +4,8 @@ import {
   FileText,
   CalendarDays,
   BarChart3,
+  History,
+  Mail,
   Settings,
   Sparkles,
   Share2,
@@ -39,11 +41,13 @@ const execute: AppNavItem[] = [
   { title: "Content", url: "/app/content", icon: FileText },
   { title: "Campaign Planner", url: "/app/calendar", icon: CalendarDays },
   { title: "Social", url: "/app/social", icon: Share2 },
+  { title: "Email", url: "/app/email", icon: Mail },
   { title: "Media Library", url: "/app/media", icon: Images },
   { title: "Brand Hub", url: "/app/brand-hub", icon: ShieldCheck },
 ];
 const analyze: AppNavItem[] = [
   { title: "Analytics", url: "/app/analytics", icon: BarChart3 },
+  { title: "Monthly Retro", url: "/app/retro", icon: History },
   { title: "Goals", url: "/app/goals", icon: Target },
 ];
 const setup: AppNavItem[] = [
