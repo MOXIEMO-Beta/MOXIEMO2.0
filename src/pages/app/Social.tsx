@@ -61,6 +61,7 @@ export default function Social() {
   const navigate = useNavigate();
 
   const [panelTab, setPanelTab] = useState<PanelTab>("queue");
+  const [composeKey, setComposeKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [historyPosts, setHistoryPosts] = useState<HistoryPost[]>([]);
@@ -172,11 +173,11 @@ export default function Social() {
           </p>
         </div>
         <button
-          onClick={() => navigate("/app/content")}
+          onClick={() => { setPanelTab("queue"); setComposeKey((k) => k + 1); }}
           className="shrink-0 inline-flex items-center gap-1 text-white transition-colors"
           style={{ background: "#FF6B5C", borderRadius: 8, padding: "10px 18px", fontSize: 13, fontWeight: 600 }}
         >
-          + Create
+          + Add post
         </button>
       </div>
 
@@ -241,8 +242,10 @@ export default function Social() {
       {/* Queue tab — delegate entirely to QueueTab */}
       {panelTab === "queue" && (
         <QueueTab
+          key={composeKey}
           userId={user?.id ?? null}
           onChangeTab={(t) => setPanelTab(t as PanelTab)}
+          defaultComposeOpen={composeKey > 0}
         />
       )}
 

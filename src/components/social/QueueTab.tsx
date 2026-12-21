@@ -143,7 +143,7 @@ function toLocalInputValue(iso: string | null): string {
   return local.toISOString().slice(0, 16);
 }
 
-export default function QueueTab({ userId, onChangeTab }: { userId: string | null; onChangeTab?: (t: string) => void }) {
+export default function QueueTab({ userId, onChangeTab, defaultComposeOpen }: { userId: string | null; onChangeTab?: (t: string) => void; defaultComposeOpen?: boolean }) {
   const { brandId } = useBrand();
   const navigate = useNavigate();
   const location = useLocation();
@@ -172,7 +172,7 @@ export default function QueueTab({ userId, onChangeTab }: { userId: string | nul
   const [libraryPickerFor, setLibraryPickerFor] = useState<string | null>(null);
   const [showPublishBanner, setShowPublishBanner] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
-  const [composeOpen, setComposeOpen] = useState(false);
+  const [composeOpen, setComposeOpen] = useState(defaultComposeOpen ?? false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [thumbUrls, setThumbUrls] = useState<Record<string, string>>({});
   type GuidedQuestion = { label: string; hint?: string };
@@ -1591,6 +1591,7 @@ function ComposeBlock({
   onChangeTab?: (t: string) => void;
 }) {
   const navigate = useNavigate();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [platform, setPlatform] = useState<Platform>("linkedin");
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
@@ -1751,6 +1752,7 @@ function ComposeBlock({
         </div>
 
         <textarea
+          ref={textareaRef}
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="What's on your mind? Write your post here, or click a suggestion below to get started..."
@@ -1855,7 +1857,7 @@ function ComposeBlock({
             ))
           ) : (
             angles.map((a, i) => (
-              <button key={i} onClick={() => { setText(a.angle); setPillarUsed(a.pillar); setPhase("idea"); }}
+              <button key={i} onClick={() => { setText(a.angle); setPillarUsed(a.pillar); setPhase("idea"); setTimeout(() => { textareaRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); textareaRef.current?.focus(); }, 50); }}
                 className="text-left transition"
                 style={{
                   background: "#fff", border: "0.5px solid #ECEAE5",
