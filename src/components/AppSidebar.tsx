@@ -88,6 +88,7 @@ function resetLabel(resetDate?: string | null): string {
 }
 
 function BrandSwitcher() {
+  const { user } = useAuth();
   const { plan, openUpgrade } = usePlan();
   const { brandId, allBrands, switchBrand, refreshBrands } = useBrand();
   const [open, setOpen] = useState(false);
@@ -127,8 +128,11 @@ function BrandSwitcher() {
         }
         return;
       }
+      // Write the new brand as active BEFORE refreshBrands so resolve() picks it up.
+      if ((data as any)?.brandId && user?.id) {
+        try { localStorage.setItem(`moxie_active_brand_${user.id}`, (data as any).brandId); } catch { /* ignore */ }
+      }
       await refreshBrands();
-      if ((data as any)?.brandId) switchBrand((data as any).brandId);
       setCreating(false);
       setNewName("");
       setOpen(false);
