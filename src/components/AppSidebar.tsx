@@ -128,9 +128,18 @@ function BrandSwitcher() {
         }
         return;
       }
-      // Write the new brand as active BEFORE refreshBrands so resolve() picks it up.
-      if ((data as any)?.brandId && user?.id) {
-        try { localStorage.setItem(`moxie_active_brand_${user.id}`, (data as any).brandId); } catch { /* ignore */ }
+      // Set new brand as active AND bust the brand-list cache before refreshBrands().
+      // Without busting the cache, a page refresh re-initialises useState from the
+      // stale 1-brand localStorage entry and the new brand never appears until the
+      // async resolve() completes — which is after the initial render flash.
+      if (user?.id) {
+        try {
+          if ((data as any)?.brandId) {
+            localStorage.setItem(`moxie_active_brand_${user.id}`, (data as any).brandId);
+          }
+          // Remove the brand-list cache so the next resolve() (or page load) fetches fresh.
+          localStorage.removeItem(`moxie_brand_${user.id}`);
+        } catch { /* ignore */ }
       }
       await refreshBrands();
       setCreating(false);
