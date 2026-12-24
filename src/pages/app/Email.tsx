@@ -326,6 +326,8 @@ export default function Email() {
   }
 
   useEffect(() => {
+    // Clear stale brand data immediately on brand switch.
+    setSubscribers([]); setSends([]); setStrategy(null); setSegments([]);
     loadAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, brandId]);

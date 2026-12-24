@@ -7,28 +7,21 @@ import { toast } from "sonner";
 import { Sparkles, Loader2 } from "lucide-react";
 
 export function UpgradeDialog() {
-  const { plan, upgradeOpen, closeUpgrade } = usePlan();
+  const { plan, usage, upgradeOpen, closeUpgrade } = usePlan();
   const [loading, setLoading] = useState(false);
   const open = upgradeOpen !== null;
 
   const isClarity = plan === "clarity";
 
   const title = isClarity
-    ? "You've used your generations this month"
-    : "Upgrade your plan";
+    ? "Unlock more with Momentum"
+    : "You've used all your generations";
 
   const body = isClarity
-    ? "Upgrade to Momentum for 50 generations/month, 2 brands, and 6 social accounts."
-    : "You've reached your generation limit. Contact us to discuss your options.";
-
-  const cta = isClarity ? "Upgrade to Momentum" : "Contact us";
+    ? "Upgrade to Momentum for 50 generations/month, 2 brands, and 6 social accounts (LinkedIn, Facebook, Instagram)."
+    : `You've used all ${usage?.generations_used ?? 50} generations this month. Your limit resets at the start of your next billing period.`;
 
   const handleUpgrade = async () => {
-    if (!isClarity) {
-      window.location.href = "mailto:hello@buildwithmoxiemo.com?subject=Plan%20limit%20inquiry";
-      closeUpgrade();
-      return;
-    }
     setLoading(true);
     try {
       const currentUrl = window.location.href.split("?")[0] + (window.location.search ? window.location.search + "&upgraded=1" : "?upgraded=1");
@@ -62,15 +55,19 @@ export function UpgradeDialog() {
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
-          <Button variant="outline" onClick={closeUpgrade} disabled={loading}>Maybe later</Button>
-          <Button
-            onClick={handleUpgrade}
-            disabled={loading}
-            className="bg-brand-coral text-white hover:bg-brand-coral/90"
-          >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-            {cta}
+          <Button variant="outline" onClick={closeUpgrade} disabled={loading}>
+            {isClarity ? "Maybe later" : "Got it"}
           </Button>
+          {isClarity && (
+            <Button
+              onClick={handleUpgrade}
+              disabled={loading}
+              className="bg-brand-coral text-white hover:bg-brand-coral/90"
+            >
+              {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+              Upgrade to Momentum
+            </Button>
+          )}
         </div>
       </DialogContent>
     </Dialog>

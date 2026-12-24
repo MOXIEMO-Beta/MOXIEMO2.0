@@ -663,8 +663,11 @@ export default function BrandHub() {
 
   useEffect(() => {
     if (!user) return;
+    setStrategy(null); setProfile(null); setConnections([]);
     setLoading(true);
-    loadData().finally(() => setLoading(false));
+    let cancelled = false;
+    loadData().finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   }, [user, loadData]);
 
   const handleStrategySaved = (field: string, val: any) =>

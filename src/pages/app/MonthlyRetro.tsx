@@ -228,6 +228,9 @@ export default function MonthlyRetro() {
   }, [user, brandId]);
 
   useEffect(() => {
+    // Clear stale brand data immediately on brand switch.
+    setSocialPosts([]); setContentItems([]); setAnalytics([]); setEmails([]);
+    setLearnings([]); setTestReads([]); setStrategy(null);
     void loadData();
   }, [loadData]);
 

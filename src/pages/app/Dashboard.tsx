@@ -204,10 +204,12 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!user) return;
-    // Reset on user change to prevent prior session data bleeding through.
+    // Clear stale data immediately so the UI never shows brand A's data while loading brand B.
     setProfile(null); setStrategy(null); setSocialPosts([]); setContentItems([]);
     setEmailSends([]); setSocialConnections([]); setDiscovery(null); setGoalEntries([]);
     setActivationEvent(null); setBestPost(null); setPageTopPost(null); setPageHasData(null);
+    setLoading(true);
+    let cancelled = false;
     (async () => {
       try {
         const strategyQ = supabase.from("strategies").select("positioning_statement, strength_score, success_definition, business_goal, content_pillars, primary_channel, posting_frequency, ideal_client, voice_attributes, enhanced_foundation, archetype, strategy_lane, created_at");
@@ -225,6 +227,7 @@ export default function Dashboard() {
           (brandId ? (supabase as any).from("activation_events").select("event_type, activated_at").eq("brand_id", brandId) : (supabase as any).from("activation_events").select("event_type, activated_at").eq("user_id", user.id)).limit(1).maybeSingle(),
         ]);
 
+        if (cancelled) return;
         setProfile(profileRes.data ?? null);
         setStrategy(strategyRes.data ?? null);
         setSocialPosts(socialPostsRes.data ?? []);
@@ -247,9 +250,10 @@ export default function Dashboard() {
       } catch {
         // silent: empty state renders when data is unavailable
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
+    return () => { cancelled = true; };
   }, [user, brandId]);
 
   const goalDefOpts = useMemo(

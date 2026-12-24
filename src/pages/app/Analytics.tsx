@@ -347,10 +347,14 @@ export default function Analytics() {
 
   useEffect(() => {
     if (!user) return;
+    // Clear stale brand data immediately on brand switch.
+    setPosts([]); setAnalytics([]); setStrategy(null); setProfileGoal(null); setLearnings([]);
     setLoading(true);
+    let cancelled = false;
     loadData()
-      .finally(() => setLoading(false))
-      .then(() => syncAnalytics(false)); // sync in background after first render
+      .finally(() => { if (!cancelled) setLoading(false); })
+      .then(() => { if (!cancelled) syncAnalytics(false); }); // sync in background after first render
+    return () => { cancelled = true; };
   }, [user, loadData]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) {

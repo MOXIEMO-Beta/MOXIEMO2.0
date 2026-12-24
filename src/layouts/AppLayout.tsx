@@ -27,6 +27,7 @@ export default function AppLayout() {
   const { discoveryComplete, strategyExists, synthesizing, loading: progressLoading, verified: progressVerified } = useAppProgress();
   const { plan, subscriptionStatus, loading: planLoading, verified: planVerified, refresh } = usePlan();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [resending, setResending] = useState(false);
 
   // Global handler: Stripe success redirect returns with ?upgraded=1
   useEffect(() => {
@@ -79,10 +80,15 @@ export default function AppLayout() {
   const emailUnconfirmed = user && !user.email_confirmed_at;
 
   async function resendConfirmation() {
-    if (!user?.email) return;
-    const { error } = await supabase.auth.resend({ type: "signup", email: user.email });
-    if (error) toast.error("Could not resend — try again shortly.");
-    else toast.success("Confirmation email sent — check your inbox.");
+    if (!user?.email || resending) return;
+    setResending(true);
+    try {
+      const { error } = await supabase.auth.resend({ type: "signup", email: user.email });
+      if (error) toast.error("Could not resend — try again shortly.");
+      else toast.success("Confirmation email sent — check your inbox.");
+    } finally {
+      setResending(false);
+    }
   }
 
   return (
@@ -158,9 +164,10 @@ export default function AppLayout() {
             </span>
             <button
               onClick={resendConfirmation}
-              style={{ fontSize: 12, fontWeight: 700, color: "#92710A", background: "none", border: "1.5px solid #FDDFA0", borderRadius: 8, padding: "4px 12px", cursor: "pointer", flexShrink: 0 }}
+              disabled={resending}
+              style={{ fontSize: 12, fontWeight: 700, color: "#92710A", background: "none", border: "1.5px solid #FDDFA0", borderRadius: 8, padding: "4px 12px", cursor: resending ? "not-allowed" : "pointer", flexShrink: 0, opacity: resending ? 0.6 : 1 }}
             >
-              Resend email
+              {resending ? "Sending…" : "Resend email"}
             </button>
           </div>
         )}
