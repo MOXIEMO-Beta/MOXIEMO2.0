@@ -97,7 +97,7 @@ function ChannelRow({
 
 export default function Settings() {
   const { user } = useAuth();
-  const { plan, subscriptionStatus } = usePlan();
+  const { plan, subscriptionStatus, openUpgrade } = usePlan();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [connections, setConnections] = useState<Connection[]>([]);
@@ -280,6 +280,12 @@ export default function Settings() {
   // Zernio for Instagram / Facebook / X
   const connectViaZernio = async (platform: ZernioPlatform) => {
     if (!user) return;
+    // Instagram and Facebook require Momentum plan
+    if ((platform === "instagram" || platform === "facebook") && plan !== "momentum") {
+      toast.error("Instagram and Facebook publishing require the Momentum plan. Upgrade to connect.");
+      openUpgrade("momentum");
+      return;
+    }
     const limit = PLAN_SOCIAL_ACCOUNTS[plan];
     const alreadyConnected = connections.length;
     if (alreadyConnected >= limit) {

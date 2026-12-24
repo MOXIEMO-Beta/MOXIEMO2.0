@@ -11,6 +11,8 @@ import { useFileDrop } from "@/hooks/useFileDrop";
 import MediaPickerModal from "@/components/media/MediaPickerModal";
 import { ExecutionBrief } from "@/components/content/ExecutionBrief";
 import { useBrand } from "@/hooks/useBrand";
+import { usePlan } from "@/hooks/usePlan";
+import { PUBLISH_PLATFORMS } from "@/lib/planConfig";
 
 function DropUploadLabel({ onFile, accept, disabled, className, style, children }: {
   onFile: (f: File) => void;
@@ -1592,6 +1594,8 @@ function ComposeBlock({
 }) {
   const navigate = useNavigate();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const { plan } = usePlan();
+  const allowedPlatforms = (PUBLISH_PLATFORMS[plan] ?? ["linkedin"]) as Platform[];
   const [platform, setPlatform] = useState<Platform>("linkedin");
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
@@ -1735,15 +1739,19 @@ function ComposeBlock({
             const Icon = meta.Icon;
             const active = platform === p;
             const a = PILL_ACTIVE[p];
+            const allowed = allowedPlatforms.includes(p);
             return (
-              <button key={p} onClick={() => setPlatform(p)}
+              <button key={p}
+                onClick={() => allowed ? setPlatform(p) : undefined}
+                title={!allowed ? "Upgrade to Momentum to publish on this platform" : undefined}
                 className="flex items-center gap-1.5"
                 style={{
                   borderRadius: 20, padding: "4px 10px", fontSize: 11, fontWeight: 500,
-                  cursor: "pointer",
+                  cursor: allowed ? "pointer" : "not-allowed",
                   border: active ? `1px solid ${a.border}` : "0.5px solid #ECEAE5",
                   background: active ? a.bg : "#fff",
-                  color: active ? a.color : "#6B6860",
+                  color: active ? a.color : allowed ? "#6B6860" : "#C8C5BF",
+                  opacity: allowed ? 1 : 0.5,
                 }}>
                 <Icon size={12} /> {meta.label}
               </button>
@@ -1960,6 +1968,8 @@ function EditPostPanel({
   const initialPlatform = primaryPlatform(post);
   const initialText = (post.content_by_platform ?? {})[initialPlatform] ?? Object.values(post.content_by_platform ?? {})[0] ?? "";
   const initialMedia = Array.isArray(post.media_urls) && post.media_urls.length > 0 ? (post.media_urls[0] as string) : null;
+  const { plan: editPlan } = usePlan();
+  const allowedPlatformsEdit = (PUBLISH_PLATFORMS[editPlan] ?? ["linkedin"]) as Platform[];
 
   const [platform, setPlatform] = useState<Platform>(initialPlatform);
   const [text, setText] = useState<string>(String(initialText));
@@ -2014,13 +2024,19 @@ function EditPostPanel({
           const Icon = meta.Icon;
           const active = platform === p;
           const a = PILL_ACTIVE[p];
+          const allowed = allowedPlatformsEdit.includes(p);
           return (
-            <button key={p} onClick={() => setPlatform(p)} className="flex items-center gap-1"
+            <button key={p}
+              onClick={() => allowed ? setPlatform(p) : undefined}
+              title={!allowed ? "Upgrade to Momentum to publish on this platform" : undefined}
+              className="flex items-center gap-1"
               style={{
-                borderRadius: 20, padding: "3px 10px", fontSize: 11, fontWeight: 500, cursor: "pointer",
+                borderRadius: 20, padding: "3px 10px", fontSize: 11, fontWeight: 500,
+                cursor: allowed ? "pointer" : "not-allowed",
                 border: active ? `1.5px solid ${a.border}` : "1px solid #E8E4DD",
                 background: active ? a.bg : "transparent",
-                color: active ? a.color : "#9A9896",
+                color: active ? a.color : allowed ? "#9A9896" : "#C8C5BF",
+                opacity: allowed ? 1 : 0.5,
                 transition: "all 0.1s",
               }}>
               <Icon size={11} /> {meta.label}

@@ -15,14 +15,18 @@ import {
   ShieldAlert,
   X,
   Menu,
+  ChevronDown,
+  Plus,
   type LucideIcon,
 } from "lucide-react";
 import { NavLink, Link } from "react-router-dom";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { usePlan } from "@/hooks/usePlan";
-import { GENERATION_LIMIT, PLAN_LABEL } from "@/lib/planConfig";
+import { useBrand } from "@/hooks/useBrand";
+import { GENERATION_LIMIT, PLAN_BRANDS, PLAN_LABEL } from "@/lib/planConfig";
+import { toast } from "sonner";
 const LOGO_HEADER = "/moxiemo-logo-header.png";
 import { FeedbackButton } from "./FeedbackButton";
 
@@ -83,6 +87,165 @@ function resetLabel(resetDate?: string | null): string {
   return `Resets ${d.toLocaleString(undefined, { month: "long" })} ${ordinal(d.getDate())}`;
 }
 
+function BrandSwitcher() {
+  const { plan, openUpgrade } = usePlan();
+  const { brandId, allBrands, switchBrand, refreshBrands } = useBrand();
+  const [open, setOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  if (allBrands.length <= 1 && plan !== "momentum") return null;
+
+  const activeBrand = allBrands.find((b) => b.id === brandId) ?? allBrands[0];
+  const planLimit = PLAN_BRANDS[plan] ?? 1;
+  const canAddBrand = allBrands.length < planLimit;
+
+  async function createBrand() {
+    if (!newName.trim()) return;
+    setSaving(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("ensure-brand", { body: { name: newName.trim() } });
+      if (error || (data as any)?.error) {
+        const msg = (data as any)?.message ?? "Could not create brand";
+        if ((data as any)?.error === "plan_limit") {
+          toast.error(msg);
+          openUpgrade("momentum");
+        } else {
+          toast.error(msg);
+        }
+        return;
+      }
+      await refreshBrands();
+      if ((data as any)?.brandId) switchBrand((data as any).brandId);
+      setCreating(false);
+      setNewName("");
+      setOpen(false);
+      toast.success(`"${newName.trim()}" brand created`);
+    } catch {
+      toast.error("Could not create brand");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div ref={ref} style={{ padding: "8px 10px 4px", position: "relative" }}>
+      {/* Active brand button */}
+      <button
+        onClick={() => { setOpen((v) => !v); setCreating(false); }}
+        style={{
+          width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between",
+          background: "rgba(0,0,0,0.06)", border: "none", borderRadius: 8,
+          padding: "7px 10px", cursor: "pointer", gap: 6,
+        }}
+      >
+        <span style={{ fontSize: 12, fontWeight: 600, color: INK, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {activeBrand?.name ?? "My Brand"}
+        </span>
+        <ChevronDown size={13} color="rgba(21,23,28,0.45)" style={{ flexShrink: 0, transform: open ? "rotate(180deg)" : "none", transition: "transform 180ms" }} />
+      </button>
+
+      {/* Dropdown */}
+      {open && (
+        <div style={{
+          position: "absolute", left: 10, right: 10, top: "calc(100% - 2px)", zIndex: 60,
+          background: "#fff", borderRadius: 10, boxShadow: "0 4px 20px rgba(0,0,0,0.12)",
+          border: "1px solid rgba(0,0,0,0.08)", overflow: "hidden",
+        }}>
+          {allBrands.map((b) => (
+            <button
+              key={b.id}
+              onClick={() => { switchBrand(b.id); setOpen(false); }}
+              style={{
+                width: "100%", textAlign: "left", padding: "9px 12px", border: "none",
+                background: b.id === brandId ? "rgba(232,90,70,0.07)" : "transparent",
+                fontSize: 12, fontWeight: b.id === brandId ? 600 : 400,
+                color: b.id === brandId ? CORAL : INK, cursor: "pointer",
+                borderBottom: "1px solid rgba(0,0,0,0.05)",
+              }}
+            >
+              {b.name}
+            </button>
+          ))}
+
+          {/* Add brand — Momentum only */}
+          {canAddBrand && !creating && (
+            <button
+              onClick={() => setCreating(true)}
+              style={{
+                width: "100%", textAlign: "left", padding: "9px 12px", border: "none",
+                background: "transparent", fontSize: 12, color: CORAL, cursor: "pointer",
+                display: "flex", alignItems: "center", gap: 6, fontWeight: 600,
+              }}
+            >
+              <Plus size={12} /> Add brand
+            </button>
+          )}
+
+          {!canAddBrand && plan !== "momentum" && (
+            <button
+              onClick={() => { setOpen(false); openUpgrade("momentum"); }}
+              style={{
+                width: "100%", textAlign: "left", padding: "9px 12px", border: "none",
+                background: "transparent", fontSize: 11, color: "rgba(0,0,0,0.4)", cursor: "pointer",
+              }}
+            >
+              Upgrade to Momentum for 2 brands →
+            </button>
+          )}
+
+          {creating && (
+            <div style={{ padding: "10px 12px", borderTop: "1px solid rgba(0,0,0,0.06)" }}>
+              <input
+                autoFocus
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") createBrand(); if (e.key === "Escape") setCreating(false); }}
+                placeholder="Brand name"
+                style={{
+                  width: "100%", border: "1px solid rgba(0,0,0,0.15)", borderRadius: 6,
+                  padding: "5px 8px", fontSize: 12, outline: "none", marginBottom: 6,
+                }}
+              />
+              <div style={{ display: "flex", gap: 6 }}>
+                <button
+                  onClick={createBrand}
+                  disabled={!newName.trim() || saving}
+                  style={{
+                    flex: 1, background: CORAL, color: "#fff", border: "none", borderRadius: 6,
+                    padding: "5px 0", fontSize: 11, fontWeight: 600, cursor: "pointer",
+                    opacity: !newName.trim() || saving ? 0.5 : 1,
+                  }}
+                >
+                  {saving ? "Creating…" : "Create"}
+                </button>
+                <button
+                  onClick={() => { setCreating(false); setNewName(""); }}
+                  style={{ background: "transparent", border: "1px solid rgba(0,0,0,0.12)", borderRadius: 6, padding: "5px 10px", fontSize: 11, cursor: "pointer", color: "rgba(0,0,0,0.5)" }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PlanCard() {
   const { plan, usage, loading } = usePlan();
   const { isAdmin } = useAuth();
@@ -134,6 +297,9 @@ function SidebarContent({ onClose }: { onClose?: () => void }) {
           </button>
         )}
       </div>
+
+      {/* Brand switcher — only visible to Momentum users or users with 2+ brands */}
+      <BrandSwitcher />
 
       {/* Nav */}
       <nav style={{ flex: 1, overflowY: "auto", padding: "8px 10px 12px" }}>

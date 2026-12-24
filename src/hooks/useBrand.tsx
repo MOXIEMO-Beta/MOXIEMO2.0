@@ -1,24 +1,35 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
+
+export type Brand = { id: string; name: string; is_primary: boolean };
 
 type BrandCtx = {
   brandId: string | null;
   accountId: string | null;
+  allBrands: Brand[];
   loading: boolean;
+  switchBrand: (id: string) => void;
+  refreshBrands: () => Promise<void>;
 };
 
-const BrandContext = createContext<BrandCtx>({ brandId: null, accountId: null, loading: true });
+const BrandContext = createContext<BrandCtx>({
+  brandId: null, accountId: null, allBrands: [], loading: true,
+  switchBrand: () => {}, refreshBrands: async () => {},
+});
 
+function activeBrandKey(userId: string) { return `moxie_active_brand_${userId}`; }
 function brandCacheKey(userId: string) { return `moxie_brand_${userId}`; }
 
-function readBrandCache(userId: string): { brandId: string; accountId: string } | null {
-  try {
-    const raw = localStorage.getItem(brandCacheKey(userId));
-    return raw ? JSON.parse(raw) : null;
-  } catch { return null; }
+function readActiveId(userId: string): string | null {
+  try { return localStorage.getItem(activeBrandKey(userId)); } catch { return null; }
 }
-
+function writeActiveId(userId: string, id: string) {
+  try { localStorage.setItem(activeBrandKey(userId), id); } catch { /* ignore */ }
+}
+function readBrandCache(userId: string): { brandId: string; accountId: string } | null {
+  try { const r = localStorage.getItem(brandCacheKey(userId)); return r ? JSON.parse(r) : null; } catch { return null; }
+}
 function writeBrandCache(userId: string, data: { brandId: string; accountId: string }) {
   try { localStorage.setItem(brandCacheKey(userId), JSON.stringify(data)); } catch { /* ignore */ }
 }
@@ -29,96 +40,91 @@ export function BrandProvider({ children }: { children: ReactNode }) {
   const cached = user ? readBrandCache(user.id) : null;
   const [brandId, setBrandId] = useState<string | null>(cached?.brandId ?? null);
   const [accountId, setAccountId] = useState<string | null>(cached?.accountId ?? null);
+  const [allBrands, setAllBrands] = useState<Brand[]>([]);
   const [loading, setLoading] = useState(cached === null && user !== null);
 
-  useEffect(() => {
+  const resolve = useCallback(async () => {
     if (!user) {
-      setBrandId(null);
-      setAccountId(null);
-      setLoading(false);
+      setBrandId(null); setAccountId(null); setAllBrands([]); setLoading(false);
       return;
     }
 
-    const c = readBrandCache(user.id);
-    if (!c) setLoading(true);
+    try {
+      // 1. Get account
+      const { data: acctData } = await supabase
+        .from("accounts").select("id").eq("owner_id", user.id).maybeSingle();
 
-    const resolve = async () => {
-      try {
-        // Single query via caller_brand view — fastest path.
-        const { data, error } = await supabase
-          .from("caller_brand" as any)
-          .select("brand_id, account_id")
-          .maybeSingle();
+      let aid: string | null = acctData?.id ?? null;
 
-        if (!error && (data as any)?.brand_id) {
-          const bid = (data as any).brand_id as string;
-          const aid = (data as any).account_id as string ?? null;
-          setBrandId(bid);
-          setAccountId(aid);
-          setLoading(false);
-          if (aid) writeBrandCache(user.id, { brandId: bid, accountId: aid });
-          return;
-        }
-
-        // Fallback: direct accounts → brands lookup.
-        const { data: acctData, error: acctErr } = await supabase
-          .from("accounts")
-          .select("id")
-          .eq("owner_id", user.id)
-          .maybeSingle();
-
-        if (!acctErr && acctData?.id) {
-          const { data: brandData, error: brandErr } = await supabase
-            .from("brands")
-            .select("id")
-            .eq("account_id", acctData.id)
-            .eq("is_primary", true)
-            .maybeSingle();
-
-          if (!brandErr && brandData?.id) {
-            setBrandId(brandData.id);
-            setAccountId(acctData.id);
-            setLoading(false);
-            writeBrandCache(user.id, { brandId: brandData.id, accountId: acctData.id });
-            return;
-          }
-        }
-
-        // No brand found — self-heal via edge function.
-        const { error: healErr } = await supabase.functions.invoke("ensure-brand", { body: {} });
-        if (healErr) {
-          // Self-heal failed — set null but don't crash.
-          setBrandId(null);
-          setAccountId(null);
-          setLoading(false);
-          return;
-        }
-
-        // Re-fetch after creation.
+      if (!aid) {
+        // Self-heal: ensure brand creates account + primary brand
+        await supabase.functions.invoke("ensure-brand", { body: {} });
         const { data: retry } = await supabase
-          .from("caller_brand" as any)
-          .select("brand_id, account_id")
-          .maybeSingle();
-
-        const bid = (retry as any)?.brand_id ?? null;
-        const aid = (retry as any)?.account_id ?? null;
-        setBrandId(bid);
-        setAccountId(aid);
-        setLoading(false);
-        if (bid && aid) writeBrandCache(user.id, { brandId: bid, accountId: aid });
-      } catch {
-        // Network failure — keep cached values if any, don't crash.
-        setBrandId(c?.brandId ?? null);
-        setAccountId(c?.accountId ?? null);
-        setLoading(false);
+          .from("accounts").select("id").eq("owner_id", user.id).maybeSingle();
+        aid = retry?.id ?? null;
       }
-    };
 
-    resolve();
+      if (!aid) { setLoading(false); return; }
+
+      setAccountId(aid);
+
+      // 2. Load ALL brands for this account
+      const { data: brands } = await supabase
+        .from("brands")
+        .select("id, name, is_primary")
+        .eq("account_id", aid)
+        .order("is_primary", { ascending: false });
+
+      const list: Brand[] = (brands ?? []) as Brand[];
+
+      if (list.length === 0) {
+        // Self-heal: no brands found
+        await supabase.functions.invoke("ensure-brand", { body: {} });
+        const { data: retryBrands } = await supabase
+          .from("brands").select("id, name, is_primary")
+          .eq("account_id", aid).order("is_primary", { ascending: false });
+        const retryList: Brand[] = (retryBrands ?? []) as Brand[];
+        setAllBrands(retryList);
+        const primary = retryList.find((b) => b.is_primary) ?? retryList[0] ?? null;
+        if (primary) {
+          setBrandId(primary.id);
+          writeBrandCache(user.id, { brandId: primary.id, accountId: aid });
+          writeActiveId(user.id, primary.id);
+        }
+        setLoading(false);
+        return;
+      }
+
+      setAllBrands(list);
+
+      // 3. Restore last active brand (or fall back to primary)
+      const savedId = readActiveId(user.id);
+      const saved = savedId ? list.find((b) => b.id === savedId) : null;
+      const active = saved ?? list.find((b) => b.is_primary) ?? list[0];
+
+      setBrandId(active.id);
+      writeBrandCache(user.id, { brandId: active.id, accountId: aid });
+      writeActiveId(user.id, active.id);
+      setLoading(false);
+    } catch {
+      const c = readBrandCache(user.id);
+      setBrandId(c?.brandId ?? null);
+      setAccountId(c?.accountId ?? null);
+      setLoading(false);
+    }
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => { resolve(); }, [resolve]);
+
+  const switchBrand = useCallback((id: string) => {
+    if (!user) return;
+    setBrandId(id);
+    writeActiveId(user.id, id);
+    if (accountId) writeBrandCache(user.id, { brandId: id, accountId });
+  }, [user, accountId]);
+
   return (
-    <BrandContext.Provider value={{ brandId, accountId, loading }}>
+    <BrandContext.Provider value={{ brandId, accountId, allBrands, loading, switchBrand, refreshBrands: resolve }}>
       {children}
     </BrandContext.Provider>
   );

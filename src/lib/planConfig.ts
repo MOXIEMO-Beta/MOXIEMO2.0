@@ -11,7 +11,7 @@ export const GENERATION_LIMIT: Record<PlanId, number> = {
 };
 
 export const PUBLISH_PLATFORMS: Record<PlanId, string[]> = {
-  clarity: ["linkedin", "facebook", "instagram"],
+  clarity: ["linkedin"],
   momentum: ["linkedin", "facebook", "instagram"],
 };
 
@@ -26,14 +26,15 @@ export const PLAN_BRANDS: Record<PlanId, number> = {
 };
 
 export const PLAN_SOCIAL_ACCOUNTS: Record<PlanId, number> = {
-  clarity: 3,
+  clarity: 1,
   momentum: 6,
 };
 
 /** Which plan unlocks a given platform */
 export function requiredPlanForPlatform(platform: string): PlanId | null {
   const p = platform.toLowerCase();
-  if (["linkedin", "facebook", "instagram"].includes(p)) return "clarity";
+  if (p === "linkedin") return "clarity";
+  if (["facebook", "instagram"].includes(p)) return "momentum";
   return null;
 }
 
