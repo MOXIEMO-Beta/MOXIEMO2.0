@@ -16,15 +16,18 @@ Deno.serve(async (req) => {
   try {
     let platform: string | undefined;
     let redirect_uri_in: string | undefined;
+    let brand_id: string | undefined;
 
     if (req.method === "GET") {
       const u = new URL(req.url);
       platform = u.searchParams.get("platform") ?? undefined;
       redirect_uri_in = u.searchParams.get("redirect_uri") ?? undefined;
+      brand_id = u.searchParams.get("brand_id") ?? undefined;
     } else {
       const body = await req.json().catch(() => ({}));
       platform = body.platform;
       redirect_uri_in = body.redirect_uri;
+      brand_id = body.brand_id;
     }
 
     const authUser = await requireAuth(req);
@@ -61,7 +64,11 @@ Deno.serve(async (req) => {
       );
     }
 
-    const state = await signOAuthState({ platform, user_id, redirect_uri: redirectUri });
+    // brand_id is embedded in state so the callback can write it on the connection row
+    const statePayload: Record<string, unknown> = { platform, user_id, redirect_uri: redirectUri };
+    if (brand_id) statePayload.brand_id = brand_id;
+    const state = await signOAuthState(statePayload);
+
     const scope = [
       "openid",
       "profile",

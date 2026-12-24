@@ -3,7 +3,7 @@
 //   post.published         – mark social_post as published
 //   post.failed            – mark social_post as failed
 //   post.partial           – mark social_post as partial (some platforms succeeded)
-//   account.connected      – upsert social_connections row
+//   account.connected      – upsert social_connections row (with brand_id from profile metadata)
 //   account.disconnected   – delete social_connections row
 //
 // Env vars required:
@@ -96,8 +96,6 @@ Deno.serve(async (req) => {
       .select("id, user_id, platform_post_ids, source_content_item_id")
       .contains("platform_post_ids", { zernio_post_id: externalPostId });
 
-    // Parallelize per-post updates — jsonb merge requires per-row data so we can't
-    // use a single batch UPDATE, but Promise.all eliminates sequential round trips.
     const moxiePlatform = zernioPlatform === "twitter" ? "x" : zernioPlatform;
     await Promise.all((posts ?? []).map(async (post) => {
       const prevIds = (post.platform_post_ids ?? {}) as Record<string, unknown>;
@@ -110,7 +108,6 @@ Deno.serve(async (req) => {
         .from("social_posts")
         .update({ status: "published", published_at: publishedAt, platform_post_ids: nextIds })
         .eq("id", post.id);
-      // If this social_post was created from a content_item, sync its status too.
       if (post.source_content_item_id) {
         await admin
           .from("content_items")
@@ -133,7 +130,6 @@ Deno.serve(async (req) => {
       .select("id")
       .contains("platform_post_ids", { zernio_post_id: externalPostId });
 
-    // Single batch UPDATE using .in() instead of one UPDATE per post.
     const ids = (posts ?? []).map((p) => p.id as string).filter(Boolean);
     if (ids.length > 0) {
       await admin.from("social_posts").update({ status: "failed" }).in("id", ids);
@@ -150,14 +146,19 @@ Deno.serve(async (req) => {
     const userId: string | undefined = account.metadata?.moxie_user_id;
     if (!userId) return json(200, { ok: true }); // not our account
 
+    // brand_id is embedded in Zernio profile metadata by ensureProfile() in zernio-connect.
+    // Falls back to null — connections will still work but won't be brand-scoped.
+    const brandId: string | null = account.metadata?.moxie_brand_id ?? null;
+
     const pName =
       account.metadata?.name ??
       account.metadata?.page_name ??
       account.username ??
       null;
 
-    const row = {
+    const row: Record<string, unknown> = {
       user_id: userId,
+      brand_id: brandId,
       platform: moxiePlatform,
       connection_type: "personal",
       external_provider: "zernio",
@@ -175,12 +176,17 @@ Deno.serve(async (req) => {
     // Delete-then-insert: unique index is an expression index on
     // (user_id, platform, connection_type, COALESCE(organization_id,''))
     // which Supabase upsert cannot target directly.
-    await admin.from("social_connections")
+    const deleteQ = admin.from("social_connections")
       .delete()
       .eq("user_id", userId)
       .eq("platform", moxiePlatform)
-      .eq("connection_type", row.connection_type)
-      .eq("organization_id", row.organization_id ?? "");
+      .eq("connection_type", row.connection_type as string);
+    // Scope delete to the brand so a sync doesn't wipe a different brand's connection
+    if (brandId) {
+      await deleteQ.eq("brand_id", brandId);
+    } else {
+      await deleteQ;
+    }
     await admin.from("social_connections").insert(row);
 
     return json(200, { ok: true });

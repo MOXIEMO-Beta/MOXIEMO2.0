@@ -82,26 +82,19 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Parse optional window (days). Cap at 90. 0 = lifetime.
+    // Parse body once — extract both days and brand_id together.
     let windowDays = 30;
-    try {
-      if (req.method === "POST") {
+    let brandId: string | null = null;
+    if (req.method === "POST") {
+      try {
         const body = await req.json().catch(() => ({}));
         const raw = Number(body?.days);
         if (Number.isFinite(raw)) windowDays = Math.max(0, Math.min(90, Math.floor(raw)));
-      }
-    } catch (_) { /* noop */ }
+        if (typeof body?.brand_id === "string") brandId = body.brand_id;
+      } catch (_) { /* noop */ }
+    }
 
     const userId = userData.user.id;
-
-    // brand_id from body — scope cache and connection lookup to active brand.
-    let brandId: string | null = null;
-    try {
-      if (req.method === "POST") {
-        const bodyRaw = await req.clone().json().catch(() => ({}));
-        brandId = typeof bodyRaw?.brand_id === "string" ? bodyRaw.brand_id : null;
-      }
-    } catch (_) { /* noop */ }
 
     // Read cache scoped to brand. Serve fresh cache; keep stale for fallback.
     const cacheQ = supabase

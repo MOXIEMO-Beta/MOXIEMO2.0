@@ -68,26 +68,33 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Parse optional window (days). Cap at 90. 0 = lifetime.
+    // Parse optional window (days) and brand_id. Cap days at 90. 0 = lifetime.
     let windowDays = 0;
+    let brandId: string | null = null;
     try {
       if (req.method === "POST") {
         const body = await req.json().catch(() => ({}));
         const raw = Number((body as { days?: unknown })?.days);
         if (Number.isFinite(raw)) windowDays = Math.max(0, Math.min(90, Math.floor(raw)));
+        if (typeof (body as { brand_id?: unknown }).brand_id === "string") {
+          brandId = (body as { brand_id: string }).brand_id;
+        }
       }
     } catch (_) { /* noop */ }
 
     const userId = userData.user.id;
 
     // Read cache. Serve fresh cache immediately; keep stale for fallback on upstream failure.
-    const { data: cacheRow } = await supabase
+    const cacheQ = supabase
       .from("linkedin_analytics_cache")
       .select("payload, fetched_at")
       .eq("user_id", userId)
       .eq("kind", CACHE_KIND)
-      .eq("window_days", windowDays)
-      .maybeSingle();
+      .eq("window_days", windowDays);
+    const { data: cacheRow } = await (brandId
+      ? cacheQ.eq("brand_id", brandId)
+      : cacheQ.is("brand_id", null)
+    ).maybeSingle();
     const cachedAt = cacheRow?.fetched_at ? new Date(cacheRow.fetched_at).getTime() : 0;
     const cachedPayload = (cacheRow?.payload ?? null) as Record<string, unknown> | null;
     if (cachedPayload && Date.now() - cachedAt < CACHE_TTL_MS) {
@@ -104,11 +111,14 @@ Deno.serve(async (req) => {
       );
     };
 
-    const { data: rows, error: rowsErr } = await supabase
+    const connectionsQ = supabase
       .from("social_connections")
       .select("access_token, expires_at, connection_type, profile_name, organization_name")
       .eq("user_id", userId)
       .eq("platform", "linkedin");
+    const { data: rows, error: rowsErr } = await (brandId
+      ? connectionsQ.eq("brand_id", brandId)
+      : connectionsQ);
     if (rowsErr) throw rowsErr;
 
     const conns = (rows ?? []).filter((r) => !!r.access_token);
@@ -347,8 +357,12 @@ Deno.serve(async (req) => {
       };
       const nowIso = new Date().toISOString();
       await supabase.from("linkedin_analytics_cache").upsert({
-        user_id: userId, kind: CACHE_KIND, window_days: windowDays,
-        payload, fetched_at: nowIso,
+        user_id: userId,
+        brand_id: brandId,
+        kind: CACHE_KIND,
+        window_days: windowDays,
+        payload,
+        fetched_at: nowIso,
       }, { onConflict: "user_id,kind,window_days" });
       return new Response(
         JSON.stringify({ ...payload, cached_at: nowIso, stale: false }),

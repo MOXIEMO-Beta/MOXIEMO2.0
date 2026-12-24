@@ -209,13 +209,27 @@ export default function Settings() {
       reloadConnections();
       toast.success("LinkedIn connected successfully.");
     } else if (connected && ZERNIO_PLATFORMS.has(connected)) {
-      // Zernio OAuth callback — sync accounts then reload
+      // Zernio OAuth callback — sync first, then show result based on what was actually saved
       setSearchParams({}, { replace: true });
+      const label = connected === "x" || connected === "twitter" ? "X (Twitter)" : connected.charAt(0).toUpperCase() + connected.slice(1);
       supabase.functions.invoke("zernio-connect", { body: { action: "sync", brand_id: brandId } })
-        .then(() => reloadConnections())
-        .catch(() => reloadConnections());
-      const label = connected.charAt(0).toUpperCase() + connected.slice(1);
-      toast.success(`${label === "X" ? "X (Twitter)" : label} connected successfully.`);
+        .then(({ data }) => {
+          reloadConnections();
+          // Only show success if at least one account was synced for this platform
+          const synced: Array<{ platform: string }> = data?.accounts ?? [];
+          const thisOne = synced.find((a) => a.platform === connected || (connected === "x" && a.platform === "twitter"));
+          if (thisOne) {
+            toast.success(`${label} connected successfully.`);
+          } else if ((data?.count ?? 0) === 0) {
+            toast.error(`${label} was not connected. Please try again.`);
+          } else {
+            toast.success(`${label} connected successfully.`);
+          }
+        })
+        .catch(() => {
+          reloadConnections();
+          toast.error(`${label} connection could not be confirmed. Please check your connections.`);
+        });
     } else if (pagesError) {
       setSearchParams({}, { replace: true });
       const pagesDetail = searchParams.get("pages_detail") ?? "";
@@ -256,7 +270,7 @@ export default function Settings() {
           Authorization: `Bearer ${accessToken}`,
           apikey: SUPABASE_ANON_KEY,
         },
-        body: JSON.stringify({ platform: "linkedin", user_id: user.id, redirect_uri: redirectUri }),
+        body: JSON.stringify({ platform: "linkedin", user_id: user.id, redirect_uri: redirectUri, brand_id: brandId }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.url) throw new Error(data?.error ?? "Could not start LinkedIn connection");
@@ -348,7 +362,7 @@ export default function Settings() {
           Authorization: `Bearer ${accessToken}`,
           apikey: SUPABASE_ANON_KEY,
         },
-        body: JSON.stringify({ user_id: user.id, redirect_uri: redirectUri, intent: "company" }),
+        body: JSON.stringify({ user_id: user.id, redirect_uri: redirectUri, intent: "company", brand_id: brandId }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.url) throw new Error(data?.error ?? "Could not start LinkedIn Pages connection");

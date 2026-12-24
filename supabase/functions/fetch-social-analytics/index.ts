@@ -99,12 +99,21 @@ Deno.serve(async (req) => {
 
     // Load this user's social connections scoped to the active brand.
     // brand_id isolation ensures user A's IG account never bleeds into user B's analytics.
+    // If no brand-scoped connections exist (legacy rows pre-brand migration), fall back to
+    // all user connections so analytics remain visible while user reconnects accounts.
     const connectionsQ = admin
       .from("social_connections")
       .select("id, platform, connection_type, external_account_id, external_provider, access_token");
-    const { data: connections } = await (brandId
+    let { data: connections } = await (brandId
       ? connectionsQ.eq("user_id", userId).eq("brand_id", brandId)
       : connectionsQ.eq("user_id", userId));
+    if (brandId && (!connections || connections.length === 0)) {
+      const { data: fallback } = await admin
+        .from("social_connections")
+        .select("id, platform, connection_type, external_account_id, external_provider, access_token")
+        .eq("user_id", userId);
+      connections = fallback ?? [];
+    }
 
     const zernioConnections = (connections ?? []).filter(
       (c: any) => c.external_provider === "zernio" && c.external_account_id,
@@ -237,7 +246,7 @@ Deno.serve(async (req) => {
         const liRes = await fetch(`${supabaseUrl}/functions/v1/linkedin-member-analytics`, {
           method: "POST",
           headers: { Authorization: authHeader, apikey: anonKey, "Content-Type": "application/json" },
-          body: JSON.stringify({ days }),
+          body: JSON.stringify({ days, brand_id: brandId }),
         });
         if (liRes.ok) {
           const liData = await liRes.json().catch(() => ({}));

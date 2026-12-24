@@ -80,6 +80,7 @@ Deno.serve(async (req) => {
     }
     const userId = typeof state.user_id === "string" ? state.user_id : "";
     const redirectUri = typeof state.redirect_uri === "string" ? state.redirect_uri : "";
+    const stateBrandId = typeof state.brand_id === "string" ? state.brand_id : null;
     const rawIntent = state.intent;
     const intent: "personal" | "company" | "both" =
       rawIntent === "personal" || rawIntent === "company" || rawIntent === "both"
@@ -160,6 +161,7 @@ Deno.serve(async (req) => {
 
       const personalRow = {
         user_id: userId,
+        brand_id: stateBrandId,
         platform: "linkedin",
         connection_type: "personal" as const,
         organization_id: null as string | null,
@@ -286,6 +288,7 @@ Deno.serve(async (req) => {
       const org = orgs[0];
       const row = {
         user_id: userId,
+        brand_id: stateBrandId,
         platform: "linkedin",
         connection_type: "company",
         organization_id: org.organization_id,
@@ -330,6 +333,7 @@ Deno.serve(async (req) => {
       .upsert(
         {
           user_id: userId,
+          brand_id: stateBrandId,
           access_token: accessToken,
           refresh_token: token.refresh_token ?? null,
           expires_at: expiresAt,

@@ -51,8 +51,14 @@ function zh(apiKey: string) {
 
 // Get or create a Zernio profile for this MOXIEMO user.
 // Uses externalId = moxiemo user_id for idempotent lookup.
-// Returns the Zernio profileId, or null on failure.
-async function ensureProfile(apiKey: string, userId: string): Promise<string | null> {
+// Stores moxie_brand_id in profile metadata so the webhook handler can
+// recover the brand association when account.connected fires.
+// Returns { profileId, error } — error contains Zernio's raw response on failure.
+async function ensureProfile(
+  apiKey: string,
+  userId: string,
+  brandId: string | null = null,
+): Promise<{ profileId: string | null; zernioError?: string }> {
   const headers = zh(apiKey);
 
   // 1. Look up existing profile by externalId
@@ -61,39 +67,67 @@ async function ensureProfile(apiKey: string, userId: string): Promise<string | n
     { headers },
   );
   const listText = await listRes.text().catch(() => "");
-  console.log("[zernio-connect] profiles lookup", listRes.status, listText.slice(0, 200));
+  console.log("[zernio-connect] profiles lookup", listRes.status, listText.slice(0, 400));
 
   if (listRes.ok) {
     let listData: any = {};
     try { listData = JSON.parse(listText); } catch { /* ignore */ }
-    // Response is { data: [...], total: N } when limit is passed
-    const arr: any[] = listData?.data ?? (Array.isArray(listData) ? listData : []);
+    // Zernio returns { profiles: [...] } when querying with limit param.
+    // Fallback: { data: [...] } or bare array.
+    const arr: any[] = listData?.profiles ?? listData?.data ?? (Array.isArray(listData) ? listData : []);
     if (arr.length > 0) {
       const pid = arr[0]?._id ?? arr[0]?.id;
-      if (pid) return String(pid);
+      if (pid) {
+        const profileId = String(pid);
+        // Update the profile metadata to include the current brand_id so the
+        // webhook knows which brand this connection belongs to.
+        if (brandId) {
+          await fetch(`${ZERNIO_BASE}/profiles/${encodeURIComponent(profileId)}`, {
+            method: "PATCH",
+            headers,
+            body: JSON.stringify({ metadata: { moxie_user_id: userId, moxie_brand_id: brandId } }),
+          }).catch(() => null);
+        }
+        return { profileId };
+      }
     }
+  } else {
+    console.error("[zernio-connect] profiles lookup failed", listRes.status, listText.slice(0, 400));
   }
 
-  // 2. Create a new profile for this user
+  // 2. Create a new profile for this user, embedding brand association in metadata
+  const createBody: Record<string, unknown> = {
+    name: `moxiemo_${userId.slice(0, 8)}`,
+    externalId: userId,
+  };
+  if (brandId) {
+    createBody.metadata = { moxie_user_id: userId, moxie_brand_id: brandId };
+  }
   const createRes = await fetch(`${ZERNIO_BASE}/profiles`, {
     method: "POST",
     headers,
-    body: JSON.stringify({ name: `moxiemo_${userId.slice(0, 8)}`, externalId: userId }),
+    body: JSON.stringify(createBody),
   });
   const createText = await createRes.text().catch(() => "");
-  console.log("[zernio-connect] profile create", createRes.status, createText.slice(0, 200));
+  console.log("[zernio-connect] profile create", createRes.status, createText.slice(0, 400));
 
   if (!createRes.ok) {
     console.error("[zernio-connect] profile create failed", createRes.status, createText);
-    return null;
+    const errSummary = `lookup:${listRes.status} "${listText.slice(0, 120)}" | create:${createRes.status} "${createText.slice(0, 120)}"`;
+    return { profileId: null, zernioError: errSummary };
   }
 
   let created: any = {};
-  try { created = JSON.parse(createText); } catch { return null; }
+  try { created = JSON.parse(createText); } catch {
+    return { profileId: null, zernioError: `create parse error: ${createText.slice(0, 120)}` };
+  }
 
   // Response: { message: "...", profile: { _id: "...", ... } }
   const profileId = created?.profile?._id ?? created?.profile?.id ?? created?._id ?? created?.id;
-  return profileId ? String(profileId) : null;
+  if (!profileId) {
+    return { profileId: null, zernioError: `no profileId in response: ${createText.slice(0, 120)}` };
+  }
+  return { profileId: String(profileId) };
 }
 
 // Extract profile name from a Zernio account object
@@ -135,6 +169,18 @@ Deno.serve(async (req) => {
     const action = String(body?.action ?? "");
     const platform = String(body?.platform ?? "").toLowerCase();
 
+    // Resolve brand_id from request — used throughout to scope connections
+    let brandId: string | null = typeof body?.brand_id === "string" ? body.brand_id : null;
+    if (!brandId) {
+      const { data: brandRow } = await admin
+        .from("brands")
+        .select("id")
+        .eq("owner_id", userId)
+        .eq("is_primary", true)
+        .maybeSingle();
+      brandId = brandRow?.id ?? null;
+    }
+
     // ── auth_url ──────────────────────────────────────────────────────────────
     if (action === "auth_url") {
       if (!SUPPORTED.has(platform)) {
@@ -145,55 +191,61 @@ Deno.serve(async (req) => {
         return json(200, { url: `${appUrl}/app/settings?tab=sms`, sms: true });
       }
 
-      const profileId = await ensureProfile(apiKey, userId);
-      if (!profileId) return json(500, { error: "Could not set up your social connection. Please try again." });
+      // Pass brandId so ensureProfile embeds moxie_brand_id in Zernio metadata.
+      // The zernio-webhook reads this to write the correct brand_id on account.connected.
+      const { profileId, zernioError: authZernioErr } = await ensureProfile(apiKey, userId, brandId);
+      if (!profileId) {
+        console.error("[zernio-connect] ensureProfile failed for auth_url", authZernioErr);
+        return json(500, { error: "Could not set up your social connection. Please try again.", _debug: authZernioErr });
+      }
 
       const zernioPlatform = PLATFORM_MAP[platform];
       const redirectUri = `${appUrl}/app/settings?connected=${platform}`;
 
-      // POST with JSON body — Zernio connect endpoint requires POST, not GET
-      const r = await fetch(`${ZERNIO_BASE}/connect/${zernioPlatform}`, {
-        method: "POST",
-        headers: zh(apiKey),
-        body: JSON.stringify({ profileId, redirect_url: redirectUri }),
-      });
-      const text = await r.text();
-      console.log("[zernio-connect] auth_url", platform, r.status, text.slice(0, 300));
+      // Zernio connect flow: GET /v1/connect/{platform}?profileId=...&redirect_url=...
+      // Returns a redirect to the OAuth provider. We fetch with redirect:manual to capture
+      // the Location header, then return that URL to the browser.
+      const connectUrl = new URL(`${ZERNIO_BASE}/connect/${zernioPlatform}`);
+      connectUrl.searchParams.set("profileId", profileId);
+      connectUrl.searchParams.set("redirect_url", redirectUri);
 
-      if (!r.ok) {
-        console.error("[zernio-connect] auth_url failed", r.status, text);
-        return json(502, { error: "Could not start the connection. Please try again." });
+      const r = await fetch(connectUrl.toString(), {
+        method: "GET",
+        headers: { Authorization: `Bearer ${apiKey}` },
+        redirect: "manual",
+      });
+      const text = await r.text().catch(() => "");
+      console.log("[zernio-connect] auth_url GET", platform, r.status, r.headers.get("location"), text.slice(0, 400));
+
+      // Zernio redirects to the OAuth provider (3xx) — capture the Location header
+      const location = r.headers.get("location") ?? r.headers.get("Location") ?? "";
+      if (location) {
+        return json(200, { url: location });
       }
 
+      // Some Zernio versions return JSON with the URL directly (non-redirect)
       let parsed: any = {};
       try { parsed = JSON.parse(text); } catch { /* ignore */ }
-
       const url =
         parsed?.url ?? parsed?.auth_url ?? parsed?.authorization_url ??
         parsed?.connectUrl ?? parsed?.oauthUrl ?? parsed?.authUrl ??
         parsed?.redirect_url ?? parsed?.redirectUrl ?? parsed?.oauth_url ??
         parsed?.link ?? parsed?.connect_url;
-      if (!url) {
-        console.error("[zernio-connect] no url in response", text.slice(0, 300));
-        return json(500, { error: "Could not start the connection. Please try again." });
+      if (url) return json(200, { url });
+
+      if (!r.ok) {
+        console.error("[zernio-connect] auth_url connect failed", r.status, text);
+        return json(502, { error: "Could not start the connection. Please try again.", _debug: `GET connect/${zernioPlatform} ${r.status}: ${text.slice(0, 200)}` });
       }
 
-      return json(200, { url });
+      console.error("[zernio-connect] no url or redirect in response", r.status, text.slice(0, 400));
+      return json(500, { error: "Could not start the connection. Please try again.", _debug: `no url in: ${text.slice(0, 300)}` });
     }
 
     // ── sync ──────────────────────────────────────────────────────────────────
     if (action === "sync") {
-      // brand_id scopes the connection to the active brand. Caller passes it
-      // from useBrand(); fall back to the user's primary brand.
-      let brandId: string | null = typeof body?.brand_id === "string" ? body.brand_id : null;
-      if (!brandId) {
-        const { data: brandRow } = await admin
-          .from("brands").select("id").eq("owner_id", userId).eq("is_primary", true).maybeSingle();
-        brandId = brandRow?.id ?? null;
-      }
-
-      const profileId = await ensureProfile(apiKey, userId);
-      if (!profileId) return json(500, { error: "Could not sync social accounts. Please try again." });
+      const { profileId, zernioError: syncZernioErr } = await ensureProfile(apiKey, userId, brandId);
+      if (!profileId) return json(500, { error: "Could not sync social accounts. Please try again.", _debug: syncZernioErr });
 
       const r = await fetch(
         `${ZERNIO_BASE}/accounts?profileId=${encodeURIComponent(profileId)}&limit=100`,
@@ -282,13 +334,15 @@ Deno.serve(async (req) => {
         return json(400, { error: `Unsupported platform: ${platform}` });
       }
 
-      const { data: conn } = await admin
+      const disconnectQ = admin
         .from("social_connections")
         .select("id, external_account_id, external_provider")
         .eq("user_id", userId)
         .eq("platform", platform)
-        .eq("connection_type", "personal")
-        .maybeSingle();
+        .eq("connection_type", "personal");
+      const { data: conn } = await (brandId
+        ? disconnectQ.eq("brand_id", brandId)
+        : disconnectQ).maybeSingle();
 
       if (!conn) return json(200, { ok: true, already_disconnected: true });
 
@@ -308,8 +362,9 @@ Deno.serve(async (req) => {
 
     // ── sms_buy_number ────────────────────────────────────────────────────────
     if (action === "sms_buy_number") {
-      const profileId = await ensureProfile(apiKey, userId);
-      if (!profileId) return json(500, { error: "Could not set up SMS. Please try again." });
+      const { profileId: smsProfileId, zernioError: smsZernioErr } = await ensureProfile(apiKey, userId, brandId);
+      if (!smsProfileId) return json(500, { error: "Could not set up SMS. Please try again.", _debug: smsZernioErr });
+      const profileId = smsProfileId;
 
       const areaCode = String(body?.area_code ?? "");
       const r = await fetch(`${ZERNIO_BASE}/phone-numbers`, {
@@ -331,8 +386,6 @@ Deno.serve(async (req) => {
 
       const phoneNumber = parsed?.phone_number ?? parsed?.number;
       if (phoneNumber) {
-        // Delete existing SMS row for this user then re-insert (expression unique index
-        // on organization_id prevents standard upsert from working reliably)
         await admin.from("social_connections")
           .delete()
           .eq("user_id", userId)
@@ -340,6 +393,7 @@ Deno.serve(async (req) => {
           .eq("connection_type", "personal");
         await admin.from("social_connections").insert({
           user_id: userId,
+          brand_id: brandId,
           platform: "sms",
           connection_type: "personal",
           external_provider: "zernio",

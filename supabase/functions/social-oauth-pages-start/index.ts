@@ -16,7 +16,7 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json().catch(() => ({}));
-    const { redirect_uri, intent = "both" } = body;
+    const { redirect_uri, intent = "both", brand_id } = body;
     const user_id = authUser.id;
 
     const clientId = Deno.env.get("LINKEDIN_PAGES_CLIENT_ID");
@@ -35,7 +35,10 @@ Deno.serve(async (req) => {
       });
     }
 
-    const state = await signOAuthState({ user_id, redirect_uri: redirectUri, intent });
+    // brand_id is embedded in state so the callback can write it on connection rows
+    const statePayload: Record<string, unknown> = { user_id, redirect_uri: redirectUri, intent };
+    if (brand_id) statePayload.brand_id = brand_id;
+    const state = await signOAuthState(statePayload);
 
     const scope = [
       "openid",

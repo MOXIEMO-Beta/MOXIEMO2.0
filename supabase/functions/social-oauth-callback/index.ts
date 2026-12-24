@@ -58,6 +58,7 @@ Deno.serve(async (req) => {
     const platform = typeof state.platform === "string" ? state.platform : "";
     const stateUserId = typeof state.user_id === "string" ? state.user_id : "";
     const stateRedirectUri = typeof state.redirect_uri === "string" ? state.redirect_uri : "";
+    const stateBrandId = typeof state.brand_id === "string" ? state.brand_id : null;
     if (!platform) {
       if (isPost) return jsonResp(400, { ok: false, error: "invalid_state" });
       return new Response("Invalid state", { status: 400, headers: corsHeaders });
@@ -128,11 +129,12 @@ Deno.serve(async (req) => {
     // The unique index on social_connections is an expression index
     // (user_id, platform, connection_type, COALESCE(organization_id,'')),
     // which onConflict column-lists can't target. Do select-then-update/insert.
-    const row = {
+    const row: Record<string, unknown> = {
       user_id: userId,
+      brand_id: stateBrandId,
       platform,
-      connection_type: "personal" as const,
-      organization_id: null as string | null,
+      connection_type: "personal",
+      organization_id: null,
       access_token: token.access_token,
       refresh_token: token.refresh_token ?? null,
       expires_at: token.expires_in
