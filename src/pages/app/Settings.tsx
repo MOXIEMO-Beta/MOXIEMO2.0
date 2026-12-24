@@ -132,7 +132,9 @@ export default function Settings() {
   const openPortal = async () => {
     setPortalLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke("stripe-portal", {});
+      const { data, error } = await supabase.functions.invoke("stripe-portal", {
+        body: { return_url: window.location.href },
+      });
       if (error || (data as { error?: string })?.error) {
         toast.error((data as { error?: string })?.error ?? "Could not open billing portal");
         return;
@@ -448,7 +450,7 @@ export default function Settings() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <Button
                     size="sm"
-                    onClick={() => navigate("/app/upgrade")}
+                    onClick={() => openUpgrade("momentum")}
                     className="bg-accent text-white hover:bg-accent/90 h-8 text-xs"
                   >
                     Upgrade plan →

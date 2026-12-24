@@ -37,7 +37,7 @@ const PLANS: {
     tagline: "Best for: Solo owners with one brand.",
     features: [
       "1 brand",
-      "3 social accounts (LinkedIn, Facebook, Instagram)",
+      "1 social account (LinkedIn)",
       "2 tests per month",
       "Brand discovery and diagnosis",
       "Positioning and content pillars",
@@ -88,9 +88,10 @@ type Props = {
   recommendedPlan?: PlanId;
   onSuccess?: (plan: PlanId) => void;
   cancelUrl?: string;
+  successUrl?: string;
 };
 
-export function PlanPicker({ defaultSelected = "momentum", recommendedPlan, onSuccess, cancelUrl }: Props) {
+export function PlanPicker({ defaultSelected = "momentum", recommendedPlan, onSuccess, cancelUrl, successUrl }: Props) {
   const { plan: currentPlan, subscriptionStatus } = usePlan();
   const isActivePaid = ["clarity", "momentum"].includes(currentPlan) && subscriptionStatus === "active";
   const [selectedPlan, setSelectedPlan] = useState<string>(defaultSelected);
@@ -108,6 +109,7 @@ export function PlanPicker({ defaultSelected = "momentum", recommendedPlan, onSu
     try {
       const body: Record<string, string> = { plan };
       if (cancelUrl) body.cancel_url = cancelUrl;
+      if (successUrl) body.success_url = successUrl;
       if (transitionCode.trim()) body.coupon_code = transitionCode.trim().toUpperCase();
       const { data, error } = await supabase.functions.invoke("stripe-checkout", { body });
       const errMsg = (data as { error?: string })?.error;

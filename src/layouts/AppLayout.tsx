@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { Navigate, Outlet, useLocation, useSearchParams } from "react-router-dom";
 import { Bell, X, AlertTriangle } from "lucide-react";
 import { AppSidebar, APP_NAV_ITEMS } from "@/components/AppSidebar";
 import { MoxieFloatButton } from "@/components/MoxieFloatButton";
@@ -22,10 +22,18 @@ const ALWAYS_ALLOWED = ["/app/settings", "/app/admin", "/app/discovery", "/app/u
 
 export default function AppLayout() {
   const { pathname } = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user, isAdmin, adminLoading } = useAuth();
   const { discoveryComplete, strategyExists, synthesizing, loading: progressLoading, verified: progressVerified } = useAppProgress();
-  const { plan, subscriptionStatus, loading: planLoading, verified: planVerified } = usePlan();
+  const { plan, subscriptionStatus, loading: planLoading, verified: planVerified, refresh } = usePlan();
   const [notifOpen, setNotifOpen] = useState(false);
+
+  // Global handler: Stripe success redirect returns with ?upgraded=1
+  useEffect(() => {
+    if (searchParams.get("upgraded") !== "1") return;
+    setSearchParams((prev) => { prev.delete("upgraded"); return prev; }, { replace: true });
+    refresh().then(() => toast.success("Plan upgraded! Welcome to Momentum."));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Peek at the just-paid flag without consuming it — usePlan clears it after
   // its fresh DB fetch completes. AppLayout just uses it to hold the gate open

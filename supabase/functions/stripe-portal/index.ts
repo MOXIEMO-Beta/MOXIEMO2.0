@@ -29,6 +29,8 @@ Deno.serve(async (req) => {
     const { data: { user }, error: authErr } = await supabase.auth.getUser(jwt);
     if (authErr || !user) return json({ error: "Not authenticated" }, 401);
 
+    const { return_url: rawReturnUrl } = await req.json().catch(() => ({}));
+
     const { data: profile } = await supabase
       .from("profiles")
       .select("stripe_customer_id")
@@ -45,9 +47,14 @@ Deno.serve(async (req) => {
 
     const appUrl = Deno.env.get("APP_URL") ?? "https://app.buildwithmoxiemo.com";
 
+    let returnUrl = `${appUrl}/app/settings`;
+    if (typeof rawReturnUrl === "string" && rawReturnUrl.startsWith(appUrl + "/")) {
+      returnUrl = rawReturnUrl;
+    }
+
     const session = await stripe.billingPortal.sessions.create({
       customer: profile.stripe_customer_id,
-      return_url: `${appUrl}/app/settings`,
+      return_url: returnUrl,
     });
 
     return json({ url: session.url });

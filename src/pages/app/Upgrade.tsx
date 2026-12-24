@@ -22,7 +22,11 @@ export default function Upgrade() {
         </p>
       </div>
       <div style={{ maxWidth: "min(1200px, 92vw)", margin: "0 auto" }}>
-        <PlanPicker defaultSelected="momentum" cancelUrl={`${window.location.origin}/app/upgrade`} />
+        <PlanPicker
+          defaultSelected="momentum"
+          cancelUrl={`${window.location.origin}/app/upgrade`}
+          successUrl={`${window.location.origin}/app/settings?upgraded=1`}
+        />
       </div>
     </div>
   );

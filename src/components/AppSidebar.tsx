@@ -247,7 +247,7 @@ function BrandSwitcher() {
 }
 
 function PlanCard() {
-  const { plan, usage, loading } = usePlan();
+  const { plan, usage, loading, openUpgrade } = usePlan();
   const { isAdmin } = useAuth();
   if (loading || isAdmin) return null;
   const limit = GENERATION_LIMIT[plan] ?? 25;
@@ -269,12 +269,12 @@ function PlanCard() {
         {resetLabel(usage?.reset_date)}
       </div>
       {!isMaxPlan && (
-        <Link
-          to="/app/upgrade"
-          style={{ marginTop: 8, display: "inline-block", fontSize: 11, fontWeight: 600, color: CORAL }}
+        <button
+          onClick={() => openUpgrade("momentum")}
+          style={{ marginTop: 8, display: "inline-block", fontSize: 11, fontWeight: 600, color: CORAL, background: "none", border: "none", padding: 0, cursor: "pointer" }}
         >
           Upgrade plan →
-        </Link>
+        </button>
       )}
     </div>
   );

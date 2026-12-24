@@ -1,4 +1,3 @@
-import { Link } from "react-router-dom";
 import { usePlan } from "@/hooks/usePlan";
 import { GENERATION_LIMIT, PLAN_LABEL } from "@/lib/planConfig";
 import { cn } from "@/lib/utils";
@@ -22,7 +21,7 @@ function nextResetLabel(resetDate?: string | null): string {
 }
 
 export function UsageIndicator({ compact = false }: { compact?: boolean }) {
-  const { plan, usage, loading } = usePlan();
+  const { plan, usage, loading, openUpgrade } = usePlan();
   if (loading) return null;
 
   const limit = GENERATION_LIMIT[plan];
@@ -52,12 +51,12 @@ export function UsageIndicator({ compact = false }: { compact?: boolean }) {
       </div>
       <div className="mt-1.5 text-[10.5px] text-muted-foreground">{nextResetLabel(usage?.reset_date)}</div>
       {plan === "clarity" && (
-        <Link
-          to="/app/upgrade"
-          className="mt-1.5 inline-block text-[11px] font-medium text-brand-coral hover:underline"
+        <button
+          onClick={() => openUpgrade("momentum")}
+          className="mt-1.5 inline-block text-[11px] font-medium text-brand-coral hover:underline bg-transparent border-0 p-0 cursor-pointer"
         >
           Upgrade to Momentum →
-        </Link>
+        </button>
       )}
     </div>
   );
