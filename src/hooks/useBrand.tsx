@@ -120,7 +120,11 @@ export function BrandProvider({ children }: { children: ReactNode }) {
     if (!user) return;
     setBrandId(id);
     writeActiveId(user.id, id);
-    if (accountId) writeBrandCache(user.id, { brandId: id, accountId, brands: allBrands });
+    // Read existing cache so we never overwrite a freshly-written brand list
+    // with a stale snapshot captured in this closure.
+    const existing = readBrandCache(user.id);
+    const brands = existing?.brands ?? allBrands;
+    if (accountId) writeBrandCache(user.id, { brandId: id, accountId, brands });
   }, [user, accountId, allBrands]);
 
   return (

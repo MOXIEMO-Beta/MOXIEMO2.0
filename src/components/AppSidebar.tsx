@@ -132,20 +132,23 @@ function BrandSwitcher() {
       // Without busting the cache, a page refresh re-initialises useState from the
       // stale 1-brand localStorage entry and the new brand never appears until the
       // async resolve() completes — which is after the initial render flash.
+      const newBrandId: string | null = (data as any)?.brandId ?? null;
       if (user?.id) {
         try {
-          if ((data as any)?.brandId) {
-            localStorage.setItem(`moxie_active_brand_${user.id}`, (data as any).brandId);
-          }
-          // Remove the brand-list cache so the next resolve() (or page load) fetches fresh.
+          // Bust list cache so resolve() fetches fresh from DB.
           localStorage.removeItem(`moxie_brand_${user.id}`);
+          if (newBrandId) {
+            localStorage.setItem(`moxie_active_brand_${user.id}`, newBrandId);
+          }
         } catch { /* ignore */ }
       }
+      // Refresh brand list from DB, then immediately switch to the new brand.
       await refreshBrands();
+      if (newBrandId) switchBrand(newBrandId);
       setCreating(false);
       setNewName("");
       setOpen(false);
-      toast.success(`"${newName.trim()}" brand created`);
+      toast.success(`"${newName.trim()}" brand created — switched`);
     } catch {
       toast.error("Could not create brand");
     } finally {
