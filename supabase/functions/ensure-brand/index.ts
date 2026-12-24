@@ -61,7 +61,9 @@ Deno.serve(async (req) => {
 
     // 3. If a name was provided — this is a "create 2nd brand" request
     if (body.name) {
+      console.log("[ensure-brand] create request", { userId: user.id, accountId, accountPlan, existingCount, planLimit, name: body.name });
       if (existingCount >= planLimit) {
+        console.log("[ensure-brand] plan_limit hit", { existingCount, planLimit, accountPlan });
         return new Response(
           JSON.stringify({ error: "plan_limit", message: `Your ${accountPlan} plan allows up to ${planLimit} brand${planLimit === 1 ? "" : "s"}. Upgrade to Momentum to add more.` }),
           { status: 403, headers: { ...cors, "Content-Type": "application/json" } },
@@ -72,6 +74,7 @@ Deno.serve(async (req) => {
         .insert({ account_id: accountId, owner_id: user.id, name: body.name.trim(), is_primary: false })
         .select("id")
         .single();
+      console.log("[ensure-brand] insert result", { newBrand, brandErr: brandErr ? { code: brandErr.code, message: brandErr.message, details: brandErr.details } : null });
       if (brandErr) throw new Error(`brand insert: ${brandErr.message}`);
       return new Response(
         JSON.stringify({ ok: true, brandId: newBrand.id }),
