@@ -97,11 +97,14 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Load this user's social connections (Zernio-connected ones have external_account_id)
-    const { data: connections } = await admin
+    // Load this user's social connections scoped to the active brand.
+    // brand_id isolation ensures user A's IG account never bleeds into user B's analytics.
+    const connectionsQ = admin
       .from("social_connections")
-      .select("id, platform, connection_type, external_account_id, external_provider, access_token")
-      .eq("user_id", userId);
+      .select("id, platform, connection_type, external_account_id, external_provider, access_token");
+    const { data: connections } = await (brandId
+      ? connectionsQ.eq("user_id", userId).eq("brand_id", brandId)
+      : connectionsQ.eq("user_id", userId));
 
     const zernioConnections = (connections ?? []).filter(
       (c: any) => c.external_provider === "zernio" && c.external_account_id,

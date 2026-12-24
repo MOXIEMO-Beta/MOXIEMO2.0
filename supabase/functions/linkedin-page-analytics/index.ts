@@ -94,13 +94,23 @@ Deno.serve(async (req) => {
 
     const userId = userData.user.id;
 
-    // Read cache. Serve fresh cache; keep stale for fallback on upstream failure.
-    const { data: cacheRow } = await supabase
+    // brand_id from body — scope cache and connection lookup to active brand.
+    let brandId: string | null = null;
+    try {
+      if (req.method === "POST") {
+        const bodyRaw = await req.clone().json().catch(() => ({}));
+        brandId = typeof bodyRaw?.brand_id === "string" ? bodyRaw.brand_id : null;
+      }
+    } catch (_) { /* noop */ }
+
+    // Read cache scoped to brand. Serve fresh cache; keep stale for fallback.
+    const cacheQ = supabase
       .from("linkedin_analytics_cache")
       .select("payload, fetched_at")
       .eq("user_id", userId)
       .eq("kind", CACHE_KIND)
-      .eq("window_days", windowDays)
+      .eq("window_days", windowDays);
+    const { data: cacheRow } = await (brandId ? cacheQ.eq("brand_id", brandId) : cacheQ.is("brand_id", null))
       .maybeSingle();
     const cachedAt = cacheRow?.fetched_at ? new Date(cacheRow.fetched_at).getTime() : 0;
     const cachedPayload = (cacheRow?.payload ?? null) as Record<string, unknown> | null;
@@ -118,12 +128,13 @@ Deno.serve(async (req) => {
       );
     };
 
-    const { data: rows, error: rowsErr } = await supabase
+    const connQ = supabase
       .from("social_connections")
       .select("access_token, expires_at, organization_id, organization_name, connection_type")
       .eq("user_id", userId)
       .eq("platform", "linkedin")
       .eq("connection_type", "company");
+    const { data: rows, error: rowsErr } = await (brandId ? connQ.eq("brand_id", brandId) : connQ);
     if (rowsErr) throw rowsErr;
 
     const conn = (rows ?? [])[0] ?? null;
@@ -334,8 +345,12 @@ Deno.serve(async (req) => {
     };
     const nowIso = new Date().toISOString();
     await supabase.from("linkedin_analytics_cache").upsert({
-      user_id: userId, kind: CACHE_KIND, window_days: windowDays,
-      payload, fetched_at: nowIso,
+      user_id: userId,
+      brand_id: brandId,
+      kind: CACHE_KIND,
+      window_days: windowDays,
+      payload,
+      fetched_at: nowIso,
     }, { onConflict: "user_id,kind,window_days" });
     return new Response(
       JSON.stringify({ ...payload, cached_at: nowIso, stale: false }),

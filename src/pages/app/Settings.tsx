@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { usePlan } from "@/hooks/usePlan";
+import { useBrand } from "@/hooks/useBrand";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { PLAN_LABEL, PLAN_SOCIAL_ACCOUNTS } from "@/lib/planConfig";
@@ -98,6 +99,7 @@ function ChannelRow({
 export default function Settings() {
   const { user } = useAuth();
   const { plan, subscriptionStatus, openUpgrade } = usePlan();
+  const { brandId } = useBrand();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [connections, setConnections] = useState<Connection[]>([]);
@@ -209,9 +211,9 @@ export default function Settings() {
     } else if (connected && ZERNIO_PLATFORMS.has(connected)) {
       // Zernio OAuth callback — sync accounts then reload
       setSearchParams({}, { replace: true });
-      supabase.functions.invoke("zernio-connect", { body: { action: "sync" } })
+      supabase.functions.invoke("zernio-connect", { body: { action: "sync", brand_id: brandId } })
         .then(() => reloadConnections())
-        .catch(() => reloadConnections()); // reload even if sync fails — Zernio webhook may have already updated
+        .catch(() => reloadConnections());
       const label = connected.charAt(0).toUpperCase() + connected.slice(1);
       toast.success(`${label === "X" ? "X (Twitter)" : label} connected successfully.`);
     } else if (pagesError) {
@@ -301,7 +303,7 @@ export default function Settings() {
     setConnecting(platform);
     try {
       const { data, error } = await supabase.functions.invoke("zernio-connect", {
-        body: { action: "auth_url", platform },
+        body: { action: "auth_url", platform, brand_id: brandId },
       });
       const dataErr = (data as { error?: string } | null)?.error;
       if (dataErr) throw new Error(dataErr);
@@ -318,7 +320,7 @@ export default function Settings() {
     setDisconnecting(platform);
     try {
       const { data, error } = await supabase.functions.invoke("zernio-connect", {
-        body: { action: "disconnect", platform },
+        body: { action: "disconnect", platform, brand_id: brandId },
       });
       if (error) throw error;
       if ((data as { error?: string })?.error) throw new Error((data as { error: string }).error);

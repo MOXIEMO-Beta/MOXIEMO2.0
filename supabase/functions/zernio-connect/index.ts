@@ -183,6 +183,15 @@ Deno.serve(async (req) => {
 
     // ── sync ──────────────────────────────────────────────────────────────────
     if (action === "sync") {
+      // brand_id scopes the connection to the active brand. Caller passes it
+      // from useBrand(); fall back to the user's primary brand.
+      let brandId: string | null = typeof body?.brand_id === "string" ? body.brand_id : null;
+      if (!brandId) {
+        const { data: brandRow } = await admin
+          .from("brands").select("id").eq("owner_id", userId).eq("is_primary", true).maybeSingle();
+        brandId = brandRow?.id ?? null;
+      }
+
       const profileId = await ensureProfile(apiKey, userId);
       if (!profileId) return json(500, { error: "Could not sync social accounts. Please try again." });
 
@@ -224,6 +233,7 @@ Deno.serve(async (req) => {
         const connType = a.metadata?.connection_type === "company" ? "company" : "personal";
         rowsToUpsert.push({
           user_id: userId,
+          brand_id: brandId,
           platform: moxiePlatform,
           connection_type: connType,
           organization_id: a.metadata?.organization_id ?? null,
@@ -251,8 +261,6 @@ Deno.serve(async (req) => {
       }
 
       if (rowsToUpsert.length > 0) {
-        // The unique index includes COALESCE(organization_id,'') which Supabase upsert
-        // cannot target directly. Use delete-then-insert per row to stay idempotent.
         for (const row of rowsToUpsert) {
           await admin
             .from("social_connections")
