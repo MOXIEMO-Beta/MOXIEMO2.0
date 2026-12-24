@@ -17,10 +17,11 @@ type Props = {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   userId: string | null;
+  brandId?: string | null;
   onSelect: (url: string) => void;
 };
 
-export default function LibraryAssetsDrawer({ open, onOpenChange, userId, onSelect }: Props) {
+export default function LibraryAssetsDrawer({ open, onOpenChange, userId, brandId, onSelect }: Props) {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(false);
   const [q, setQ] = useState("");
@@ -28,11 +29,12 @@ export default function LibraryAssetsDrawer({ open, onOpenChange, userId, onSele
   useEffect(() => {
     if (!open || !userId) return;
     setLoading(true);
+    setAssets([]);
     setQ("");
-    supabase
+    const q2 = supabase
       .from("assets")
-      .select("id, url, filename, file_type, uploaded_at")
-      .eq("user_id", userId)
+      .select("id, url, filename, file_type, uploaded_at");
+    (brandId ? q2.eq("brand_id", brandId) : q2.eq("user_id", userId))
       .order("uploaded_at", { ascending: false })
       .then(({ data, error }) => {
         setLoading(false);
@@ -45,7 +47,7 @@ export default function LibraryAssetsDrawer({ open, onOpenChange, userId, onSele
         );
         setAssets(imgs);
       });
-  }, [open, userId]);
+  }, [open, userId, brandId]);
 
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();

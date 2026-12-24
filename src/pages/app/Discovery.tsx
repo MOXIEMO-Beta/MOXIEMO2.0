@@ -299,6 +299,14 @@ export default function Discovery() {
   // load or start session
   useEffect(() => {
     if (!userId) return;
+    // Reset session state synchronously so stale brand data never bleeds through
+    // while the new brand's session is loading.
+    setMessages([]);
+    setSessionId(null);
+    setSessionLoaded(false);
+    setStrategyReady(false);
+    setSynthFailed(false);
+    setSynthesizing(false);
     (async () => {
       // Fire profile + session queries in parallel — neither depends on the other.
       const sessQ = supabase.from("discovery_sessions").select("*");
@@ -418,6 +426,7 @@ export default function Discovery() {
     return () => {
       streamAbortRef.current?.abort();
       synthCancelledRef.current = true;
+      setSynthesizing(false);
     };
   }, [userId, brandId]);
 
@@ -633,6 +642,7 @@ export default function Discovery() {
       placeholderAdded = true;
 
       while (true) {
+        if (controller.signal.aborted) return;
         const { done, value } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
@@ -653,11 +663,13 @@ export default function Discovery() {
             const chunk = parsed?.choices?.[0]?.delta?.content ?? "";
             if (chunk) {
               assistantText += chunk;
-              setMessages((prev) => {
-                const updated = [...prev];
-                updated[updated.length - 1] = { role: "assistant", content: assistantText };
-                return updated;
-              });
+              if (!controller.signal.aborted) {
+                setMessages((prev) => {
+                  const updated = [...prev];
+                  updated[updated.length - 1] = { role: "assistant", content: assistantText };
+                  return updated;
+                });
+              }
             }
           } catch {
             // Skip malformed lines
@@ -867,8 +879,10 @@ export default function Discovery() {
               .select("synthesis_status")
               .eq("id", sessionId!)
               .maybeSingle();
+            if (synthCancelledRef.current) return;
             const st = (poll as any)?.synthesis_status;
             if (st === "completed") {
+              if (synthCancelledRef.current) return;
               refreshProgress();
               setStrategyReady(true);
               return;
@@ -919,6 +933,7 @@ export default function Discovery() {
         const synthStatus = (stratCheck as any)?.synthesis_status;
         const synthError = (stratCheck as any)?.synthesis_last_error;
         if (synthStatus === "completed") {
+          if (synthCancelledRef.current) return;
           refreshProgress();
           setStrategyReady(true);
           return;
@@ -942,8 +957,10 @@ export default function Discovery() {
           .maybeSingle();
         const st = (poll as any)?.synthesis_status;
         if (st === "completed") {
+          if (synthCancelledRef.current) return;
           refreshProgress();
           await persist(history, sessionId!, true).catch(() => null);
+          if (synthCancelledRef.current) return;
           setStrategyReady(true);
           return;
         }

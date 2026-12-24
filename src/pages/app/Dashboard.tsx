@@ -8,7 +8,6 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
   ArrowRight,
-  ArrowUpRight,
   Sparkles,
   Clock,
   FileText,
@@ -39,18 +38,13 @@ type AnyRow = any;
 
 // ---------- brand tokens ----------
 const CORAL = "#E85A46";
-const CORAL_LIGHT = "#FF8A6B";
 const CORAL_TINT = "#FBE4DD";
-const SAGE = "#B8C5A6";
 const SAGE_TINT = "#E7EBDF";
 const SAGE_LABEL = "#4F5A3E";
-const TAUPE = "#D8CEBD";
 const TAUPE_TINT = "#EDE7DB";
 const TAUPE_LABEL = "#6B6250";
 const NAVY = "#14243D";
 const INK = "#0E0F10";
-const NAVY_MUTED = "#AEB9C9";
-const NAVY_TINT = "#F4C9BC";
 
 // Gradient tokens for the three-color stat row + navy North Star.
 const GRAD_TODAY = "linear-gradient(135deg, #EA6350 0%, #E1503B 100%)";
@@ -82,24 +76,6 @@ function isThisWeek(dateStr: string | null | undefined): boolean {
   const weekEnd = new Date(weekStart);
   weekEnd.setDate(weekStart.getDate() + 7);
   return d >= weekStart && d < weekEnd;
-}
-function isLastWeek(dateStr: string | null | undefined): boolean {
-  if (!dateStr) return false;
-  const d = new Date(dateStr);
-  const now = new Date();
-  const weekStart = new Date(now);
-  weekStart.setDate(now.getDate() - now.getDay() - 7);
-  weekStart.setHours(0, 0, 0, 0);
-  const weekEnd = new Date(weekStart);
-  weekEnd.setDate(weekStart.getDate() + 7);
-  return d >= weekStart && d < weekEnd;
-}
-function isLast30Days(dateStr: string | null | undefined): boolean {
-  if (!dateStr) return false;
-  const d = new Date(dateStr);
-  const cutoff = new Date();
-  cutoff.setDate(cutoff.getDate() - 30);
-  return d >= cutoff;
 }
 function isNext7Days(dateStr: string | null | undefined): boolean {
   if (!dateStr) return false;
@@ -152,6 +128,20 @@ function getPostPreview(post: AnyRow, maxLen = 60): string {
   return text.length > maxLen ? text.slice(0, maxLen) + "..." : text;
 }
 
+// ISO week key e.g. "2026-W50" — used for approved-weeks progress bar.
+function isoWeekKey(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return null;
+  const thu = new Date(d);
+  thu.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + 3);
+  const yearStart = new Date(Date.UTC(thu.getUTCFullYear(), 0, 4));
+  const week = Math.round(
+    ((thu.getTime() - yearStart.getTime()) / 86400000 - 3 + ((yearStart.getUTCDay() + 6) % 7)) / 7
+  ) + 1;
+  return `${thu.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
 export default function Dashboard() {
   const { user } = useAuth();
   const { brandId } = useBrand();
@@ -187,17 +177,11 @@ export default function Dashboard() {
     setFirstMoveOpen(false);
     try { if (firstMoveKey) localStorage.setItem(firstMoveKey, "1"); } catch { /* ignore */ }
     if (user?.id && !activationEvent) {
+      const evt = { event_type: "first_move_completed", activated_at: new Date().toISOString() };
+      setActivationEvent(evt);
       void (supabase as any)
         .from("activation_events")
-        .insert({
-          user_id: user.id,
-          ...(brandId ? { brand_id: brandId } : {}),
-          event_type: "first_move_completed",
-          activated_at: new Date().toISOString(),
-        })
-        .then(() => {
-          setActivationEvent({ event_type: "first_move_completed", activated_at: new Date().toISOString() });
-        })
+        .insert({ user_id: user.id, ...(brandId ? { brand_id: brandId } : {}), ...evt })
         .catch(() => null);
     }
   };
@@ -217,7 +201,7 @@ export default function Dashboard() {
         const [profileRes, strategyRes, socialPostsRes, contentItemsRes, goalRes, emailSendsRes, socialConnectionsRes, discoveryRes, analyticsRes, activationRes] = await Promise.all([
           supabase.from("profiles").select("full_name, business_name, role, plan, intended_use").eq("id", user.id).maybeSingle(),
           (brandId ? strategyQ.eq("brand_id", brandId) : strategyQ.eq("user_id", user.id)).maybeSingle(),
-          (brandId ? supabase.from("social_posts").select("id, status, platforms, pillar, scheduled_at, published_at, approved_at, content_by_platform, topic, created_at").eq("brand_id", brandId) : supabase.from("social_posts").select("id, status, platforms, pillar, scheduled_at, published_at, approved_at, content_by_platform, topic, created_at").eq("user_id", user.id)).order("created_at", { ascending: false }).limit(50),
+          (brandId ? supabase.from("social_posts").select("id, status, platforms, pillar, scheduled_at, published_at, approved_at, content_by_platform, topic, created_at").eq("brand_id", brandId) : supabase.from("social_posts").select("id, status, platforms, pillar, scheduled_at, published_at, approved_at, content_by_platform, topic, created_at").eq("user_id", user.id)).order("created_at", { ascending: false }).limit(200),
           (brandId ? supabase.from("content_items").select("id, status, platform, topic, body, created_at").eq("brand_id", brandId) : supabase.from("content_items").select("id, status, platform, topic, body, created_at").eq("user_id", user.id)).order("created_at", { ascending: false }).limit(20),
           (brandId ? supabase.from("goal_entries").select("*").eq("brand_id", brandId) : supabase.from("goal_entries").select("*").eq("user_id", user.id)).order("week_of", { ascending: false }).limit(24),
           (brandId ? supabase.from("email_sends").select("id, subject, sent_at, recipient_count, status").eq("brand_id", brandId) : supabase.from("email_sends").select("id, subject, sent_at, recipient_count, status").eq("user_id", user.id)).order("sent_at", { ascending: false }).limit(10),
@@ -257,22 +241,24 @@ export default function Dashboard() {
   }, [user, brandId]);
 
   const goalDefOpts = useMemo(
-    () => ({ autoGenerate: true, hasStrategy: !!strategy?.positioning_statement, debugSource: "Dashboard North Star" }),
-    [strategy?.positioning_statement],
+    () => ({ autoGenerate: true, hasStrategy: !!strategy?.positioning_statement, debugSource: "Dashboard North Star", brandId }),
+    [strategy?.positioning_statement, brandId],
   );
   const { goals: goalDefs } = useGoalDefinitions(goalDefOpts);
 
-  // Live LinkedIn analytics — only invoke when user has a LinkedIn connection.
+  // Live LinkedIn analytics — only invoke once connections are loaded (non-empty or main load done).
   useEffect(() => {
-    if (!user) return;
+    if (!user || loading) return;
     const hasLinkedIn = (socialConnections ?? []).some((c: any) => c.platform === "linkedin" && c.connection_type === "company");
     if (!hasLinkedIn) { setPageHasData(false); return; }
+    let cancelled = false;
     (async () => {
       try {
         const { data, error } = await supabase.functions.invoke("linkedin-page-analytics", {
           method: "POST",
           body: { days: 30, ...(brandId ? { brand_id: brandId } : {}) },
         });
+        if (cancelled) return;
         if (error) throw error;
         const resp: any = data;
         const posts: any[] = Array.isArray(resp?.topPosts) ? resp.topPosts : [];
@@ -291,10 +277,11 @@ export default function Dashboard() {
           setPageHasData(false);
         }
       } catch {
-        setPageHasData(false);
+        if (!cancelled) setPageHasData(false);
       }
     })();
-  }, [user, socialConnections]);
+    return () => { cancelled = true; };
+  }, [user, loading, brandId, socialConnections]);
 
   // ---------- derived ----------
   const firstName = profile?.full_name?.split(" ")[0] || "there";
@@ -306,22 +293,7 @@ export default function Dashboard() {
   }, []);
 
   const hasStrategy = !!strategy?.positioning_statement;
-  const discoveryStarted = !!discovery && Array.isArray(discovery.messages) && discovery.messages.length > 0;
   const discoveryComplete = discovery?.status === "completed";
-
-  // ISO week key (e.g. "2026-W50") for activation progress computation.
-  function isoWeekKey(iso: string | null | undefined): string | null {
-    if (!iso) return null;
-    const d = new Date(iso);
-    if (isNaN(d.getTime())) return null;
-    const thu = new Date(d);
-    thu.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + 3);
-    const yearStart = new Date(Date.UTC(thu.getUTCFullYear(), 0, 4));
-    const week = Math.round(
-      ((thu.getTime() - yearStart.getTime()) / 86400000 - 3 + ((yearStart.getUTCDay() + 6) % 7)) / 7
-    ) + 1;
-    return `${thu.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
-  }
 
   const approvedWeeksCount = useMemo(() => {
     const weeks = new Set<string>();
@@ -353,8 +325,6 @@ export default function Dashboard() {
 
   // ---------- stats ----------
   const thisWeekPubPosts = socialPosts.filter((p) => isThisWeek(p.published_at));
-  const thisWeekEmails = emailSends.filter((e) => isThisWeek(e.sent_at));
-  const thisWeekContent = contentItems.filter((c) => isThisWeek(c.created_at));
   const totalGenerated = socialPosts.length + contentItems.length;
   const publishedCount = socialPosts.filter((p) => p.published_at).length;
   const hoursSaved = totalGenerated * 0.5 + publishedCount * 1.5;
@@ -1287,8 +1257,8 @@ export default function Dashboard() {
             </div>
             {activity.length > 0 ? (
               <ul className="space-y-3.5">
-                {activity.map((a, i) => (
-                  <li key={i} className="flex items-start gap-3">
+                {activity.map((a) => (
+                  <li key={`${a.ts}-${a.label}`} className="flex items-start gap-3">
                     <div className="h-7 w-7 rounded-lg bg-muted flex items-center justify-center flex-shrink-0 mt-0.5">
                       <a.icon className="h-3.5 w-3.5 text-muted-foreground" />
                     </div>

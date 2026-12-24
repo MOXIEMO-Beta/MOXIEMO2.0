@@ -113,11 +113,13 @@ export default function Settings() {
 
   useEffect(() => {
     if (!user) return;
+    const signal = { cancelled: false };
     Promise.all([
       supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
       supabase.from("social_connections").select("id,platform,profile_name,connection_type,organization_id,organization_name,expires_at").eq("user_id", user.id),
       supabase.from("sms_consent").select("id,phone,consented").eq("user_id", user.id).maybeSingle(),
     ]).then(([profileRes, connRes, smsRes]) => {
+      if (signal.cancelled) return;
       if (profileRes.data) {
         setName(profileRes.data.full_name ?? "");
         setBusinessName(profileRes.data.business_name ?? "");
@@ -125,9 +127,10 @@ export default function Settings() {
       setConnections((connRes.data ?? []) as Connection[]);
       if ((smsRes.data as { consented?: boolean } | null)?.consented) setSmsEnrolled(true);
     }).catch((err) => {
-      console.error("Settings load failed:", err);
+      if (!signal.cancelled) console.error("Settings load failed:", err);
     });
-  }, [user]);
+    return () => { signal.cancelled = true; };
+  }, [user?.id]);
 
   const openPortal = async () => {
     setPortalLoading(true);
@@ -182,10 +185,11 @@ export default function Settings() {
 
   const reloadConnections = async () => {
     if (!user) return;
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("social_connections")
       .select("id,platform,profile_name,connection_type,organization_id,organization_name,expires_at")
       .eq("user_id", user.id);
+    if (error) { console.error("Reload connections failed:", error); return; }
     setConnections((data ?? []) as Connection[]);
   };
 
@@ -540,7 +544,8 @@ export default function Settings() {
                 className="ml-auto"
                 onClick={async () => {
                   if (!user) return;
-                  await supabase.from("sms_consent").update({ consented: false, opted_out_at: new Date().toISOString() } as { consented: boolean; opted_out_at: string }).eq("user_id", user.id);
+                  const { error } = await supabase.from("sms_consent").update({ consented: false, opted_out_at: new Date().toISOString() } as { consented: boolean; opted_out_at: string }).eq("user_id", user.id);
+                  if (error) { toast.error("Could not opt out. Please try again."); return; }
                   setSmsEnrolled(false);
                   toast.success("You've opted out of MOXIE texts.");
                 }}

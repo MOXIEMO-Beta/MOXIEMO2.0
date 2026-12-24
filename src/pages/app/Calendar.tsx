@@ -51,6 +51,15 @@ export default function CalendarPage() {
 
   const refresh = useCallback(async () => {
     if (!user) return;
+    setStrategy(null);
+    setSocialPosts([]);
+    setContentItems([]);
+    setEmailSends([]);
+    setCampaigns([]);
+    setSocialConnections([]);
+    setSubscribers([]);
+    setIdeas([]);
+    setExecutionItems([]);
     setLoading(true);
     const stratQ = supabase.from("strategies").select("*");
     const postsQ = supabase.from("social_posts").select("*");

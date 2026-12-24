@@ -47,15 +47,19 @@ Deno.serve(async (req) => {
     const days: number = Number(body?.days ?? 30);
     const forceRefresh: boolean = body?.forceRefresh === true;
 
-    // Resolve the user's primary brand once — all subsequent queries use brand_id
-    // when available, falling back to user_id for accounts without a brand.
-    const { data: brandRow } = await admin
-      .from("brands")
-      .select("id")
-      .eq("owner_id", userId)
-      .limit(1)
-      .maybeSingle();
-    const brandId: string | null = brandRow?.id ?? null;
+    // Use brand_id from caller when provided; otherwise fall back to resolving
+    // the user's primary brand. This ensures the caller's current brand switch
+    // is respected rather than always picking the first/primary brand.
+    let brandId: string | null = typeof body?.brand_id === "string" ? body.brand_id : null;
+    if (!brandId) {
+      const { data: brandRow } = await admin
+        .from("brands")
+        .select("id")
+        .eq("owner_id", userId)
+        .limit(1)
+        .maybeSingle();
+      brandId = brandRow?.id ?? null;
+    }
 
     // Helper: scope a social_posts query to this user's posts (brand or personal)
     function scopePosts(q: any) {

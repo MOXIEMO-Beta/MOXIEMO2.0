@@ -89,8 +89,9 @@ function logResolution(source: string | undefined, original: GoalDefinitions, re
   });
 }
 
-export function useGoalDefinitions(opts: { autoGenerate?: boolean; hasStrategy?: boolean; debugSource?: string } = {}) {
+export function useGoalDefinitions(opts: { autoGenerate?: boolean; hasStrategy?: boolean; debugSource?: string; brandId?: string | null } = {}) {
   const { user } = useAuth();
+  const brandId = opts.brandId ?? null;
   const [goals, setGoals] = useState<GoalDefinitions | null>(null);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
@@ -105,7 +106,7 @@ export function useGoalDefinitions(opts: { autoGenerate?: boolean; hasStrategy?:
     try {
       const { data, error } = await supabase.functions.invoke(
         "generate-goal-definitions" + (force ? "?force=1" : ""),
-        { body: {} },
+        { body: { ...(brandId ? { brand_id: brandId } : {}) } },
       );
       if (error) throw error;
       if (data?.goals) {
@@ -124,21 +125,18 @@ export function useGoalDefinitions(opts: { autoGenerate?: boolean; hasStrategy?:
       setGenerating(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [brandId]);
 
   useEffect(() => {
-    // Reset when user changes so a prior user's cache never bleeds through.
+    // Reset when user or brand changes so prior data never bleeds through.
     setGoals(null);
     setError(null);
     if (!user) { setLoading(false); return; }
     let cancelled = false;
     (async () => {
       setLoading(true);
-      const { data, error } = await supabase
-        .from("goal_definitions")
-        .select("*")
-        .eq("user_id", user.id)
-        .maybeSingle();
+      const q = supabase.from("goal_definitions").select("*").eq("user_id", user.id);
+      const { data, error } = await (brandId ? q.eq("brand_id", brandId) : q.is("brand_id", null)).maybeSingle();
       if (cancelled) return;
       if (error) setError(error.message);
       if (data) {
@@ -158,7 +156,7 @@ export function useGoalDefinitions(opts: { autoGenerate?: boolean; hasStrategy?:
     return () => { cancelled = true; };
   // debugSource is logging-only; excluding it prevents spurious re-fetches when parent re-renders
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, autoGenerate, opts.hasStrategy, generate]);
+  }, [user, brandId, autoGenerate, opts.hasStrategy, generate]);
 
   return { goals, loading, generating, error, generate, hasGoals: !!goals?.north_star?.title };
 }

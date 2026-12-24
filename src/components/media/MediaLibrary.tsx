@@ -215,24 +215,27 @@ export default function MediaLibrary({ userId, brandId, mode = "page", onSelect,
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   /* ---------- Load assets ---------- */
-  const loadAssets = useCallback(async () => {
+  const loadAssets = useCallback(async (signal?: { cancelled: boolean }) => {
     if (!userId) return;
     setLoading(true);
-    const { data, error } = await supabase
-      .from("assets")
-      .select("*")
-      .eq("user_id", userId)
+    const q = supabase.from("assets").select("*");
+    const { data, error } = await (brandId ? q.eq("brand_id", brandId) : q.eq("user_id", userId))
       .order("uploaded_at", { ascending: false });
+    if (signal?.cancelled) return;
     setLoading(false);
     if (error) {
       toast.error("Could not load your library");
       return;
     }
     setAssets((data ?? []) as unknown as MediaAsset[]);
-  }, [userId]);
+  }, [userId, brandId]);
 
   useEffect(() => {
-    void loadAssets();
+    setAssets([]);
+    setLoading(true);
+    const signal = { cancelled: false };
+    void loadAssets(signal);
+    return () => { signal.cancelled = true; };
   }, [loadAssets]);
 
   /* ---------- Filtering + sorting ---------- */
@@ -337,7 +340,7 @@ export default function MediaLibrary({ userId, brandId, mode = "page", onSelect,
         setUploading(false);
       }
     },
-    [userId],
+    [userId, brandId],
   );
 
   const handleFiles = useCallback(
@@ -650,6 +653,7 @@ export default function MediaLibrary({ userId, brandId, mode = "page", onSelect,
         {filter === "stock" ? (
           <StockTab
             userId={userId}
+            brandId={brandId}
             onSaved={(a) => setAssets((prev) => [a, ...prev])}
             existingPexelsIds={new Set(assets.map((a) => a.pexels_id).filter(Boolean) as number[])}
           />
@@ -913,10 +917,12 @@ type StockPhoto = {
 
 function StockTab({
   userId,
+  brandId,
   existingPexelsIds,
   onSaved,
 }: {
   userId: string | null;
+  brandId?: string | null;
   existingPexelsIds: Set<number>;
   onSaved: (asset: MediaAsset) => void;
 }) {
@@ -938,13 +944,14 @@ function StockTab({
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
+    setRecommended([]);
+    setRecAvailable(null);
+    setRecTerms([]);
     (async () => {
       setRecLoading(true);
       try {
-        const { data: strat } = await supabase
-          .from("strategies")
-          .select("enhanced_foundation")
-          .eq("user_id", userId)
+        const stratQ = supabase.from("strategies").select("enhanced_foundation");
+        const { data: strat } = await (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", userId))
           .maybeSingle();
         const ef = (strat as any)?.enhanced_foundation;
         const hasStrategy = ef && typeof ef === "object" && Object.keys(ef).length > 0;
@@ -969,7 +976,7 @@ function StockTab({
       }
     })();
     return () => { cancelled = true; };
-  }, [userId]);
+  }, [userId, brandId]);
 
   async function runSearch(reset = true) {
     if (!q.trim()) return;

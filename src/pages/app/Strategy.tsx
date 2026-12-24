@@ -281,6 +281,9 @@ export default function Strategy() {
 
   useEffect(() => {
     if (!user) return;
+    setStrategy(null);
+    setSynthesizing(false);
+    setSynthesisTimedOut(false);
     let cancelled = false;
     const stopPoll = () => {
       if (pollRef.current) { clearTimeout(pollRef.current); pollRef.current = null; }
@@ -288,23 +291,23 @@ export default function Strategy() {
 
     (async () => {
       setLoading(true);
-      await fetchStrategy();
+      const sessQ = supabase.from("discovery_sessions").select("synthesis_status,updated_at,messages");
+      const checkQ = supabase.from("strategies").select("id");
+      const [, sessRes, stratCheckRes] = await Promise.all([
+        fetchStrategy(),
+        (brandId ? sessQ.eq("brand_id", brandId) : sessQ.eq("user_id", user.id))
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        (brandId ? checkQ.eq("brand_id", brandId) : checkQ.eq("user_id", user.id)).maybeSingle(),
+      ]);
       if (cancelled) return;
       setLoading(false);
 
-      const sessQ = supabase.from("discovery_sessions").select("synthesis_status,updated_at,messages");
-      const { data: sess } = await (brandId ? sessQ.eq("brand_id", brandId) : sessQ.eq("user_id", user.id))
-        .order("updated_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      const sess = sessRes.data;
       const status = sess?.synthesis_status;
       const sessionHasMessages = Array.isArray(sess?.messages) && (sess.messages as unknown[]).some((m: any) => m?.role === "user");
-
-      const checkQ = supabase.from("strategies").select("id");
-      const { data: existingStrategy } = await (brandId
-        ? checkQ.eq("brand_id", brandId)
-        : checkQ.eq("user_id", user.id)
-      ).maybeSingle();
+      const existingStrategy = stratCheckRes.data;
 
       if (existingStrategy || !sess || !sessionHasMessages) return;
 

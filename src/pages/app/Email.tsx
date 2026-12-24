@@ -290,7 +290,7 @@ export default function Email() {
     return t.toISOString().slice(0, 10);
   }, []);
 
-  async function loadAll() {
+  async function loadAll(signal?: { cancelled: boolean }) {
     if (!user) return;
     const subsQ = supabase.from("subscribers").select("*");
     const sendsQ = supabase.from("email_sends").select("*");
@@ -301,34 +301,28 @@ export default function Email() {
     const [subsRes, sendsRes, profileRes, strategyRes, segRes] = await Promise.all([
       (brandId ? subsQ.eq("brand_id", brandId) : subsQ.eq("user_id", user.id)).order("subscribed_at", { ascending: false }).limit(500),
       (brandId ? sendsQ.eq("brand_id", brandId) : sendsQ.eq("user_id", user.id)).order("sent_at", { ascending: false }),
-      supabase
-        .from("profiles")
-        .select("email_settings, full_name")
-        .eq("id", user.id)
-        .maybeSingle(),
+      supabase.from("profiles").select("email_settings, full_name").eq("id", user.id).maybeSingle(),
       (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", user.id)).maybeSingle(),
       (brandId ? segQ.eq("brand_id", brandId) : segQ.eq("user_id", user.id)).order("created_at", { ascending: true }),
     ]);
-
+    if (signal?.cancelled) return;
     const subs = ((subsRes.data || []) as Array<Record<string, unknown>>).map((s) => ({
       ...s,
       tags: Array.isArray(s.tags) ? (s.tags as string[]) : [],
     })) as unknown as Subscriber[];
     setSubscribers(subs);
     setSends((sendsRes.data as EmailSend[]) || []);
-    const settingsValue = (profileRes.data?.email_settings as EmailSettings) || {};
-    setSettings(settingsValue);
+    setSettings((profileRes.data?.email_settings as EmailSettings) || {});
     setStrategy((strategyRes.data as Strategy) || null);
     setFullName((profileRes.data?.full_name as string) || "");
-
-    const segs = (segRes.data as Segment[]) || [];
-    setSegments(segs);
+    setSegments((segRes.data as Segment[]) || []);
   }
 
   useEffect(() => {
-    // Clear stale brand data immediately on brand switch.
     setSubscribers([]); setSends([]); setStrategy(null); setSegments([]);
-    loadAll();
+    const signal = { cancelled: false };
+    loadAll(signal);
+    return () => { signal.cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, brandId]);
 
@@ -1150,6 +1144,7 @@ export default function Email() {
               segments={segments}
               counts={segmentCounts}
               userId={user.id}
+              brandId={brandId}
               onChange={loadAll}
               activeFilter={tableFilter}
               onFilterChange={setTableFilter}

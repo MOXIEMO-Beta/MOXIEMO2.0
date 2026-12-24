@@ -334,16 +334,16 @@ export default function Analytics() {
     setSyncing(true);
     try {
       await supabase.functions.invoke("fetch-social-analytics", {
-        body: { days: 30, forceRefresh },
+        body: { days: 30, forceRefresh, ...(brandId ? { brand_id: brandId } : {}) },
       });
       // Reload DB data after sync so UI shows updated numbers
       await loadData();
-    } catch {
-      // non-blocking — DB data already loaded above
+    } catch (e: any) {
+      toast.error("Analytics sync failed", { description: e?.message ?? "Could not refresh analytics" });
     } finally {
       setSyncing(false);
     }
-  }, [user, loadData]);
+  }, [user, loadData, brandId]);
 
   useEffect(() => {
     if (!user) return;
@@ -485,7 +485,7 @@ export default function Analytics() {
                 {[0, 1].map((i) => {
                   const post = abPosts[i];
                   return (
-                    <div key={i} style={{ background: C.paper, borderRadius: 12, padding: 20, border: `1.5px solid ${C.border}` }}>
+                    <div key={`ab-slot-${i}-${post?.id ?? "empty"}`} style={{ background: C.paper, borderRadius: 12, padding: 20, border: `1.5px solid ${C.border}` }}>
                       <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, margin: "0 0 12px", fontStyle: "italic" }}>
                         {post ? postHook(post) : "Waiting for data"}
                       </p>

@@ -182,32 +182,37 @@ export default function Goals() {
     let cancelled = false;
     (async () => {
       setLoading(true);
-      const weekStart = new Date(); weekStart.setDate(weekStart.getDate() - 7);
-      const stratQ = supabase.from("strategies").select("success_definition, business_goal, strength_score, content_pillars, created_at");
-      const [stratRes, entriesRes, postsRes] = await Promise.all([
-        (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", user.id)).maybeSingle(),
-        (brandId ? supabase.from("goal_entries").select("*").eq("brand_id", brandId) : supabase.from("goal_entries").select("*").eq("user_id", user.id)).order("created_at", { ascending: false }).limit(200),
-        (brandId ? supabase.from("social_posts").select("id, status, pillar, created_at").eq("brand_id", brandId) : supabase.from("social_posts").select("id, status, pillar, created_at").eq("user_id", user.id)).gte("created_at", weekStart.toISOString()),
-      ]);
-      if (cancelled) return;
-      const strat = (stratRes.data ?? null) as Strategy | null;
-      const ents = (entriesRes.data ?? []) as GoalEntry[];
-      const posts = (postsRes.data ?? []) as Array<{ status: string; pillar: string | null }>;
-      const pillarsTotal = Array.isArray(strat?.content_pillars) ? Math.max(strat!.content_pillars.length, 5) : 5;
-      const pillarsCovered = new Set(posts.map((p) => p.pillar).filter(Boolean)).size;
-      const drafts = posts.filter((p) => p.status === "draft").length;
-      setStrategy(strat);
-      setEntries(ents);
-      setEngine({ pieces: posts.length, drafts, pillarsCovered, pillarsTotal });
-      setLoading(false);
+      try {
+        const weekStart = new Date(); weekStart.setDate(weekStart.getDate() - 7);
+        const stratQ = supabase.from("strategies").select("success_definition, business_goal, strength_score, content_pillars, created_at");
+        const [stratRes, entriesRes, postsRes] = await Promise.all([
+          (brandId ? stratQ.eq("brand_id", brandId) : stratQ.eq("user_id", user.id)).maybeSingle(),
+          (brandId ? supabase.from("goal_entries").select("*").eq("brand_id", brandId) : supabase.from("goal_entries").select("*").eq("user_id", user.id)).order("created_at", { ascending: false }).limit(200),
+          (brandId ? supabase.from("social_posts").select("id, status, pillar, created_at").eq("brand_id", brandId) : supabase.from("social_posts").select("id, status, pillar, created_at").eq("user_id", user.id)).gte("created_at", weekStart.toISOString()),
+        ]);
+        if (cancelled) return;
+        const strat = (stratRes.data ?? null) as Strategy | null;
+        const ents = (entriesRes.data ?? []) as GoalEntry[];
+        const posts = (postsRes.data ?? []) as Array<{ status: string; pillar: string | null }>;
+        const pillarsTotal = Array.isArray(strat?.content_pillars) ? Math.max(strat!.content_pillars.length, 5) : 5;
+        const pillarsCovered = new Set(posts.map((p) => p.pillar).filter(Boolean)).size;
+        const drafts = posts.filter((p) => p.status === "draft").length;
+        setStrategy(strat);
+        setEntries(ents);
+        setEngine({ pieces: posts.length, drafts, pillarsCovered, pillarsTotal });
+      } catch (e: any) {
+        if (!cancelled) toast.error("Could not load goals", { description: e?.message });
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     })();
     return () => { cancelled = true; };
   }, [user, brandId]);
 
   const hasStrategyReady = !!strategy?.success_definition;
   const goalDefOpts = useMemo(
-    () => ({ autoGenerate: true, hasStrategy: hasStrategyReady, debugSource: "Goals North Star" }),
-    [hasStrategyReady],
+    () => ({ autoGenerate: true, hasStrategy: hasStrategyReady, debugSource: "Goals North Star", brandId }),
+    [hasStrategyReady, brandId],
   );
   const { goals, loading: goalsLoading, generating, generate, hasGoals, error: goalsError } = useGoalDefinitions(goalDefOpts);
 

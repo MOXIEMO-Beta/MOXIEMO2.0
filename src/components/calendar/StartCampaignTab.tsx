@@ -87,7 +87,7 @@ export default function StartCampaignTab({ ctx }: { ctx: any }) {
             recommendations: withIds as any,
             generated_at: new Date().toISOString(),
           },
-          { onConflict: "user_id" },
+          { onConflict: brandId ? "user_id,brand_id" : "user_id" },
         );
       }
       setAllRecs(withIds);
@@ -125,16 +125,21 @@ export default function StartCampaignTab({ ctx }: { ctx: any }) {
     setAllRecs(updated);
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) return;
-    await supabase
+    let q = supabase
       .from("campaign_recommendations")
       .update({ recommendations: updated as any })
       .eq("user_id", session.user.id);
+    if (brandId) q = (q as any).eq("brand_id", brandId);
+    await q;
   };
 
   useEffect(() => {
+    setAllRecs([]);
+    setRecsMessage(null);
+    setRecsError(null);
     loadRecs();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [brandId]);
 
   const openModal = (title?: string) => openCampaign?.(title);
 

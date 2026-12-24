@@ -27,10 +27,10 @@ function readActiveId(userId: string): string | null {
 function writeActiveId(userId: string, id: string) {
   try { localStorage.setItem(activeBrandKey(userId), id); } catch { /* ignore */ }
 }
-function readBrandCache(userId: string): { brandId: string; accountId: string } | null {
+function readBrandCache(userId: string): { brandId: string; accountId: string; brands?: Brand[] } | null {
   try { const r = localStorage.getItem(brandCacheKey(userId)); return r ? JSON.parse(r) : null; } catch { return null; }
 }
-function writeBrandCache(userId: string, data: { brandId: string; accountId: string }) {
+function writeBrandCache(userId: string, data: { brandId: string; accountId: string; brands?: Brand[] }) {
   try { localStorage.setItem(brandCacheKey(userId), JSON.stringify(data)); } catch { /* ignore */ }
 }
 
@@ -40,7 +40,7 @@ export function BrandProvider({ children }: { children: ReactNode }) {
   const cached = user ? readBrandCache(user.id) : null;
   const [brandId, setBrandId] = useState<string | null>(cached?.brandId ?? null);
   const [accountId, setAccountId] = useState<string | null>(cached?.accountId ?? null);
-  const [allBrands, setAllBrands] = useState<Brand[]>([]);
+  const [allBrands, setAllBrands] = useState<Brand[]>(cached?.brands ?? []);
   const [loading, setLoading] = useState(cached === null && user !== null);
 
   const resolve = useCallback(async () => {
@@ -88,7 +88,7 @@ export function BrandProvider({ children }: { children: ReactNode }) {
         const primary = retryList.find((b) => b.is_primary) ?? retryList[0] ?? null;
         if (primary) {
           setBrandId(primary.id);
-          writeBrandCache(user.id, { brandId: primary.id, accountId: aid });
+          writeBrandCache(user.id, { brandId: primary.id, accountId: aid, brands: retryList });
           writeActiveId(user.id, primary.id);
         }
         setLoading(false);
@@ -103,7 +103,7 @@ export function BrandProvider({ children }: { children: ReactNode }) {
       const active = saved ?? list.find((b) => b.is_primary) ?? list[0];
 
       setBrandId(active.id);
-      writeBrandCache(user.id, { brandId: active.id, accountId: aid });
+      writeBrandCache(user.id, { brandId: active.id, accountId: aid, brands: list });
       writeActiveId(user.id, active.id);
       setLoading(false);
     } catch {
@@ -120,8 +120,8 @@ export function BrandProvider({ children }: { children: ReactNode }) {
     if (!user) return;
     setBrandId(id);
     writeActiveId(user.id, id);
-    if (accountId) writeBrandCache(user.id, { brandId: id, accountId });
-  }, [user, accountId]);
+    if (accountId) writeBrandCache(user.id, { brandId: id, accountId, brands: allBrands });
+  }, [user, accountId, allBrands]);
 
   return (
     <BrandContext.Provider value={{ brandId, accountId, allBrands, loading, switchBrand, refreshBrands: resolve }}>

@@ -27,12 +27,13 @@ type Props = {
   segments: Segment[];
   counts: Record<string, number>;
   userId: string;
+  brandId?: string | null;
   onChange: () => void;
   activeFilter?: string | null;
   onFilterChange?: (segmentId: string | null) => void;
 };
 
-export default function SegmentsManager({ segments, counts, userId, onChange, activeFilter, onFilterChange }: Props) {
+export default function SegmentsManager({ segments, counts, userId, brandId, onChange, activeFilter, onFilterChange }: Props) {
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -42,6 +43,7 @@ export default function SegmentsManager({ segments, counts, userId, onChange, ac
     if (!name.trim()) return;
     const { error } = await supabase.from("subscriber_segments").insert({
       user_id: userId,
+      ...(brandId ? { brand_id: brandId } : {}),
       name: name.trim(),
       description: description.trim() || null,
       color,

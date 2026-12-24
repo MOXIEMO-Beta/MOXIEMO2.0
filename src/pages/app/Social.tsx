@@ -115,8 +115,16 @@ export default function Social() {
 
   useEffect(() => {
     if (!user) return;
+    setConnections([]);
+    setHistoryPosts([]);
+    setAnalytics([]);
+    setPendingCount(0);
     setLoading(true);
-    Promise.all([loadConnections(), loadPendingCount()]).finally(() => setLoading(false));
+    let cancelled = false;
+    Promise.all([loadConnections(), loadPendingCount()]).finally(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => { cancelled = true; };
   }, [user, loadConnections, loadPendingCount]);
 
   // Realtime: refresh pending badge when any social_post changes status

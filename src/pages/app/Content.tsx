@@ -403,6 +403,9 @@ export default function Content() {
 
   useEffect(() => {
     if (!user) return;
+    setStrategy(null);
+    setItems([]);
+    setProfile(null);
     let cancelled = false;
     async function fetchAll(silent = false) {
       if (!silent) setLoading(true);
@@ -1792,6 +1795,7 @@ function EditPanel({
         open={libraryOpen}
         onOpenChange={setLibraryOpen}
         userId={user?.id ?? null}
+        brandId={brandId}
         onSelect={(url) => setImageUrl(url)}
       />
     </div>

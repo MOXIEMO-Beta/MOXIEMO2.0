@@ -167,7 +167,7 @@ export default function MonthlyRetro() {
 
   const canGoNext = selectedMonth.getTime() < currentMonthStart.getTime();
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (signal: { cancelled: boolean }) => {
     if (!user) return;
     setLoading(true);
     try {
@@ -213,6 +213,7 @@ export default function MonthlyRetro() {
           ).maybeSingle(),
         ]);
 
+      if (signal.cancelled) return;
       setSocialPosts((postsRes.data ?? []) as PostRow[]);
       setContentItems((itemsRes.data ?? []) as ContentRow[]);
       setAnalytics((analyticsRes.data ?? []) as AnalyticRow[]);
@@ -221,17 +222,18 @@ export default function MonthlyRetro() {
       setTestReads((readsRes.data ?? []) as TestReadRow[]);
       setStrategy((stratRes.data ?? null) as StrategyRow | null);
     } catch (e: any) {
-      toast.error("Could not load monthly retro", { description: e?.message });
+      if (!signal.cancelled) toast.error("Could not load monthly retro", { description: e?.message });
     } finally {
-      setLoading(false);
+      if (!signal.cancelled) setLoading(false);
     }
   }, [user, brandId]);
 
   useEffect(() => {
-    // Clear stale brand data immediately on brand switch.
     setSocialPosts([]); setContentItems([]); setAnalytics([]); setEmails([]);
     setLearnings([]); setTestReads([]); setStrategy(null);
-    void loadData();
+    const signal = { cancelled: false };
+    void loadData(signal);
+    return () => { signal.cancelled = true; };
   }, [loadData]);
 
   const retro = useMemo(() => {
@@ -628,8 +630,8 @@ export default function MonthlyRetro() {
               </p>
             ) : (
               <ul className="space-y-2 text-sm" style={{ color: C.ink }}>
-                {retro.keep.map((item, i) => (
-                  <li key={i} className="leading-relaxed">• {item}</li>
+                {retro.keep.map((item) => (
+                  <li key={item} className="leading-relaxed">• {item}</li>
                 ))}
               </ul>
             )}
@@ -645,8 +647,8 @@ export default function MonthlyRetro() {
               </p>
             ) : (
               <div className="space-y-3">
-                {retro.startItems.map((item, i) => (
-                  <div key={i} className="text-sm leading-relaxed" style={{ color: C.ink }}>
+                {retro.startItems.map((item) => (
+                  <div key={item.text} className="text-sm leading-relaxed" style={{ color: C.ink }}>
                     <p>• {item.text}</p>
                     {item.route && (
                       <button
@@ -674,8 +676,8 @@ export default function MonthlyRetro() {
               </p>
             ) : (
               <ul className="space-y-2 text-sm" style={{ color: C.ink }}>
-                {retro.stop.map((item, i) => (
-                  <li key={i} className="leading-relaxed">• {item}</li>
+                {retro.stop.map((item) => (
+                  <li key={item} className="leading-relaxed">• {item}</li>
                 ))}
               </ul>
             )}

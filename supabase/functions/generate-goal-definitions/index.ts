@@ -84,12 +84,12 @@ Deno.serve(async (req) => {
     // Return existing goals if present (idempotent-ish; allow ?force=1 to regen).
     const url = new URL(req.url);
     const force = url.searchParams.get("force") === "1";
+    const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+    const brandId: string | null = typeof body?.brand_id === "string" ? body.brand_id : null;
+
     if (!force) {
-      const { data: existing } = await admin
-        .from("goal_definitions")
-        .select("*")
-        .eq("user_id", user.id)
-        .maybeSingle();
+      const goalQ = admin.from("goal_definitions").select("*").eq("user_id", user.id);
+      const { data: existing } = await (brandId ? goalQ.eq("brand_id", brandId) : goalQ.is("brand_id", null)).maybeSingle();
       if (existing && existing.north_star && Object.keys(existing.north_star).length > 0) {
         return new Response(JSON.stringify({ goals: existing, cached: true }), {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -97,11 +97,11 @@ Deno.serve(async (req) => {
       }
     }
 
-    const { data: strategy } = await admin
+    const stratQ = admin
       .from("strategies")
       .select("id, business_goal, success_definition, transformation, ideal_client, positioning_statement, enhanced_foundation, strategy_lane")
-      .eq("user_id", user.id)
-      .maybeSingle();
+      .eq("user_id", user.id);
+    const { data: strategy } = await (brandId ? stratQ.eq("brand_id", brandId) : stratQ.is("brand_id", null)).maybeSingle();
 
     if (!strategy) {
       return new Response(JSON.stringify({ error: "no_strategy" }), {
@@ -187,13 +187,14 @@ Deno.serve(async (req) => {
       .from("goal_definitions")
       .upsert({
         user_id: user.id,
+        ...(brandId ? { brand_id: brandId } : {}),
         strategy_id: strategy.id ?? null,
         north_star,
         smart_cards,
         secondary_goals,
         source_model: "claude-sonnet-4-6",
         generated_at: new Date().toISOString(),
-      }, { onConflict: "user_id" })
+      }, { onConflict: brandId ? "user_id,brand_id" : "user_id" })
       .select("*")
       .single();
     if (upErr) {

@@ -199,7 +199,9 @@ export default function QueueTab({ userId, onChangeTab, defaultComposeOpen }: { 
 
   useEffect(() => {
     if (!userId) return;
+    setPosts([]);
     setLoading(true);
+    let cancelled = false;
     (async () => {
       const basePostsQ = supabase
         .from("social_posts")
@@ -215,6 +217,7 @@ export default function QueueTab({ userId, onChangeTab, defaultComposeOpen }: { 
           .order("created_at", { ascending: false }),
         supabase.from("social_connections").select("id, platform, connection_type, organization_name, profile_name").eq("user_id", userId),
       ]);
+      if (cancelled) return;
       setPosts((rows ?? []) as any);
       const list = (conns ?? []) as any[];
       setConnections(new Set(list.map((c) => c.platform)));
@@ -230,7 +233,8 @@ export default function QueueTab({ userId, onChangeTab, defaultComposeOpen }: { 
       setPlatformConnections(grouped);
       setLoading(false);
     })();
-  }, [userId]);
+    return () => { cancelled = true; };
+  }, [userId, brandId]);
 
   // Pick one auto-suggestion from pillar_feed_cache (most underrepresented pillar in queue)
   useEffect(() => {

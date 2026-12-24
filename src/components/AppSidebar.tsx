@@ -106,7 +106,7 @@ function BrandSwitcher() {
     return () => document.removeEventListener("mousedown", handler);
   }, [open]);
 
-  if (allBrands.length <= 1 && plan !== "momentum") return null;
+  if (plan !== "momentum" && allBrands.length <= 1) return null;
 
   const activeBrand = allBrands.find((b) => b.id === brandId) ?? allBrands[0];
   const planLimit = PLAN_BRANDS[plan] ?? 1;
