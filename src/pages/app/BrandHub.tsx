@@ -546,6 +546,166 @@ function WebsiteImportBanner({
   );
 }
 
+// ─── TagListCard ─────────────────────────────────────────────────────────────
+// Reusable add/remove tag list saved to any strategy text[] column.
+function TagListCard({
+  label, hint, tags, fieldName, strategyId, onSaved,
+}: {
+  label: string; hint?: string; tags: string[]; fieldName: string;
+  strategyId: string; onSaved: (field: string, val: any) => void;
+}) {
+  const [localTags, setLocalTags] = useState(tags);
+  const [adding, setAdding] = useState(false);
+  const [newTag, setNewTag] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => { setLocalTags(tags); }, [tags]);
+
+  const saveToDb = async (next: string[]) => {
+    setSaving(true);
+    const { error } = await supabase
+      .from("strategies").update({ [fieldName]: next } as any).eq("id", strategyId);
+    setSaving(false);
+    if (error) { toast.error("Save failed"); return; }
+    onSaved(fieldName, next);
+    toast.success("Saved");
+  };
+
+  const remove = async (i: number) => {
+    const next = localTags.filter((_, j) => j !== i);
+    setLocalTags(next);
+    await saveToDb(next);
+  };
+
+  const add = async () => {
+    if (!newTag.trim()) return;
+    const next = [...localTags, newTag.trim()];
+    setLocalTags(next);
+    setNewTag("");
+    setAdding(false);
+    await saveToDb(next);
+  };
+
+  return (
+    <div style={card}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: hint ? 6 : 14 }}>
+        <div style={sectionLabel}>{label}</div>
+        <button onClick={() => setAdding(true)} style={{ ...btnSm, opacity: saving ? 0.5 : 1 }}>
+          <Plus size={12} /> Add
+        </button>
+      </div>
+      {hint && (
+        <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted, marginBottom: 14, marginTop: 0 }}>{hint}</p>
+      )}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: adding ? 12 : 0 }}>
+        {localTags.map((tag, i) => (
+          <span key={tag} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: C.warmPaper, border: `1.5px solid ${C.border}`, borderRadius: 20, padding: "4px 12px", fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.ink }}>
+            {tag}
+            <button onClick={() => remove(i)} style={{ background: "none", border: "none", cursor: "pointer", color: C.muted, display: "flex", alignItems: "center", padding: 0 }}>
+              <X size={11} />
+            </button>
+          </span>
+        ))}
+        {localTags.length === 0 && !adding && (
+          <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: C.muted, fontStyle: "italic" }}>None set</span>
+        )}
+      </div>
+      {adding && (
+        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+          <input
+            autoFocus
+            value={newTag}
+            onChange={(e) => setNewTag(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") add(); if (e.key === "Escape") setAdding(false); }}
+            placeholder="Enter item…"
+            style={{ flex: 1, fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.ink, border: `1.5px solid ${C.coral}`, borderRadius: 8, padding: "8px 12px", outline: "none" }}
+          />
+          <button onClick={add} style={{ ...btnSm, background: C.coral, color: "#fff", border: "none" }}>
+            <Check size={12} /> Add
+          </button>
+          <button onClick={() => setAdding(false)} style={btnSm}><X size={12} /></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── ArchetypeSelector ────────────────────────────────────────────────────────
+const ARCHETYPES = [
+  { key: "Creator",    emoji: "🎨", desc: "Innovative, expressive, builds something lasting" },
+  { key: "Sage",       emoji: "🦉", desc: "Knowledge, expertise, trusted authority" },
+  { key: "Hero",       emoji: "⚡", desc: "Courageous, results-driven, overcomes challenges" },
+  { key: "Caregiver",  emoji: "🤝", desc: "Nurturing, service-focused, puts others first" },
+  { key: "Explorer",   emoji: "🧭", desc: "Freedom, discovery, authentic adventure" },
+  { key: "Ruler",      emoji: "👑", desc: "Authority, leadership, premium positioning" },
+  { key: "Jester",     emoji: "😄", desc: "Fun, playful, disruptive humour" },
+  { key: "Everyman",   emoji: "🙌", desc: "Relatable, community-first, belonging" },
+  { key: "Lover",      emoji: "💛", desc: "Passion, intimacy, beauty, connection" },
+  { key: "Outlaw",     emoji: "🔥", desc: "Rebellious, disruptive, challenges the status quo" },
+  { key: "Magician",   emoji: "✨", desc: "Transformative, visionary, makes the impossible possible" },
+  { key: "Innocent",   emoji: "🌿", desc: "Optimistic, honest, wholesome simplicity" },
+];
+
+function ArchetypeSelector({
+  strategyId, currentArchetype, onSaved,
+}: {
+  strategyId: string; currentArchetype: string | null; onSaved: (field: string, val: any) => void;
+}) {
+  const [selected, setSelected] = useState<string | null>(currentArchetype);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => { setSelected(currentArchetype); }, [currentArchetype]);
+
+  const pick = async (key: string) => {
+    if (saving) return;
+    const next = selected === key ? null : key;
+    setSelected(next);
+    setSaving(true);
+    const ef = await supabase.from("strategies").select("enhanced_foundation").eq("id", strategyId).maybeSingle();
+    const existing = (ef.data?.enhanced_foundation as any) ?? {};
+    const patch = { enhanced_foundation: { ...existing, founderArchetype: next } };
+    const { error } = await supabase.from("strategies").update(patch as any).eq("id", strategyId);
+    setSaving(false);
+    if (error) { toast.error("Save failed"); return; }
+    onSaved("enhanced_foundation", patch.enhanced_foundation);
+    toast.success(next ? `Archetype set to ${next}` : "Archetype cleared");
+  };
+
+  return (
+    <div style={card}>
+      <div style={sectionLabel}>Brand archetype</div>
+      <p style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: C.muted, marginBottom: 16, marginTop: 0 }}>
+        Shapes tone and personality across all generated content. Pick the one that fits best.
+      </p>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10 }}>
+        {ARCHETYPES.map((a) => {
+          const active = selected === a.key;
+          return (
+            <button
+              key={a.key}
+              onClick={() => pick(a.key)}
+              disabled={saving}
+              style={{
+                borderRadius: 10, padding: "12px 10px", border: active ? `1.5px solid ${C.coral}` : `1.5px solid ${C.border}`,
+                background: active ? "rgba(255,107,92,0.07)" : C.warmPaper,
+                cursor: "pointer", textAlign: "left" as const, transition: "border 150ms, background 150ms",
+              }}
+            >
+              <div style={{ fontSize: 20, marginBottom: 6 }}>{a.emoji}</div>
+              <div style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 700, color: active ? C.coral : C.ink, marginBottom: 4 }}>
+                {a.key}
+              </div>
+              <div style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 11, color: C.muted, lineHeight: 1.4 }}>
+                {a.desc}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 // ─── AvoidPhrasesCard ─────────────────────────────────────────────────────────
 function AvoidPhrasesCard({
   phrases, strategyId, onSaved,
@@ -592,7 +752,7 @@ function AvoidPhrasesCard({
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: adding ? 12 : 0 }}>
         {localPhrases.map((phrase, i) => (
-          <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: C.warmPaper, border: `1.5px solid ${C.border}`, borderRadius: 20, padding: "4px 12px", fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.ink }}>
+          <span key={phrase} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: C.warmPaper, border: `1.5px solid ${C.border}`, borderRadius: 20, padding: "4px 12px", fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: C.ink }}>
             {phrase}
             <button onClick={() => remove(i)} style={{ background: "none", border: "none", cursor: "pointer", color: C.muted, display: "flex", alignItems: "center", padding: 0 }}>
               <X size={11} />
@@ -725,6 +885,7 @@ export default function BrandHub() {
   const avoidPhrases = normaliseToStringArray(strategy.avoid_phrases).length > 0
     ? normaliseToStringArray(strategy.avoid_phrases)
     : efAvoid;
+  const doSayPhrases = normaliseToStringArray(strategy.do_say_phrases);
   const vgAttrs = Array.isArray(ef.voiceGuidelines?.attributes)
     ? ef.voiceGuidelines.attributes.map((a: any) => typeof a === "string" ? a : (a?.trait || a?.name || "")).filter(Boolean).join(", ")
     : "";
@@ -732,6 +893,10 @@ export default function BrandHub() {
     || (Array.isArray(strategy.voice_attributes)
       ? strategy.voice_attributes.map((a: any) => typeof a === "string" ? a : (a?.trait || a?.name || "")).filter(Boolean).join(", ")
       : "") || "";
+  // social_proof_items — editable list; fall back to ef.socialProof string split if column empty
+  const socialProofItems: string[] = normaliseToStringArray(strategy.social_proof_items).length > 0
+    ? normaliseToStringArray(strategy.social_proof_items)
+    : normaliseToStringArray(strategy.social_proof ?? ef.socialProof);
 
   // All distinct channel rows — one entry per (platform + connection_type) pair.
   // LinkedIn can appear twice: personal + company page.
@@ -835,6 +1000,40 @@ export default function BrandHub() {
             onSaved={handleStrategySaved}
           />
 
+          {/* Ideal client + Transformation — 2 col */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 0 }}>
+            <EditableBlock
+              label="Ideal client"
+              value={String(strategy.ideal_client ?? "")}
+              fieldName="ideal_client"
+              strategyId={strategy.id}
+              onSaved={handleStrategySaved}
+            />
+            <EditableBlock
+              label="Transformation promise"
+              value={String(strategy.transformation ?? "")}
+              fieldName="transformation"
+              strategyId={strategy.id}
+              onSaved={handleStrategySaved}
+            />
+          </div>
+
+          {/* Success definition */}
+          <EditableBlock
+            label="Success definition"
+            value={String(strategy.success_definition ?? "")}
+            fieldName="success_definition"
+            strategyId={strategy.id}
+            onSaved={handleStrategySaved}
+          />
+
+          {/* Brand archetype */}
+          <ArchetypeSelector
+            strategyId={strategy.id}
+            currentArchetype={ef.founderArchetype ?? null}
+            onSaved={handleStrategySaved}
+          />
+
           {/* Content pillars */}
           <div style={card}>
             <div style={sectionLabel}>Content pillars</div>
@@ -844,7 +1043,7 @@ export default function BrandHub() {
               <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12 }}>
                 {pillars.map((pillar, i) => (
                   <div
-                    key={i}
+                    key={pillar.name || i}
                     style={{
                       borderRadius: 12, padding: "16px 14px",
                       background: i === 0 ? "rgba(255,107,92,0.06)" : C.warmPaper,
@@ -875,7 +1074,7 @@ export default function BrandHub() {
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
                 <tbody>
                   {businessDetails.map((row, i) => (
-                    <tr key={i} style={{ borderBottom: i < businessDetails.length - 1 ? `1px solid ${C.border}` : "none" }}>
+                    <tr key={row.label} style={{ borderBottom: i < businessDetails.length - 1 ? `1px solid ${C.border}` : "none" }}>
                       <td style={{ fontFamily: "'DM Sans Variable',sans-serif", fontSize: 12, fontWeight: 700, color: C.muted, padding: "10px 0", paddingRight: 16, whiteSpace: "nowrap" as const, verticalAlign: "top" as const }}>
                         {row.label}
                       </td>
@@ -928,9 +1127,29 @@ export default function BrandHub() {
             </div>
           </div>
 
-          {/* Avoid phrases */}
-          <AvoidPhrasesCard
-            phrases={avoidPhrases}
+          {/* Do-say + Avoid-phrases — 2 col */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 0 }}>
+            <TagListCard
+              label="Say this"
+              hint="Words, phrases, and tones MOXIEMO should lean into."
+              tags={doSayPhrases}
+              fieldName="do_say_phrases"
+              strategyId={strategy.id}
+              onSaved={handleStrategySaved}
+            />
+            <AvoidPhrasesCard
+              phrases={avoidPhrases}
+              strategyId={strategy.id}
+              onSaved={handleStrategySaved}
+            />
+          </div>
+
+          {/* Social proof */}
+          <TagListCard
+            label="Social proof"
+            hint="Testimonial lines, stats, or proof points. MOXIEMO pulls these into posts and campaigns."
+            tags={socialProofItems}
+            fieldName="social_proof_items"
             strategyId={strategy.id}
             onSaved={handleStrategySaved}
           />
