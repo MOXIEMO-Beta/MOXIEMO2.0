@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, R
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
 import { currentMonthKey, GENERATION_LIMIT, PlanId } from "@/lib/planConfig";
+import { toast } from "sonner";
 
 type Usage = { generations_used: number; month: string; reset_date?: string | null } | null;
 
@@ -117,11 +118,13 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const checkGenerationLimit = useCallback(async (): Promise<boolean> => {
     if (!user) return false;
     const limit = GENERATION_LIMIT[plan];
-    // Optimistic client-side check using last-known usage. The edge function
-    // is the authoritative enforcer — this is only to avoid an obvious round-trip.
     const used = usage?.generations_used ?? 0;
     if (used >= limit) {
-      setUpgradeOpen(plan);
+      if (plan === "clarity") {
+        setUpgradeOpen("clarity");
+      } else {
+        toast.error("You've used all your generations this month. Your limit resets at the start of your next billing period.");
+      }
       return false;
     }
     return true;
@@ -141,21 +144,26 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   }, [plan]);
 
   const handleGenerationResponse = useCallback((data: unknown, error: unknown): boolean => {
-    // Server returned { limit_reached: true, ... } in the body (with 200).
     const d = (data ?? {}) as { limit_reached?: boolean; usage?: ServerUsage } & ServerUsage;
     if (d?.limit_reached) {
-      // Sync local state to server snapshot before opening dialog.
       applyServerUsage({ plan: d.plan, used: d.used, limit: d.limit, month: d.month, reset_date: d.reset_date });
-      setUpgradeOpen((d.plan as PlanId) ?? plan);
+      const hitPlan = (d.plan as PlanId) ?? plan;
+      if (hitPlan === "clarity") {
+        setUpgradeOpen("clarity");
+      } else {
+        toast.error("You've used all your generations this month. Your limit resets at the start of your next billing period.");
+      }
       return true;
     }
-    // Some legacy paths may surface a 4xx with a message — also catch that.
     const errMsg = (error as { message?: string } | null)?.message ?? "";
     if (errMsg.toLowerCase().includes("limit_reached")) {
-      setUpgradeOpen(plan);
+      if (plan === "clarity") {
+        setUpgradeOpen(plan);
+      } else {
+        toast.error("You've used all your generations this month. Your limit resets at the start of your next billing period.");
+      }
       return true;
     }
-    // Success path: edge function returns { ..., usage: { used, limit, plan, month } }
     if (d?.usage) applyServerUsage(d.usage);
     return false;
   }, [plan, applyServerUsage]);
